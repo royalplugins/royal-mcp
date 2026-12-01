@@ -4,17 +4,17 @@ Donate link: https://www.royalplugins.com
 Tags: mcp, ai, claude, chatgpt, elementor
 Requires at least: 5.8
 Tested up to: 7.2
-Stable tag: 2.0.2
+Stable tag: 2.0.3
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Preview-On-WordPress-Playground: yes
 
-Connect Claude, ChatGPT or any AI app to WordPress. Drafts only mode, access levels per app and a 72-hour undo. 400+ tools, self-hosted.
+Connect Claude, ChatGPT or any AI app to WordPress. Drafts only mode, access levels per app and a 72-hour undo. 450+ tools, self-hosted.
 
 == Description ==
 
-**Let Claude, ChatGPT or any AI Agent work on your WordPress site, while you decide what it may touch. Free and 100% self-hosted. 400+ MCP tools.**
+**Let Claude, ChatGPT or any AI Agent work on your WordPress site, while you decide what it may touch. Free and 100% self-hosted. 450+ MCP tools.**
 
 [Royal MCP](https://royalplugins.com/royal-mcp/) is a free WordPress MCP plugin. It turns your site into an MCP server, so the AI app you already use can write and edit posts, update products, fill in SEO fields and edit Elementor or Divi pages when you ask it to. You choose how far each app can go, you can see what it changed, and tracked changes can be undone for 72 hours.
 
@@ -47,7 +47,7 @@ Connect Claude, ChatGPT or any AI app to WordPress. Drafts only mode, access lev
 * "Why did the site throw a PHP error this morning?"
 * "Show me what you changed today, then undo the last one."
 
-Royal MCP has 400+ MCP tools: 147 for WordPress itself and 274 across 51 plugins, including WooCommerce, Elementor, Divi, Advanced Custom Fields and Yoast SEO. The full list is further down this page.
+Royal MCP has 450+ MCP tools: 147 for WordPress itself and 300+ across 60 plugins, including WooCommerce, Elementor, Divi, Advanced Custom Fields and Yoast SEO. Your AI only sees the tools for plugins you actually run. The full list is further down this page.
 
 = Connect Claude to WordPress =
 
@@ -81,7 +81,7 @@ https://youtu.be/iTZU8h3Tx-s
 
 = Plugins with dedicated MCP tools =
 
-51 plugins have their own tools. Each one is listed below with what your AI can do in it.
+60 plugins have their own tools. Each one is listed below with what your AI can do in it.
 
 **Not seeing yours?** The core tools still cover most work: posts on any custom post type, custom fields (ACF included, even without its own tools), menus, options and comments. The shared SEO tools also work with Rank Math, AIOSEO, SEOPress and SEObolt. Ask for a new integration on the [support forum](https://wordpress.org/support/plugin/royal-mcp/).
 
@@ -111,7 +111,7 @@ Royal MCP answers on its own endpoint and never switches off another plugin's to
 
 The free [Royal AI Firewall](https://wordpress.org/plugins/royal-ai-firewall/) companion shows every AI agent hitting your site at the HTTP layer (training crawlers, retrieval bots, AI search engines), not just the ones connected through Royal MCP. Install both for a unified view across MCP tool calls and HTTP-layer bot hits.
 
-= 147 Core Tools + 274 Integration Tools =
+= 147 Core Tools + 308 Integration Tools =
 
 **WordPress Core (147 tools):**
 
@@ -169,6 +169,7 @@ When one of these plugins is active, its tools register automatically. Every too
 * **Duplicator** - migration packages and installer links
 * **All-in-One WP Migration**, **WPvivid**, **BackWPup** and **Jetpack VaultPress Backup** - when the last backup ran and whether it finished
 * **W3 Total Cache**, **LiteSpeed Cache** and **WP-Optimize** - cache status and purges
+* **WP Rocket**, **WP Fastest Cache**, **SiteGround Speed Optimizer**, **Autoptimize**, **Redis Object Cache** and **Breeze** - cache status, clear everything or one page, WP Rocket preload
 * **Smush**, **EWWW Image Optimizer**, **Imagify** and **ShortPixel** - image optimisation status
 * **MonsterInsights** - traffic overview, top pages, sources and search queries
 * **Redirection** - list, create, update and export redirects
@@ -176,6 +177,8 @@ When one of these plugins is active, its tools register automatically. Every too
 * **TablePress** - read, create, edit, copy and export tables
 * **Code Snippets** and **WPCode** - read snippets with credentials hidden; switch off a Code Snippets snippet that breaks the site
 * **Complianz** - consent status, cookies, banner texts and legal documents, with undo
+* **CookieYes** and **Cookie Notice & Compliance** - consent status, banner texts, cookies and categories; change banner texts and cookie descriptions, with dry run and undo
+* **Custom Post Type UI** - list post types and taxonomies, register new ones (live at once) and change their labels, with dry run and undo
 * **BuddyPress** - members, groups and the activity feed
 
 = Royal Plugins Integrations (auto-detected) =
@@ -219,7 +222,7 @@ Your site contacts another server only when a tool call asks for it:
 
 1. In WordPress, go to Plugins → Add New, search for Royal MCP and click Install Now (or upload the `royal-mcp` folder to `/wp-content/plugins/`)
 2. Activate the plugin through the 'Plugins' menu in WordPress
-3. Go to Royal MCP → Connections → Connection settings and turn on Enable Royal MCP Integration
+3. Go to Royal MCP → Connections → Connection settings (Royal MCP is switched on when first installed)
 4. Copy the MCP Server URL from the same page
 5. Add that URL in your AI client. Claude and ChatGPT sign in with OAuth, so there is no key to copy; Claude Code and Codex have copy-ready commands on the settings page; clients without OAuth use the WordPress API Key shown there
 6. New to MCP? Follow the step-by-step connection walkthrough (with videos) at [royalplugins.com/support/royal-mcp/connecting-to-claude/](https://royalplugins.com/support/royal-mcp/connecting-to-claude/)
@@ -240,7 +243,7 @@ Security. Many MCP servers have no authentication at all. Royal MCP requires sig
 
 = Does Royal MCP duplicate what WordPress core now does? =
 
-No. WordPress 6.9 added the Abilities API (a primitive for registering AI-callable functions), and the `wordpress/mcp-adapter` package bridges abilities to the MCP protocol. Royal MCP is a full MCP server with the security layer, connector flows, and plugin integrations the bare primitive does not include: enforced API key auth, OAuth 2.1 for Claude Desktop, per-IP rate limiting, audit logging, sensitive-data redaction, 147 ready-to-use WordPress core tools, and 274 integration tools for WooCommerce, GuardPress, Royal AI Firewall, SiteVault, ForgeCache, Royal Ledger, Royal Links, Elementor, Divi, ACF, Yoast SEO, UpdraftPlus, WPForms, Ninja Forms, Fluent Forms, Redirection, Solid Security, Wordfence, Contact Form 7, MailPoet, Mailchimp for WP, FluentSMTP, JetEngine, Relevanssi, MonsterInsights, W3 Total Cache, LiteSpeed Cache, Duplicator, BuddyPress, TablePress, Code Snippets, WPCode, and Complianz.
+No. WordPress 6.9 added the Abilities API (a primitive for registering AI-callable functions), and the `wordpress/mcp-adapter` package bridges abilities to the MCP protocol. Royal MCP is a full MCP server with the security layer, connector flows, and plugin integrations the bare primitive does not include: enforced API key auth, OAuth 2.1 for Claude Desktop, per-IP rate limiting, audit logging, sensitive-data redaction, 147 ready-to-use WordPress core tools, and 308 integration tools for WooCommerce, GuardPress, Royal AI Firewall, SiteVault, ForgeCache, Royal Ledger, Royal Links, Elementor, Divi, ACF, Yoast SEO, UpdraftPlus, WPForms, Ninja Forms, Fluent Forms, Redirection, Solid Security, Wordfence, Contact Form 7, MailPoet, Mailchimp for WP, FluentSMTP, JetEngine, Relevanssi, MonsterInsights, W3 Total Cache, LiteSpeed Cache, WP Rocket, WP Fastest Cache, SiteGround Speed Optimizer, Autoptimize, Redis Object Cache, Breeze, Duplicator, BuddyPress, TablePress, Code Snippets, WPCode, Complianz, CookieYes, Cookie Notice, and Custom Post Type UI.
 
 = Does Royal MCP work with WooCommerce? =
 
@@ -281,7 +284,7 @@ AI clients sign in at Royal MCP's own address: the token, registration and revoc
 
 = Is my content safe? =
 
-Royal MCP is designed with defense in depth. Sign-in (OAuth, an API key or an Application Password) is required for all MCP sessions, and Application Password sign-ins can be blocked or deleted under Royal MCP → Connections → Connected Clients. Rate limiting prevents abuse (60 requests per minute per IP without credentials, 300 with; 300 per minute per user through the Abilities API and other MCP servers). Activity logging records every tool call. Sensitive data is filtered — user emails, usernames, admin email, PHP version, and credentials stored by any plugin (API keys, licence keys, tokens, passwords, webhook addresses) are hidden in every tool response, including values stored as JSON or encoded text. Comment creation respects your WordPress moderation settings. Post meta values are sanitized before storage. Option writes are disabled by default and gated by three independent checks (admin toggle, allowlist, hard denylist) when enabled. The plugin itself starts disabled by default — nothing is accessible until you explicitly enable it.
+Royal MCP is designed with defense in depth. Sign-in (OAuth, an API key or an Application Password) is required for all MCP sessions, and Application Password sign-ins can be blocked or deleted under Royal MCP → Connections → Connected Clients. Rate limiting prevents abuse (60 requests per minute per IP without credentials, 300 with; 300 per minute per user through the Abilities API and other MCP servers). Activity logging records every tool call. Sensitive data is filtered — user emails, usernames, admin email, PHP version, and credentials stored by any plugin (API keys, licence keys, tokens, passwords, webhook addresses) are hidden in every tool response, including values stored as JSON or encoded text. Comment creation respects your WordPress moderation settings. Post meta values are sanitized before storage. Option writes are disabled by default and gated by three independent checks (admin toggle, allowlist, hard denylist) when enabled. Every AI client has to sign in before it can do anything, and you can switch Royal MCP off at any time under Royal MCP → Connections → Connection settings.
 
 = Can I undo what the AI does? =
 
@@ -366,6 +369,25 @@ Every authenticated MCP request is logged to the Royal MCP activity log with tim
 18. Royal MCP tool list in ChatGPT after connection
 
 == Changelog ==
+
+= 2.0.3 =
+* New: On new sites MCP is switched on at install, so AI clients can connect straight away.
+* New: Cache tools for WP Rocket (including preload), WP Fastest Cache, SiteGround Speed Optimizer, Autoptimize, Redis Object Cache and Breeze.
+* New: Cookie banner tools for CookieYes and Cookie Notice.
+* New: Custom Post Type UI tools create and change post types and taxonomies.
+* New: A server card and AI catalog help AI agents find your site's MCP server.
+* Enhancement: Stronger sign-in checks for AI clients.
+* Enhancement: An AI connection can only undo the changes it made itself.
+* Enhancement: Browser-session access follows the roles you allow to connect.
+* Enhancement: AI agents cannot switch off your security plugin, and snippet tools respect sites that turn off file changes.
+* Enhancement: Undoing a deleted post brings it back with its original post ID.
+* Enhancement: Post, page and product tools tell your AI agent to save as a draft unless you ask to publish.
+* Enhancement: Settings and Help show the compact tool list address for AI clients with small context limits.
+* Enhancement: SEO meta updates can now set Open Graph and X (Twitter) images by URL or media ID, the canonical URL, nofollow and the primary category.
+* Fix: Undoing a post edit is no longer blocked by a later change to a different field, such as the menu order.
+* Fix: The Activity Log shows times in your site's time zone.
+* Fix: Royal Links click counts show the real number of clicks.
+* Security: Stricter safeguards across sign-in, undo, code snippets and security plugins.
 
 = 2.0.2 =
 * New: Claude Code can load Royal MCP's skills straight from your site.
@@ -970,6 +992,9 @@ Every authenticated MCP request is logged to the Royal MCP activity log with tim
 * Initial release.
 
 == Upgrade Notice ==
+
+= 2.0.3 =
+Cache, cookie consent and Custom Post Type UI tools, safer sign-in and undo; recommended for all sites.
 
 = 2.0.2 =
 Skills for Claude Code, WordPress 7.2 support and security improvements; recommended for all sites.

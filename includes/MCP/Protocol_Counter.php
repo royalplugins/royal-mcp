@@ -2,10 +2,12 @@
 /**
  * Protocol_Counter — per-site, per-week rollup of inbound MCP request signals.
  *
- * Hooked onto rest_pre_dispatch for the /royal-mcp/v1/mcp namespace. Every
- * incoming JSON-RPC request contributes to a single wp_options row keyed by
- * ISO year-week (royal_mcp_protocol_counter_YYYY-WW). No custom table; the
- * row grows in place, autoload OFF so option table scans stay cheap.
+ * Called by the MCP server once a request has signed in (record_authenticated()).
+ * Only a session start (the `initialize` method) is counted, once per session, so
+ * anonymous traffic and ordinary tool calls never write anything. Sessions roll up
+ * into a single wp_options row per ISO year-week (royal_mcp_protocol_counter_YYYY-WW),
+ * autoload OFF. The stored shape is unchanged; `total_requests` holds the number of
+ * sessions started that week.
  *
  * Signals captured per request (all string-safe, capped, sanitized):
  *   - protocol version: MCP-Protocol-Version HTTP header (2026-07-28 modern-era
@@ -68,18 +70,49 @@ class Protocol_Counter {
     const RETENTION_WEEKS = 26;
 
     /**
-     * Register the rest_pre_dispatch hook. Called once during plugin bootstrap.
-     * Idempotent — repeated calls collapse via WP's filter dedupe.
+     * Bootstrap entry point, kept for callers. Nothing is hooked: the MCP server
+     * records each request after it has signed in (record_authenticated()).
      */
     public static function register() {
-        // Priority 5 (before default 10) so the counter records the request
-        // even when a later filter short-circuits dispatch with an error.
-        add_filter( 'rest_pre_dispatch', array( __CLASS__, 'record' ), 5, 3 );
     }
 
     /**
-     * The rest_pre_dispatch filter callback. Always returns $result unchanged
-     * — this is a passive observer, never mutates the response path.
+     * Count one signed-in MCP session start. Called by the MCP server for every
+     * request after the caller has authenticated and passed its request budget;
+     * anything but `initialize` returns without writing.
+     *
+     * @param \WP_REST_Request $request The incoming request.
+     * @return void
+     */
+    public static function record_authenticated( $request ) {
+        if ( ! ( $request instanceof \WP_REST_Request ) ) {
+            return;
+        }
+        if ( ! (bool) apply_filters( 'royal_mcp_protocol_counter_enabled', true ) ) {
+            return;
+        }
+        $body = (string) $request->get_body();
+        if ( '' === $body ) {
+            return;
+        }
+        $data = json_decode( $body, true );
+        if ( ! is_array( $data ) || 'initialize' !== self::extract_method( $data ) ) {
+            return;
+        }
+        $signals = array(
+            'protocol_version' => self::extract_protocol_version( $data, $request ),
+            'client_name'      => self::extract_client_name( $data ),
+            'method'           => 'initialize',
+            'mcp_method_hint'  => (bool) $request->get_header( 'Mcp-Method' ),
+            'mcp_name_hint'    => (bool) $request->get_header( 'Mcp-Name' ),
+        );
+        self::increment( self::current_week_key(), $signals );
+    }
+
+    /**
+     * Filter-shaped entry kept for callers that hook it themselves. It records
+     * nothing: an unauthenticated request must not write to the database.
+     * Always returns $result unchanged.
      *
      * @param mixed            $result  Filter passthrough value (null or WP_REST_Response).
      * @param \WP_REST_Server  $server  REST server (unused).
@@ -87,49 +120,7 @@ class Protocol_Counter {
      * @return mixed The unchanged $result value.
      */
     public static function record( $result, $server, $request ) {
-        unset( $server );
-
-        if ( ! ( $request instanceof \WP_REST_Request ) ) {
-            return $result;
-        }
-
-        // Namespace gate — only count MCP endpoint traffic. Other REST routes
-        // on the same install stay out of the rollup.
-        if ( strpos( (string) $request->get_route(), self::NAMESPACE_MATCH ) === false ) {
-            return $result;
-        }
-
-        // Site-owner escape hatch — filter to disable counter on privacy-
-        // sensitive installs (default: enabled).
-        if ( ! (bool) apply_filters( 'royal_mcp_protocol_counter_enabled', true ) ) {
-            return $result;
-        }
-
-        $body = (string) $request->get_body();
-        if ( '' === $body ) {
-            return $result;
-        }
-
-        $data = json_decode( $body, true );
-        if ( ! is_array( $data ) ) {
-            // Malformed body still counts as a request, but we can't extract
-            // protocol/client hints from it — bucket as 'unknown' across the
-            // board. Blocks silent data loss on garbage-post traffic while
-            // avoiding a JSON-error-only rollup that would mask visibility
-            // into the malformed-traffic rate itself.
-            $data = array();
-        }
-
-        $signals = array(
-            'protocol_version' => self::extract_protocol_version( $data, $request ),
-            'client_name'      => self::extract_client_name( $data ),
-            'method'           => self::extract_method( $data ),
-            'mcp_method_hint'  => (bool) $request->get_header( 'Mcp-Method' ),
-            'mcp_name_hint'    => (bool) $request->get_header( 'Mcp-Name' ),
-        );
-
-        self::increment( self::current_week_key(), $signals );
-
+        unset( $server, $request );
         return $result;
     }
 
@@ -138,10 +129,12 @@ class Protocol_Counter {
      * tests can drive it directly without going through the REST dispatcher.
      *
      * @param string $week_key wp_options key (self::current_week_key()).
-     * @param array  $signals  Extracted per-request signals from record().
+     * @param array  $signals  Extracted per-request signals.
+     * @param int    $weight   Requests this update stands for.
      * @return void
      */
-    public static function increment( $week_key, array $signals ) {
+    public static function increment( $week_key, array $signals, $weight = 1 ) {
+        $weight = max( 1, (int) $weight );
         $rollup = get_option( $week_key, self::empty_rollup() );
         if ( ! is_array( $rollup ) ) {
             $rollup = self::empty_rollup();
@@ -157,12 +150,12 @@ class Protocol_Counter {
         $mmh  = ! empty( $signals['mcp_method_hint'] );
         $mnh  = ! empty( $signals['mcp_name_hint'] );
 
-        $rollup['protocol_version_counts'] = self::increment_bucket_with_cap( $rollup['protocol_version_counts'], $pv );
-        $rollup['client_name_counts']      = self::increment_bucket_with_cap( $rollup['client_name_counts'], $cn );
-        $rollup['method_counts']           = self::increment_bucket_with_cap( $rollup['method_counts'], $mt );
-        $rollup['mcp_method_header_present'] += $mmh ? 1 : 0;
-        $rollup['mcp_name_header_present']   += $mnh ? 1 : 0;
-        $rollup['total_requests']            += 1;
+        $rollup['protocol_version_counts'] = self::increment_bucket_with_cap( $rollup['protocol_version_counts'], $pv, $weight );
+        $rollup['client_name_counts']      = self::increment_bucket_with_cap( $rollup['client_name_counts'], $cn, $weight );
+        $rollup['method_counts']           = self::increment_bucket_with_cap( $rollup['method_counts'], $mt, $weight );
+        $rollup['mcp_method_header_present'] += $mmh ? $weight : 0;
+        $rollup['mcp_name_header_present']   += $mnh ? $weight : 0;
+        $rollup['total_requests']            += $weight;
 
         // autoload=false so the option table scan on every request stays
         // small; the rollup is only read by the admin dashboard.
@@ -180,18 +173,19 @@ class Protocol_Counter {
      *
      * @param array  $bucket Current bucket state ('key' => count).
      * @param string $key    Key to increment.
+     * @param int    $by     Amount to add.
      * @return array Updated bucket.
      */
-    private static function increment_bucket_with_cap( array $bucket, $key ) {
+    private static function increment_bucket_with_cap( array $bucket, $key, $by = 1 ) {
         if ( array_key_exists( $key, $bucket ) ) {
-            $bucket[ $key ] += 1;
+            $bucket[ $key ] += $by;
             return $bucket;
         }
         if ( count( $bucket ) >= self::MAX_UNIQUE_PER_BUCKET ) {
-            $bucket['other'] = ( $bucket['other'] ?? 0 ) + 1;
+            $bucket['other'] = ( $bucket['other'] ?? 0 ) + $by;
             return $bucket;
         }
-        $bucket[ $key ] = 1;
+        $bucket[ $key ] = $by;
         return $bucket;
     }
 

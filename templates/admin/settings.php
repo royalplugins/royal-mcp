@@ -114,6 +114,30 @@ $royal_mcp_view = isset( $royal_mcp_view ) && in_array( $royal_mcp_view, [ 'conn
                             <?php esc_html_e('The canonical URL for connecting any MCP-compatible client to this site. The same URL works for Claude.ai, ChatGPT, Claude Desktop, Cursor, Gemini, and any other MCP host. See setup guides below.', 'royal-mcp'); ?>
                         </p>
 
+                        <label for="mcp-server-url-compact" class="mcp-url-label" style="margin-top:12px;">
+                            <?php esc_html_e('Compact tool list', 'royal-mcp'); ?>
+                        </label>
+                        <div class="mcp-url-input-group">
+                            <input type="text"
+                                   id="mcp-server-url-compact"
+                                   value="<?php echo esc_attr( add_query_arg( 'tools', 'compact', $royal_mcp_url_https ) ); ?>"
+                                   class="large-text code"
+                                   readonly>
+                            <button type="button" class="button copy-btn" data-target="mcp-server-url-compact"
+                                    style="<?php echo esc_attr( $btn_style_copy ); ?>">
+                                <svg style="<?php echo esc_attr( $svg_style_copy ); ?>" viewBox="0 0 24 24" fill="none"
+                                     stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                                     stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>
+                                    <rect x="8" y="2" width="8" height="4" rx="1"/>
+                                </svg>
+                                <?php esc_html_e('Copy', 'royal-mcp'); ?>
+                            </button>
+                        </div>
+                        <p class="mcp-url-hint">
+                            <?php esc_html_e('For AI apps that fail or slow down on a long tool list: the compact address lists the three routing tools and a short set of everyday tools, and every other tool stays reachable through execute_tool.', 'royal-mcp'); ?>
+                        </p>
+
                         <?php if ($royal_mcp_is_localhost) : ?>
                             <div class="cloudflare-warning warning-error">
                                 <span class="dashicons dashicons-warning"></span>
@@ -860,9 +884,9 @@ $royal_mcp_view = isset( $royal_mcp_view ) && in_array( $royal_mcp_view, [ 'conn
                         }
                         ?>
                     </details>
-                    <a href="https://royalplugins.com/support/royal-mcp/claude-code-and-codex/" target="_blank" rel="noopener noreferrer" class="setup-guide-full-link">
+                    <a href="https://royalplugins.com/support/royal-mcp/claude-code-and-codex/" target="_blank" rel="noopener noreferrer" class="setup-guide-full-link" style="display:inline-flex;align-items:center;gap:6px;line-height:1;">
                         <?php esc_html_e( 'Full guide: Claude Code and Codex', 'royal-mcp' ); ?>
-                        <span class="dashicons dashicons-external"></span>
+                        <svg style="width:14px;height:14px;flex-shrink:0;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
                     </a>
                 </div>
             </div>
@@ -901,9 +925,9 @@ $royal_mcp_view = isset( $royal_mcp_view ) && in_array( $royal_mcp_view, [ 'conn
                                     <li><?php echo wp_kses(__('Paste the <strong>MCP Server URL</strong> from the Connection settings above', 'royal-mcp'), ['strong' => []]); ?></li>
                                     <li><?php echo wp_kses(__('Click <strong>Add</strong>. Claude will run the OAuth handshake automatically', 'royal-mcp'), ['strong' => []]); ?></li>
                                 </ol>
-                                <a href="https://royalplugins.com/support/royal-mcp/connecting-to-claude/" target="_blank" rel="noopener noreferrer" class="setup-guide-full-link">
+                                <a href="https://royalplugins.com/support/royal-mcp/connecting-to-claude/" target="_blank" rel="noopener noreferrer" class="setup-guide-full-link" style="display:inline-flex;align-items:center;gap:6px;line-height:1;">
                                     <?php esc_html_e('Full walkthrough with screenshots', 'royal-mcp'); ?>
-                                    <span class="dashicons dashicons-external"></span>
+                                    <svg style="width:14px;height:14px;flex-shrink:0;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
                                 </a>
                             </div>
                         </div>
@@ -927,9 +951,9 @@ $royal_mcp_view = isset( $royal_mcp_view ) && in_array( $royal_mcp_view, [ 'conn
                                     <li><?php esc_html_e('Authorize when prompted. ChatGPT will run the OAuth handshake against your WordPress site', 'royal-mcp'); ?></li>
                                     <li><?php esc_html_e('The plugin becomes available across new ChatGPT conversations', 'royal-mcp'); ?></li>
                                 </ol>
-                                <a href="https://royalplugins.com/support/royal-mcp/connecting-to-chatgpt/" target="_blank" rel="noopener noreferrer" class="setup-guide-full-link">
+                                <a href="https://royalplugins.com/support/royal-mcp/connecting-to-chatgpt/" target="_blank" rel="noopener noreferrer" class="setup-guide-full-link" style="display:inline-flex;align-items:center;gap:6px;line-height:1;">
                                     <?php esc_html_e('Full walkthrough with screenshots', 'royal-mcp'); ?>
-                                    <span class="dashicons dashicons-external"></span>
+                                    <svg style="width:14px;height:14px;flex-shrink:0;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
                                 </a>
                             </div>
                         </div>
@@ -972,9 +996,9 @@ $royal_mcp_view = isset( $royal_mcp_view ) && in_array( $royal_mcp_view, [ 'conn
                                     <li><?php esc_html_e('Save the config file and restart Claude Desktop', 'royal-mcp'); ?></li>
                                     <li><?php esc_html_e('Royal MCP tools appear in your Claude Desktop tool list', 'royal-mcp'); ?></li>
                                 </ol>
-                                <a href="https://royalplugins.com/support/royal-mcp/connect-claude-desktop-api-key/" target="_blank" rel="noopener noreferrer" class="setup-guide-full-link">
+                                <a href="https://royalplugins.com/support/royal-mcp/connect-claude-desktop-api-key/" target="_blank" rel="noopener noreferrer" class="setup-guide-full-link" style="display:inline-flex;align-items:center;gap:6px;line-height:1;">
                                     <?php esc_html_e('Full walkthrough with screenshots', 'royal-mcp'); ?>
-                                    <span class="dashicons dashicons-external"></span>
+                                    <svg style="width:14px;height:14px;flex-shrink:0;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
                                 </a>
                             </div>
                         </div>

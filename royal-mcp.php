@@ -3,7 +3,7 @@
  * Plugin Name: Royal MCP – Secure AI Connector for Claude, ChatGPT & any LLM via MCP
  * Plugin URI: https://royalplugins.com/support/royal-mcp/
  * Description: Integrate Model Context Protocol (MCP) servers with WordPress to enable LLM interactions with your site
- * Version: 2.0.2
+ * Version: 2.0.3
  * Author: Royal Plugins
  * Author URI: https://www.royalplugins.com
  * License: GPL v2 or later
@@ -48,7 +48,7 @@ if ( class_exists( 'Royal_MCP_Plugin', false ) || $royal_mcp_pro_active ) {
 }
 
 // Define plugin constants.
-defined( 'ROYAL_MCP_VERSION' )          || define( 'ROYAL_MCP_VERSION', '2.0.2' );
+defined( 'ROYAL_MCP_VERSION' )          || define( 'ROYAL_MCP_VERSION', '2.0.3' );
 defined( 'ROYAL_MCP_PLUGIN_DIR' )       || define( 'ROYAL_MCP_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 defined( 'ROYAL_MCP_PLUGIN_URL' )       || define( 'ROYAL_MCP_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 defined( 'ROYAL_MCP_PLUGIN_FILE' )      || define( 'ROYAL_MCP_PLUGIN_FILE', __FILE__ );
@@ -148,6 +148,11 @@ class Royal_MCP_Plugin {
         // Scheduled token cleanup. Activation schedules it; a site that only
         // ever updated the plugin gets it scheduled on its next request.
         add_action('init', [$this, 'ensure_cleanup_scheduled'], 20);
+        // A request that was already running when the plugin was deactivated can write back a
+        // cron array it read earlier; drop our events from any cron write once we are inactive.
+        add_filter('pre_update_option_cron', [__CLASS__, 'drop_own_events_when_inactive'], PHP_INT_MAX);
+        // Clear once more after every other deactivation listener has run.
+        add_action('deactivated_plugin', [__CLASS__, 'clear_own_events_on_deactivated'], PHP_INT_MAX);
         add_action('royal_mcp_token_cleanup', [\Royal_MCP\OAuth\Token_Store::class, 'cleanup_expired']);
         add_action('royal_mcp_token_cleanup', [\Royal_MCP\Admin\Settings_Page::class, 'prune_activity_log']);
         add_action('royal_mcp_token_cleanup', [\Royal_MCP\MCP\Undo_Store::class, 'cleanup_expired']);
@@ -265,6 +270,7 @@ class Royal_MCP_Plugin {
         $links = [
             '<' . $home . '/.well-known/mcp/server-cards.json>; rel="mcp-server-card"',
             '<' . $home . '/.well-known/skills/index.json>; rel="agent-skills"',
+            '<' . $home . '/.well-known/ai-catalog.json>; rel="ai-catalog"',
             '<' . $home . '/.well-known/oauth-authorization-server' . ( '' !== Royal_MCP\OAuth\Server::namespace_issuer() ? Royal_MCP\OAuth\Server::namespace_issuer_path() : '' ) . '>; rel="oauth-authorization-server"',
         ];
         $response->header( 'Link', implode( ', ', $links ) );
@@ -285,7 +291,7 @@ class Royal_MCP_Plugin {
         if ( ! is_string( $route ) || 0 !== strpos( $route, '/royal-mcp/' ) ) {
             return $response;
         }
-        if ( 0 === strpos( $route, '/royal-mcp/v1/discovery/' ) ) {
+        if ( 0 === strpos( $route, '/royal-mcp/v1/discovery/' ) || '/royal-mcp/v1/mcp/server-card' === $route ) {
             return $response;
         }
         $response->header( 'Cache-Control', 'no-store, no-cache, must-revalidate, private' );
@@ -366,8 +372,10 @@ class Royal_MCP_Plugin {
         // — the raw plaintext is handed to the activating admin ONCE via a
         // short-lived reveal transient they can read on the settings page.
         $royal_mcp_activation_plaintext = bin2hex( random_bytes( 16 ) );
+        // A new install starts switched on; every AI client still has to sign in.
+        // add_option() leaves an existing site's saved choice as it is.
         $royal_mcp_key_created = add_option( 'royal_mcp_settings', [ // audit:autoload-ok -- read on every request (auth path, chrome, discovery, admin bar)
-            'enabled'         => false,
+            'enabled'         => true,
             'api_key'         => '',
             'api_key_hash'    => hash( 'sha256', $royal_mcp_activation_plaintext ),
             'api_key_user_id' => (int) get_current_user_id(),
@@ -559,8 +567,100 @@ class Royal_MCP_Plugin {
 
     /** Daily cleanup of expired tokens, sessions, undo snapshots and stale clients. */
     public function ensure_cleanup_scheduled() {
-        if ( ! wp_next_scheduled( 'royal_mcp_token_cleanup' ) ) {
+        // A request that started before a deactivation must not schedule the event again.
+        if ( ! wp_next_scheduled( 'royal_mcp_token_cleanup' ) && self::still_active() ) {
             wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', 'royal_mcp_token_cleanup' );
+        }
+    }
+
+    /** Events this plugin schedules. */
+    const OWN_CRON_HOOKS = [ 'royal_mcp_token_cleanup', 'royal_mcp_auth_header_probe' ];
+
+    /**
+     * Whether the plugin (or Royal MCP Pro, which runs this code and needs the same events) is
+     * still active, read straight from the database rather than the options cache, which a
+     * long-running request may hold from before a deactivation. True while the plugin is being
+     * activated and when the read fails, so events are never dropped on doubt.
+     */
+    public static function still_active() {
+        $basename = defined( 'ROYAL_MCP_PLUGIN_BASENAME' ) ? ROYAL_MCP_PLUGIN_BASENAME : '';
+        if ( '' === $basename || did_action( 'activate_' . $basename ) ) {
+            return true;
+        }
+        $owners = array_unique( [ $basename, 'royal-mcp-pro/royal-mcp-pro.php' ] );
+        global $wpdb;
+        $raw = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s LIMIT 1", 'active_plugins' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- must bypass the options cache
+        if ( null === $raw ) {
+            return true;
+        }
+        $active = maybe_unserialize( $raw );
+        if ( is_array( $active ) && array_intersect( $owners, $active ) ) {
+            return true;
+        }
+        if ( is_multisite() ) {
+            $net = $wpdb->get_var( $wpdb->prepare( "SELECT meta_value FROM {$wpdb->sitemeta} WHERE meta_key = %s AND site_id = %d LIMIT 1", 'active_sitewide_plugins', (int) get_current_network_id() ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- must bypass the options cache
+            $net = maybe_unserialize( (string) $net );
+            if ( is_array( $net ) && array_intersect( $owners, array_keys( $net ) ) ) {
+                return true;
+            }
+        }
+        return ! is_array( $active );
+    }
+
+    /**
+     * pre_update_option_cron: remove this plugin's events from the cron array being saved when
+     * the plugin is no longer active.
+     *
+     * @param mixed $value New cron array.
+     * @return mixed
+     */
+    public static function drop_own_events_when_inactive( $value ) {
+        if ( ! is_array( $value ) ) {
+            return $value;
+        }
+        $has_own = false;
+        foreach ( $value as $events ) {
+            if ( is_array( $events ) && array_intersect( self::OWN_CRON_HOOKS, array_keys( $events ) ) ) {
+                $has_own = true;
+                break;
+            }
+        }
+        if ( ! $has_own || self::still_active() ) {
+            return $value;
+        }
+        foreach ( $value as $ts => $events ) {
+            if ( ! is_array( $events ) ) {
+                continue;
+            }
+            foreach ( self::OWN_CRON_HOOKS as $hook ) {
+                unset( $events[ $hook ] );
+            }
+            if ( $events ) {
+                $value[ $ts ] = $events;
+            } else {
+                unset( $value[ $ts ] );
+            }
+        }
+        return $value;
+    }
+
+    /**
+     * deactivated_plugin (last): clear this plugin's events again. WordPress saves the new
+     * active-plugins list only after this action, so the check here is whether Royal MCP Pro,
+     * which needs the same events, stays active.
+     *
+     * @param string $plugin Deactivated plugin basename.
+     */
+    public static function clear_own_events_on_deactivated( $plugin ) {
+        if ( ! defined( 'ROYAL_MCP_PLUGIN_BASENAME' ) || ROYAL_MCP_PLUGIN_BASENAME !== $plugin ) {
+            return;
+        }
+        $pro = 'royal-mcp-pro/royal-mcp-pro.php';
+        if ( $pro !== $plugin && ( in_array( $pro, (array) get_option( 'active_plugins', [] ), true ) || ( is_multisite() && isset( ( (array) get_site_option( 'active_sitewide_plugins', [] ) )[ $pro ] ) ) ) ) {
+            return;
+        }
+        foreach ( self::OWN_CRON_HOOKS as $hook ) {
+            wp_clear_scheduled_hook( $hook );
         }
     }
 
@@ -725,6 +825,10 @@ class Royal_MCP_Plugin {
         // Skills index aliases:
         add_rewrite_rule( '\.well-known/skills/index\.json$',          'index.php?rest_route=/royal-mcp/v1/discovery/agent-skills', 'top' );
         add_rewrite_rule( '\.well-known/agent-skills/index\.json$',    'index.php?rest_route=/royal-mcp/v1/discovery/agent-skills', 'top' );
+        add_rewrite_rule( '\.well-known/agent-skills/([a-z0-9-]+)/(SKILL\.md|workflows/[a-z0-9-]+\.md)$', 'index.php?rest_route=/royal-mcp/v1/discovery/agent-skills/$matches[1]/$matches[2]', 'top' );
+        // SEP-2127 server card at <mcp-url>/server-card, and the AI Catalog that links to it.
+        add_rewrite_rule( '^mcp/server-card/?$',                       'index.php?rest_route=/royal-mcp/v1/discovery/mcp-server-card', 'top' );
+        add_rewrite_rule( '\.well-known/ai-catalog\.json$',             'index.php?rest_route=/royal-mcp/v1/discovery/ai-catalog', 'top' );
     }
 
     /**
@@ -1297,6 +1401,25 @@ class Royal_MCP_Plugin {
         register_rest_route('royal-mcp/v1', '/discovery/agent-skills', [
             'methods' => 'GET',
             'callback' => [ \Royal_MCP\Discovery\Agent_Skills_Index::class, 'handle_request' ],
+            'permission_callback' => '__return_true', // @security-ignore WP-AUTH-001 — intentionally public discovery document
+        ]);
+        register_rest_route('royal-mcp/v1', '/discovery/agent-skills/(?P<skill>[a-z0-9-]+)/(?P<file>SKILL\.md|workflows/[a-z0-9-]+\.md)', [
+            'methods' => 'GET',
+            'callback' => [ \Royal_MCP\Discovery\Agent_Skills_Index::class, 'handle_file_request' ],
+            'permission_callback' => '__return_true', // @security-ignore WP-AUTH-001 — openly published skill text
+        ]);
+        // SEP-2127 server card (identity + endpoint only), at the discovery
+        // address and at <REST MCP endpoint>/server-card.
+        foreach ( [ '/discovery/mcp-server-card', '/mcp/server-card' ] as $royal_mcp_card_route ) {
+            register_rest_route('royal-mcp/v1', $royal_mcp_card_route, [
+                'methods' => 'GET',
+                'callback' => [ \Royal_MCP\Discovery\Server_Card::class, 'handle_card_request' ],
+                'permission_callback' => '__return_true', // @security-ignore WP-AUTH-001 — intentionally public discovery document
+            ]);
+        }
+        register_rest_route('royal-mcp/v1', '/discovery/ai-catalog', [
+            'methods' => 'GET',
+            'callback' => [ \Royal_MCP\Discovery\Ai_Catalog::class, 'handle_request' ],
             'permission_callback' => '__return_true', // @security-ignore WP-AUTH-001 — intentionally public discovery document
         ]);
 

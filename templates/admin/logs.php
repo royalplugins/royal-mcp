@@ -281,7 +281,7 @@ $royal_mcp_total_pages = ceil($royal_mcp_total_items / $royal_mcp_per_page);
                 <?php foreach ($royal_mcp_logs as $royal_mcp_log) : ?>
                 <tr>
                     <td class="column-timestamp">
-                        <?php echo esc_html(mysql2date(get_option('date_format') . ' ' . get_option('time_format'), $royal_mcp_log->timestamp)); ?>
+                        <?php echo esc_html( \Royal_MCP\Admin\Settings_Page::log_time( $royal_mcp_log->timestamp ) ); ?>
                     </td>
                     <td class="column-server">
                         <strong><?php echo esc_html($royal_mcp_log->mcp_server); ?></strong>

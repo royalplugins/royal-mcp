@@ -157,7 +157,8 @@ class Agent_Readiness {
 			return null;
 		}
 		$home = self::origin( home_url( '/' ) );
-		$url  = home_url( $path );
+		// A full URL (a link read from one of the site's own documents) is fetched only when it is on this site.
+		$url  = preg_match( '#^https?://#i', (string) $path ) ? (string) $path : home_url( $path );
 		for ( $hop = 0; $hop <= 3; $hop++ ) {
 			if ( '' === $home || self::origin( $url ) !== $home ) {
 				return [ 'code' => 0, 'type' => '', 'link' => '', 'body' => '' ]; // redirected off the site: not followed
@@ -240,6 +241,15 @@ class Agent_Readiness {
 		return [ 'id' => $id, 'label' => $label, 'state' => $state, 'detail' => $detail, 'fix' => $fix ];
 	}
 
+	/**
+	 * Whether a document is a server card in the SEP-2127 shape: a namespaced name,
+	 * a description and a version member.
+	 */
+	private static function is_final_card( $j ) {
+		return is_array( $j ) && isset( $j['name'], $j['description'] ) && is_string( $j['name'] ) && is_string( $j['description'] )
+			&& preg_match( '#^[a-zA-Z0-9.-]+/[a-zA-Z0-9._-]+$#', $j['name'] ) && '' !== trim( $j['description'] ) && array_key_exists( 'version', $j );
+	}
+
 	private static function plugin_active( $needle ) {
 		foreach ( (array) get_option( 'active_plugins', [] ) as $p ) {
 			if ( false !== strpos( (string) $p, $needle ) ) {
@@ -287,18 +297,60 @@ class Agent_Readiness {
 
 		// Content accessibility.
 		$md = self::fetch( '/', [ 'Accept' => 'text/markdown' ] );
+		$llms_r  = self::fetch( '/llms.txt' );
+		$llms_ok = $llms_r && 200 === $llms_r['code'] && preg_match( '#text/(plain|markdown)#', $llms_r['type'] ) && preg_match( '/^\s*#\s+\S/', (string) preg_replace( '/^\xEF\xBB\xBF/', '', $llms_r['body'] ) );
+		$c['llmsTxt'] = self::check( 'llmsTxt', __( 'llms.txt', 'royal-mcp' ), $llms_ok, $llms_r, __( 'A plain-text guide to the site for AI models at /llms.txt, starting with a "# Site name" line. An SEO plugin such as SEObolt can publish it. It does not change the level.', 'royal-mcp' ) );
+		$llmsf_r = self::fetch( '/llms-full.txt' );
+		$c['llmsFullTxt'] = self::check( 'llmsFullTxt', __( 'llms-full.txt', 'royal-mcp' ), $llmsf_r && 200 === $llmsf_r['code'] && preg_match( '#text/(plain|markdown)#', $llmsf_r['type'] ) && '' !== trim( $llmsf_r['body'] ), $llmsf_r, __( 'The full text of the site\'s main pages in one file at /llms-full.txt, for AI models. An SEO plugin such as SEObolt can publish it. It does not change the level.', 'royal-mcp' ) );
 		$c['markdownNegotiation'] = self::check( 'markdownNegotiation', __( 'Markdown for AI agents', 'royal-mcp' ), $md && false !== strpos( $md['type'], 'text/markdown' ), $md, $fc ? __( 'Switch on ForgeCache\'s agent mode so pages are served as markdown when an AI agent asks for it.', 'royal-mcp' ) : __( 'Serve pages as markdown when an agent asks for it (Accept: text/markdown). ForgeCache\'s agent mode does this.', 'royal-mcp' ) );
 
 		// Discovery.
 		$served_fix = __( 'Royal MCP serves this. If it fails, run the Connection Doctor: pretty permalinks, a security plugin or the host can block /.well-known/ addresses.', 'royal-mcp' );
-		$card = false; $card_r = null;
-		foreach ( [ '/.well-known/mcp/server-card.json', '/.well-known/mcp/server-cards.json', '/.well-known/mcp.json' ] as $p ) {
-			$fr = self::fetch( $p );
-			$card_r = $card_r ?? $fr;
-			$j = self::json( $fr );
-			if ( is_array( $j ) && ( ! empty( $j['serverInfo']['name'] ) || ! empty( $j['name'] ) ) ) { $card = true; break; }
+		// AI Catalog first: the card it links to (or holds inline) is the final card.
+		$cat_r   = self::fetch( '/.well-known/ai-catalog.json' );
+		$catalog = self::json( $cat_r );
+		$cat_ok  = is_array( $catalog ) && isset( $catalog['specVersion'], $catalog['entries'] ) && is_string( $catalog['specVersion'] ) && is_array( $catalog['entries'] );
+		$c['aiCatalog'] = self::check( 'aiCatalog', __( 'AI catalog', 'royal-mcp' ), $cat_ok, $cat_r, $served_fix );
+		$card = false; $card_r = null; $card_detail = '';
+		foreach ( $cat_ok ? $catalog['entries'] : [] as $entry ) {
+			if ( ! is_array( $entry ) || 'application/mcp-server-card+json' !== ( $entry['type'] ?? '' ) ) {
+				continue;
+			}
+			if ( isset( $entry['data'] ) ) {
+				$card = self::is_final_card( $entry['data'] );
+			} elseif ( isset( $entry['url'] ) && is_string( $entry['url'] ) ) {
+				$fr     = self::fetch( $entry['url'] );
+				$card_r = $card_r ?? $fr;
+				$card   = self::is_final_card( self::json( $fr ) );
+			}
+			if ( $card ) {
+				$card_detail = __( 'Found the server card through the AI catalog.', 'royal-mcp' );
+				break;
+			}
 		}
-		$c['mcpServerCard'] = self::check( 'mcpServerCard', __( 'MCP server card', 'royal-mcp' ), $card, $card_r, $served_fix );
+		if ( ! $card ) {
+			$fr     = self::fetch( '/mcp/server-card' );
+			$card_r = $card_r ?? $fr;
+			if ( self::is_final_card( self::json( $fr ) ) ) {
+				$card        = true;
+				$card_detail = __( 'Found the server card at /mcp/server-card.', 'royal-mcp' );
+			}
+		}
+		// The card's draft addresses, which the public scanners still read.
+		if ( ! $card ) {
+			foreach ( [ '/.well-known/mcp/server-card.json', '/.well-known/mcp/server-cards.json', '/.well-known/mcp.json' ] as $p ) {
+				$fr = self::fetch( $p );
+				$card_r = $card_r ?? $fr;
+				$j = self::json( $fr );
+				if ( is_array( $j ) && ( ! empty( $j['serverInfo']['name'] ) || ! empty( $j['name'] ) ) ) {
+					$card = true;
+					/* translators: %s: address of the card */
+					$card_detail = sprintf( __( 'Found the server card at %s (the address scanners read); the final card linked from an AI catalog was not found.', 'royal-mcp' ), $p );
+					break;
+				}
+			}
+		}
+		$c['mcpServerCard'] = self::check( 'mcpServerCard', __( 'MCP server card', 'royal-mcp' ), $card, $card_r, $served_fix, $card_detail );
 		$a2a_r = self::fetch( '/.well-known/agent-card.json' );
 		$a2a   = self::json( $a2a_r );
 		$c['a2aAgentCard'] = self::check( 'a2aAgentCard', __( 'A2A agent card', 'royal-mcp' ), is_array( $a2a ) && ! empty( $a2a['name'] ) && ! empty( $a2a['version'] ) && ! empty( $a2a['supportedInterfaces'] ), $a2a_r, __( 'For sites that run their own AI agent. Not needed for an MCP server; one integration check is enough for the level.', 'royal-mcp' ) );
@@ -315,6 +367,8 @@ class Agent_Readiness {
 		$cat = self::fetch( '/.well-known/api-catalog' );
 		$cj  = $cat && 200 === $cat['code'] ? json_decode( $cat['body'], true ) : null;
 		$c['apiCatalog'] = self::check( 'apiCatalog', __( 'API catalog', 'royal-mcp' ), $cat && false !== strpos( $cat['type'], 'linkset+json' ) && is_array( $cj ) && ! empty( $cj['linkset'] ), $cat, __( 'A list of the site\'s APIs for agents. No Royal plugin publishes one yet; the MCP server card already covers the integration level.', 'royal-mcp' ) );
+		$sfa_r = self::fetch( '/.well-known/search?q=' . rawurlencode( 'home' ) );
+		$c['searchForAgents'] = self::check( 'searchForAgents', __( 'Search for Agents (Cloudflare only, for information)', 'royal-mcp' ), $sfa_r && 200 === $sfa_r['code'] && false === strpos( $sfa_r['type'], 'text/html' ) && '' !== trim( $sfa_r['body'] ), $sfa_r, '', __( 'A Cloudflare feature switched on in the Cloudflare dashboard (/.well-known/search); WordPress plugins cannot serve it. It does not change the level.', 'royal-mcp' ), 'info' );
 		$as_r = self::fetch( '/.well-known/oauth-authorization-server' );
 		$as   = self::json( $as_r );
 		if ( ! is_array( $as ) ) {
@@ -353,7 +407,7 @@ class Agent_Readiness {
 			'unreachable' => self::$unreachable,
 			'checks'      => array_values( $c ),
 			'next'        => $next,
-			'not_checked' => __( 'Not checked here: DNS records for agents, AI catalogs, personal agent and commerce protocols.', 'royal-mcp' ),
+			'not_checked' => __( 'Not checked here: DNS records for agents, personal agent and commerce protocols.', 'royal-mcp' ),
 		];
 	}
 

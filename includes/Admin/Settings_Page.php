@@ -76,11 +76,13 @@ class Settings_Page {
     public static function settings_fingerprint( $settings = null ) {
         $settings = null === $settings ? get_option( 'royal_mcp_settings', [] ) : $settings;
         $settings = is_array( $settings ) ? $settings : [];
-        // Taken over the form the settings have after the one-time static-secret migration, so
-        // that migration (run by any OAuth request) does not make an open tab look stale.
-        if ( isset( $settings['oauth_client_secret'] ) && '' !== (string) $settings['oauth_client_secret'] ) {
-            $settings['oauth_client_secret_hash'] = hash( 'sha256', (string) $settings['oauth_client_secret'] );
-            unset( $settings['oauth_client_secret'] );
+        // The static client secret counts only as set or not set: its stored hash is re-salted
+        // by OAuth requests on their own, which must not make an open tab look stale.
+        $secret_set = ( isset( $settings['oauth_client_secret'] ) && '' !== (string) $settings['oauth_client_secret'] )
+            || ! empty( $settings['oauth_client_secret_hash'] );
+        unset( $settings['oauth_client_secret'], $settings['oauth_client_secret_hash'] );
+        if ( $secret_set ) {
+            $settings['oauth_client_secret_hash'] = true;
         }
         return hash( 'sha256', (string) wp_json_encode( $settings ) );
     }
@@ -529,10 +531,10 @@ class Settings_Page {
         // The static client secret is kept as a hash only; the plain value is never stored or shown again.
         $secret_hash = (string) ( $settings['oauth_client_secret_hash'] ?? '' );
         if ( '' === $secret_hash && ! empty( $settings['oauth_client_secret'] ) ) {
-            $secret_hash = hash( 'sha256', (string) $settings['oauth_client_secret'] );
+            $secret_hash = \Royal_MCP\OAuth\Token_Store::hash_client_secret( (string) $settings['oauth_client_secret'] );
         }
         if ( isset( $input['oauth_client_secret'] ) && is_string( $input['oauth_client_secret'] ) && '' !== trim( $input['oauth_client_secret'] ) ) {
-            $secret_hash = hash( 'sha256', sanitize_text_field( $input['oauth_client_secret'] ) );
+            $secret_hash = \Royal_MCP\OAuth\Token_Store::hash_client_secret( sanitize_text_field( $input['oauth_client_secret'] ) );
         }
         if ( '' !== $secret_hash ) {
             $sanitized['oauth_client_secret_hash'] = $secret_hash;
@@ -540,12 +542,30 @@ class Settings_Page {
 
         // Redirect URIs the static client may send people back to (https or loopback, one per line).
         if ( isset( $input['oauth_static_redirect_uris'] ) && is_string( $input['oauth_static_redirect_uris'] ) ) {
-            $uris = [];
+            $uris    = [];
+            $refused = [];
             foreach ( preg_split( '/[\r\n]+/', substr( $input['oauth_static_redirect_uris'], 0, 4000 ) ) as $uri ) {
                 $uri = trim( (string) $uri );
-                if ( '' !== $uri && \Royal_MCP\OAuth\Token_Store::is_acceptable_redirect_uri( $uri ) ) {
-                    $uris[] = \Royal_MCP\OAuth\Token_Store::sanitize_redirect_uri( $uri );
+                if ( '' === $uri ) {
+                    continue;
                 }
+                if ( \Royal_MCP\OAuth\Token_Store::is_acceptable_redirect_uri( $uri ) ) {
+                    $uris[] = \Royal_MCP\OAuth\Token_Store::sanitize_redirect_uri( $uri );
+                } else {
+                    $refused[] = sanitize_text_field( $uri );
+                }
+            }
+            if ( $refused && function_exists( 'add_settings_error' ) ) {
+                add_settings_error(
+                    'royal_mcp_settings',
+                    'royal_mcp_static_redirect_refused',
+                    sprintf(
+                        /* translators: %s: comma-separated redirect URIs */
+                        __( 'These redirect URIs were not saved: %s. Use https, an http:// loopback address (127.0.0.1, localhost or [::1]), or an app scheme in reverse-domain form (com.example.app:/callback), without a # fragment.', 'royal-mcp' ),
+                        implode( ', ', array_slice( $refused, 0, 10 ) )
+                    ),
+                    'error'
+                );
             }
             $sanitized['oauth_static_redirect_uris'] = implode( "\n", array_slice( array_values( array_unique( $uris ) ), 0, 10 ) );
         } else {
@@ -683,6 +703,16 @@ class Settings_Page {
                 'networkError'      => esc_html__('Network error while clearing field.', 'royal-mcp'),
                 'resetting'         => esc_html__('Resetting... (can take several minutes)', 'royal-mcp'),
                 'resetFailed'       => esc_html__('Reset request failed (network or server error)', 'royal-mcp'),
+                // Plain text: the script escapes notices and confirm dialogs show text as is.
+                'idGenerated'       => __('OAuth Client ID generated. Remember to save your settings!', 'royal-mcp'),
+                'secretGenerated'   => __('OAuth Client Secret generated. Remember to save your settings!', 'royal-mcp'),
+                'confirmClearId'    => __('Clear the stored OAuth Client ID? Any MCP client using these credentials will need to re-authorize.', 'royal-mcp'),
+                'confirmClearSecret' => __('Clear the stored OAuth Client Secret? Any MCP client using these credentials will need to re-authorize.', 'royal-mcp'),
+                'idCleared'         => __('OAuth Client ID cleared. The connector will use Dynamic Client Registration on the next handshake.', 'royal-mcp'),
+                'secretCleared'     => __('OAuth Client Secret cleared. The connector will use Dynamic Client Registration on the next handshake.', 'royal-mcp'),
+                'clearFailed'       => __('Failed to clear field.', 'royal-mcp'),
+                'confirmReset'      => __("This will delete all registered OAuth clients, issued access/refresh tokens, and pending authorization codes.\n\nAll currently-connected MCP clients (Claude.ai, Claude Desktop, ChatGPT, etc.) will need to re-authorize after this runs.\n\nYour settings, API key, and Activity Log are NOT affected.\n\nContinue?", 'royal-mcp'),
+                'resetFailedShort'  => __('Reset failed', 'royal-mcp'),
             ],
         ]);
     }
@@ -794,6 +824,40 @@ class Settings_Page {
      * entries only when entries are not kept until they are cleared.
      */
     const LOG_MAX_ROWS = 100000;
+
+    /**
+     * An Activity Log time in the site's timezone. The log stores the database
+     * server's own clock (its CURRENT_TIMESTAMP and NOW()), which need not be
+     * UTC, so that clock's offset from UTC is taken off before converting.
+     *
+     * @param string $stored Value of the log's timestamp column.
+     * @param string $format PHP date format; default the site's date and time formats.
+     * @return string '' for an empty or unreadable value.
+     */
+    public static function log_time( $stored, $format = '' ) {
+        $stored = (string) $stored;
+        if ( '' === $stored || 0 === strpos( $stored, '0000-00-00' ) ) {
+            return '';
+        }
+        $ts = strtotime( $stored . ' UTC' );
+        if ( false === $ts ) {
+            return '';
+        }
+        $format = '' !== (string) $format ? (string) $format : trim( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ) );
+        return (string) wp_date( $format, $ts - self::db_clock_offset() );
+    }
+
+    /** Seconds the database server's clock is ahead of UTC (negative when behind), read once per request. */
+    public static function db_clock_offset() {
+        static $offset = null;
+        if ( null === $offset ) {
+            global $wpdb;
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- fixed query, no table
+            $diff   = $wpdb->get_var( 'SELECT TIMESTAMPDIFF( SECOND, UTC_TIMESTAMP(), NOW() )' );
+            $offset = null === $diff ? 0 : (int) ( round( (int) $diff / 60 ) * 60 );
+        }
+        return $offset;
+    }
 
     /**
      * Most Activity Log entries kept. Return 0 from the filter for no ceiling.
@@ -915,7 +979,7 @@ class Settings_Page {
                 $keys   = isset( $req['arg_keys'] ) && is_array( $req['arg_keys'] ) ? implode( ' ', array_filter( $req['arg_keys'], 'is_scalar' ) ) : '';
                 $emit( [
                     (int) $row['id'],
-                    $row['timestamp'],
+                    self::log_time( $row['timestamp'], 'Y-m-d H:i:s' ),
                     $row['mcp_server'],
                     $action,
                     $row['status'],

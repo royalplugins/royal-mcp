@@ -250,6 +250,9 @@ class Tool_Capabilities {
 		if ( strpos( $tool_name, 'tablepress_' ) === 0 ) return 'tablepress_list_tables';
 		if ( strpos( $tool_name, 'wpcode_' ) === 0 )     return \Royal_MCP\Integrations\WPCode::is_available() ? 'wpcode_edit_snippets' : 'manage_options';
 		if ( strpos( $tool_name, 'complianz_' ) === 0 )  return \Royal_MCP\Integrations\Complianz::cap();
+		if ( strpos( $tool_name, 'cookieyes_' ) === 0 )  return 'manage_options';
+		if ( strpos( $tool_name, 'cookie_notice_' ) === 0 ) return \Royal_MCP\Integrations\CookieNotice::cap();
+		if ( strpos( $tool_name, 'cptui_' ) === 0 )      return 'manage_options';
 		if ( strpos( $tool_name, 'relevanssi_' ) === 0 ) return \Royal_MCP\Integrations\Relevanssi::cap_for( $tool_name );
 		// Form entries hold personal data: administrators only.
 		if ( strpos( $tool_name, 'ninjaforms_' ) === 0 ) return 'manage_options';

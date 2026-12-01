@@ -108,7 +108,7 @@ jQuery(document).ready(function($) {
 
         $input.val(value);
         $(this).hide();
-        showNotice('OAuth ' + (field === 'oauth_client_id' ? 'Client ID' : 'Client Secret') + ' generated. Remember to save your settings!');
+        showNotice(field === 'oauth_client_id' ? royalMcp.strings.idGenerated : royalMcp.strings.secretGenerated);
     });
 
     // Clear OAuth credentials — wipes the stored value via AJAX so the connector
@@ -118,9 +118,8 @@ jQuery(document).ready(function($) {
         e.preventDefault();
         const $btn = $(this);
         const field = $btn.data('field');
-        const fieldLabel = field === 'oauth_client_id' ? 'Client ID' : 'Client Secret';
 
-        if (!confirm('Clear the stored OAuth ' + fieldLabel + '? Any MCP client using these credentials will need to re-authorize.')) {
+        if (!confirm(field === 'oauth_client_id' ? royalMcp.strings.confirmClearId : royalMcp.strings.confirmClearSecret)) {
             return;
         }
 
@@ -137,12 +136,12 @@ jQuery(document).ready(function($) {
             success: function(response) {
                 if (response.success) {
                     $('#' + field).val('');
-                    showNotice('OAuth ' + fieldLabel + ' cleared. The connector will use Dynamic Client Registration on the next handshake.');
+                    showNotice(field === 'oauth_client_id' ? royalMcp.strings.idCleared : royalMcp.strings.secretCleared);
                     // Reload so the Generate button reappears in place of Clear.
                     setTimeout(function() { window.location.reload(); }, 800);
                 } else {
                     $btn.prop('disabled', false);
-                    showNotice((response.data && response.data.message) || 'Failed to clear field.', 'error');
+                    showNotice((response.data && response.data.message) || royalMcp.strings.clearFailed, 'error');
                 }
             },
             error: function() {
@@ -187,7 +186,7 @@ jQuery(document).ready(function($) {
     $(document).on('click', '#royal-mcp-reset-oauth-state', function(e) {
         e.preventDefault();
 
-        const confirmMsg = 'This will delete all registered OAuth clients, issued access/refresh tokens, and pending authorization codes.\n\nAll currently-connected MCP clients (Claude.ai, Claude Desktop, ChatGPT, etc.) will need to re-authorize after this runs.\n\nYour settings, API key, and Activity Log are NOT affected.\n\nContinue?';
+        const confirmMsg = royalMcp.strings.confirmReset;
         if (!window.confirm(confirmMsg)) {
             return;
         }
@@ -211,7 +210,7 @@ jQuery(document).ready(function($) {
                     // The stored settings changed; reload so a later Save uses them.
                     setTimeout(function() { window.location.reload(); }, 1500);
                 } else {
-                    $status.css('color', '#d63638').text((response.data && response.data.message) || 'Reset failed');
+                    $status.css('color', '#d63638').text((response.data && response.data.message) || royalMcp.strings.resetFailedShort);
                 }
             },
             error: function() {

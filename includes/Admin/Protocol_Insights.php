@@ -170,7 +170,7 @@ class Protocol_Insights {
         echo '<h1>' . esc_html__( 'Protocol Insights', 'royal-mcp' ) . '</h1>';
 
         if ( empty( $rollups ) ) {
-            echo '<p>' . esc_html__( 'No MCP traffic recorded yet. Rollups populate as MCP clients connect to this site.', 'royal-mcp' ) . '</p>';
+            echo '<p>' . esc_html__( 'No MCP sessions recorded yet. Counts appear as MCP clients connect to this site.', 'royal-mcp' ) . '</p>';
             echo '</div>';
             return;
         }
@@ -185,7 +185,9 @@ class Protocol_Insights {
         self::render_cards( $vm );
         self::render_distribution( __( 'Protocol version distribution', 'royal-mcp' ), $vm['protocol_versions'] );
         self::render_distribution( __( 'MCP client distribution (top 10)', 'royal-mcp' ), $vm['top_clients'] );
-        self::render_method_table( $vm['top_methods'], $vm['current_total'] );
+        // Each signed-in MCP session is counted once, when the client starts it, so the
+        // method breakdown is not shown (it stays in the JSON export).
+        echo '<p style="color:#666;">' . esc_html__( 'Counts are MCP sessions: each signed-in session is counted once, when the client starts it.', 'royal-mcp' ) . '</p>';
         self::render_history_chart( $vm['history'] );
 
         echo '<p style="margin-top:24px;"><a href="' . esc_url( $export_url ) . '" class="button button-secondary">' . esc_html__( 'Download current week as JSON', 'royal-mcp' ) . '</a></p>';
@@ -199,7 +201,7 @@ class Protocol_Insights {
 
     private static function render_cards( array $vm ) {
         $cards = array(
-            array( 'label' => __( 'Requests this week', 'royal-mcp' ),       'value' => number_format_i18n( $vm['current_total'] ) ),
+            array( 'label' => __( 'Sessions started this week', 'royal-mcp' ),       'value' => number_format_i18n( $vm['current_total'] ) ),
             array( 'label' => __( 'Unique clients', 'royal-mcp' ),           'value' => number_format_i18n( $vm['unique_clients'] ) ),
             array( 'label' => __( 'Unique protocol versions', 'royal-mcp' ), 'value' => number_format_i18n( $vm['unique_versions'] ) ),
             array( 'label' => __( 'Sending Mcp-* headers', 'royal-mcp' ),    'value' => $vm['header_pct'] . '%' ),
@@ -228,29 +230,6 @@ class Protocol_Insights {
             echo '<td style="width:220px;font-family:monospace;">' . esc_html( (string) $label ) . '</td>';
             echo '<td><div style="background:#2271b1;height:16px;width:' . (int) $pct . '%;border-radius:2px;"></div></td>';
             echo '<td style="width:80px;text-align:right;font-variant-numeric:tabular-nums;">' . esc_html( number_format_i18n( $count ) ) . '</td>';
-            echo '</tr>';
-        }
-        echo '</tbody></table>';
-    }
-
-    private static function render_method_table( array $method_counts, $total ) {
-        $total = (int) $total;
-        echo '<h2>' . esc_html__( 'Method call frequency (top 20)', 'royal-mcp' ) . '</h2>';
-        if ( empty( $method_counts ) ) {
-            echo '<p style="color:#646970;">' . esc_html__( 'No data yet.', 'royal-mcp' ) . '</p>';
-            return;
-        }
-        echo '<table class="widefat striped" style="margin-bottom:24px;"><thead><tr>';
-        echo '<th>' . esc_html__( 'Method', 'royal-mcp' ) . '</th>';
-        echo '<th style="text-align:right;">' . esc_html__( 'Count', 'royal-mcp' ) . '</th>';
-        echo '<th style="text-align:right;">' . esc_html__( '% of total', 'royal-mcp' ) . '</th>';
-        echo '</tr></thead><tbody>';
-        foreach ( $method_counts as $method => $count ) {
-            $pct = $total > 0 ? round( ( $count / $total ) * 100, 1 ) : 0;
-            echo '<tr>';
-            echo '<td style="font-family:monospace;">' . esc_html( (string) $method ) . '</td>';
-            echo '<td style="text-align:right;font-variant-numeric:tabular-nums;">' . esc_html( number_format_i18n( $count ) ) . '</td>';
-            echo '<td style="text-align:right;font-variant-numeric:tabular-nums;">' . esc_html( $pct . '%' ) . '</td>';
             echo '</tr>';
         }
         echo '</tbody></table>';
