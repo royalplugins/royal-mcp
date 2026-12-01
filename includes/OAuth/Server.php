@@ -369,9 +369,11 @@ class Server {
     /**
      * Canonical RFC 8707 resource URL for a site-relative MCP endpoint path.
      *
-     * Scheme is forced to https when the request arrived over TLS, so the
-     * discovery documents advertise the same origin the client actually
-     * reached. No trailing slash, per MCP spec guidance.
+     * The scheme comes from the site's configured address, upgraded to https
+     * when the server itself reports TLS. A request header never sets it:
+     * these documents are publicly cacheable, so one caller must not be able
+     * to change what every other caller is served. No trailing slash, per
+     * MCP spec guidance.
      *
      * @param string $rel_path e.g. '/wp-json/royal-mcp/v1/mcp'
      * @return string
@@ -379,10 +381,7 @@ class Server {
     public static function canonical_resource_url( $rel_path ) {
         $rel = '/' . trim( (string) $rel_path, '/' );
         $url = home_url( $rel );
-        $forwarded = isset( $_SERVER['HTTP_X_FORWARDED_PROTO'] )
-            ? strtolower( sanitize_text_field( wp_unslash( $_SERVER['HTTP_X_FORWARDED_PROTO'] ) ) )
-            : '';
-        if ( is_ssl() || 'https' === $forwarded ) {
+        if ( is_ssl() ) {
             $url = set_url_scheme( $url, 'https' );
         }
         return rtrim( $url, '/' );
@@ -737,21 +736,27 @@ class Server {
             $this->json_error( 'invalid_request', 'Connection check: nothing is registered.', 400 );
         }
 
-        // Rate-limit registrations by IP.
-        $ip            = $this->limit_ip();
-        $transient_key = 'royal_mcp_reg_rate_' . md5( $ip );
-        $count         = (int) get_transient( $transient_key );
-        if ( $count >= 10 ) {
+        // Rate-limit registrations by address (IPv6 by its /64). Counted atomically, so
+        // parallel requests cannot all pass on the same reading.
+        $ip = $this->limit_ip();
+        list( $count, $retry ) = Rate_Limit::increment( 'oauth-register:' . $ip, 60 );
+        if ( $count > 10 ) {
+            if ( ! headers_sent() ) {
+                header( 'Retry-After: ' . max( 1, (int) $retry ) );
+            }
             $this->json_error( 'rate_limit', 'Too many registration attempts. Try again later.', 429 );
-        }
-        if ( ! \Royal_MCP\Admin\Connection_Doctor::is_probe_request() ) {
-            set_transient( $transient_key, $count + 1, 60 );
         }
 
         // Parse body.
         $body = json_decode( file_get_contents( 'php://input' ), true );
         if ( ! is_array( $body ) ) {
             $this->json_error( 'invalid_request', 'Invalid JSON body.', 400 );
+        }
+
+        // Metadata that cannot be stored as sent is refused here (RFC 7591 §3.2.2).
+        $invalid = Token_Store::client_metadata_error( $body );
+        if ( '' !== $invalid ) {
+            $this->json_error( 'invalid_client_metadata', $invalid, 400 );
         }
 
         // Validate redirect_uris. At least one URI is required — a client
@@ -764,7 +769,7 @@ class Server {
         }
         foreach ( $redirect_uris as $uri ) {
             if ( ! $this->is_valid_redirect_uri( $uri ) ) {
-                $this->json_error( 'invalid_redirect_uri', 'Redirect URIs must be HTTPS, an http:// loopback address, or a private-use app scheme.', 400 );
+                $this->json_error( 'invalid_redirect_uri', 'Redirect URIs must be HTTPS, an http:// loopback address, or a private-use app scheme, with no fragment.', 400 );
             }
         }
 
@@ -798,6 +803,9 @@ class Server {
         }
 
         if ( is_wp_error( $client ) ) {
+            if ( 'royal_mcp_invalid_client_metadata' === $client->get_error_code() ) {
+                $this->json_error( 'invalid_client_metadata', $client->get_error_message(), 400 );
+            }
             $this->json_error( 'server_error', $client->get_error_message(), 500 );
         }
 
@@ -888,7 +896,7 @@ class Server {
                 return __( 'Too many sign-in attempts from your network in the last few minutes. Wait 10 minutes and try again.', 'royal-mcp' );
             case 'invalid_document':
                 /* translators: %s: address of the application's client information document */
-                return sprintf( __( 'The application\'s client information document (%s) is not valid: it must list redirect_uris, and any client_id in it must be that same address.', 'royal-mcp' ), $address );
+                return sprintf( __( 'The application\'s client information document (%s) is not valid: it must list redirect_uris, and its client_id must be that same address.', 'royal-mcp' ), $address );
             case 'rejected':
                 return __( 'The site owner rejected this application, so it cannot sign in.', 'royal-mcp' );
             case 'disabled':
@@ -927,7 +935,7 @@ class Server {
         $code_challenge        = isset( $_GET['code_challenge'] ) ? sanitize_text_field( wp_unslash( $_GET['code_challenge'] ) ) : '';
         $code_challenge_method = isset( $_GET['code_challenge_method'] ) ? sanitize_text_field( wp_unslash( $_GET['code_challenge_method'] ) ) : '';
         $state                 = self::state_param( $_GET['state'] ?? '' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- state_param() unslashes and validates
-        $scope                 = isset( $_GET['scope'] ) ? sanitize_text_field( wp_unslash( $_GET['scope'] ) ) : 'mcp:full';
+        $scope                 = self::granted_scope( $_GET['scope'] ?? '' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- granted_scope() keeps only advertised scope names
         $resource_indicator    = self::requested_resource( $_GET['resource'] ?? '' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- requested_resource() unslashes, sanitizes and checks it against this site's own resources
         if ( null !== $resource_indicator && '' !== $resource_indicator ) {
             $this->log_event( 'resource_indicator', 'authorize resource=' . $resource_indicator, 200, 'success' );
@@ -971,7 +979,12 @@ class Server {
             );
         }
 
-        // Now safe to redirect errors to the validated redirect_uri.
+        // Errors from here on are sent back to the client only at an address registered for it
+        // word for word, and only when the client is approved (see may_redirect_errors_to());
+        // otherwise they are shown on this page, so the endpoint never forwards a visitor to
+        // an address anyone could have registered a moment ago.
+        $this->error_page_only = ! self::may_redirect_errors_to( $redirect_uri, $client );
+
         if ( 'code' !== $response_type ) {
             $this->authorize_error( $redirect_uri, $state, 'unsupported_response_type', 'Only response_type=code is supported.' );
         }
@@ -1046,7 +1059,7 @@ class Server {
             'can_set_access'        => current_user_can( \Royal_MCP\Admin\Settings_Page::admin_capability() ), // audit:multisite-manage-options-safe -- capability from Settings_Page::admin_capability()
             'user_display_name'     => $current_user->display_name,
             'site_name'             => $site_name,
-            'nonce'                 => wp_create_nonce( 'royal_mcp_authorize' ),
+            'nonce'                 => wp_create_nonce( self::consent_nonce_action( $client_id, $redirect_uri ) ),
             'form_action'           => self::authorize_page_url(),
         ];
 
@@ -1061,9 +1074,13 @@ class Server {
      * ----------------------------------------------------------------*/
 
     private function authorize_post() {
-        // Verify nonce.
+        $redirect_uri          = isset( $_POST['redirect_uri'] ) && is_string( $_POST['redirect_uri'] ) ? Token_Store::sanitize_redirect_uri( wp_unslash( $_POST['redirect_uri'] ) ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.NonceVerification.Missing -- sanitize_redirect_uri() is the sanitizer registration stores with; the nonce is bound to this value and checked next
+        $client_id             = isset( $_POST['client_id'] ) ? sanitize_text_field( wp_unslash( $_POST['client_id'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- the nonce is bound to this value and checked next
+        $this->authorize_client_id = $client_id;
+
+        // Verify the nonce, which is bound to the client and return address the consent screen showed.
         $nonce = isset( $_POST['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_POST['_wpnonce'] ) ) : '';
-        if ( ! wp_verify_nonce( $nonce, 'royal_mcp_authorize' ) ) {
+        if ( ! wp_verify_nonce( $nonce, self::consent_nonce_action( $client_id, $redirect_uri ) ) ) {
             $this->log_event( 'invalid_request', 'CSRF nonce verification failed at /authorize (POST).', 403 );
             wp_die(
                 esc_html__( 'Security check failed. Please try again.', 'royal-mcp' ),
@@ -1072,13 +1089,10 @@ class Server {
             );
         }
 
-        $redirect_uri          = isset( $_POST['redirect_uri'] ) && is_string( $_POST['redirect_uri'] ) ? Token_Store::sanitize_redirect_uri( wp_unslash( $_POST['redirect_uri'] ) ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitize_redirect_uri() is the sanitizer registration stores with
-        $client_id             = isset( $_POST['client_id'] ) ? sanitize_text_field( wp_unslash( $_POST['client_id'] ) ) : '';
-        $this->authorize_client_id = $client_id;
         $code_challenge        = isset( $_POST['code_challenge'] ) ? sanitize_text_field( wp_unslash( $_POST['code_challenge'] ) ) : '';
         $code_challenge_method = isset( $_POST['code_challenge_method'] ) ? sanitize_text_field( wp_unslash( $_POST['code_challenge_method'] ) ) : '';
         $state                 = self::state_param( $_POST['state'] ?? '' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- state_param() unslashes and validates
-        $scope                 = isset( $_POST['scope'] ) ? sanitize_text_field( wp_unslash( $_POST['scope'] ) ) : 'mcp:full';
+        $scope                 = self::granted_scope( $_POST['scope'] ?? '' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- granted_scope() keeps only advertised scope names
         $resource_indicator    = self::requested_resource( $_POST['resource'] ?? '' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- requested_resource() unslashes, sanitizes and checks it against this site's own resources
         $action                = isset( $_POST['authorize_action'] ) ? sanitize_text_field( wp_unslash( $_POST['authorize_action'] ) ) : '';
 
@@ -1172,7 +1186,7 @@ class Server {
         // Generate authorization code.
         $code = bin2hex( random_bytes( 32 ) );
 
-        Token_Store::store_auth_code( $code, [
+        $saved = Token_Store::store_auth_code( $code, [
             'user_id'               => get_current_user_id(),
             'client_id'             => $client_id,
             'redirect_uri'          => $redirect_uri,
@@ -1181,6 +1195,9 @@ class Server {
             'scope'                 => $scope,
             'resource'              => (string) $resource_indicator,
         ] );
+        if ( ! $saved ) {
+            $this->authorize_error( $redirect_uri, $state, 'server_error', 'The authorization could not be saved. Try again.' );
+        }
 
         // Redirect back to the client with the code.
         $redirect = self::build_authorize_redirect_url(
@@ -1280,6 +1297,18 @@ class Server {
             $this->json_error( 'invalid_target', 'The requested resource is not served by this authorization server.', 400 );
         }
 
+        // A confidential client authenticates before its code is used, so a refused secret
+        // leaves the code usable. Only a caller holding a live code of this client gets here.
+        $authenticated = false;
+        $peek          = Token_Store::peek_auth_code( $code );
+        if ( is_array( $peek ) && hash_equals( (string) $peek['client_id'], $client_id ) ) {
+            $pre_client = Token_Store::get_client( $client_id );
+            if ( $pre_client && 'client_secret_post' === ( $pre_client['token_endpoint_auth_method'] ?? 'none' ) ) {
+                $this->authenticate_client( $pre_client );
+                $authenticated = true;
+            }
+        }
+
         // Consume the code (single-use).
         $code_data = Token_Store::consume_auth_code( $code );
         if ( ! $code_data ) {
@@ -1307,11 +1336,8 @@ class Server {
 
         // Authenticate confidential clients.
         $client = Token_Store::get_client( $client_id );
-        if ( $client && 'client_secret_post' === ( $client['token_endpoint_auth_method'] ?? 'none' ) ) {
-            $client_secret = isset( $_POST['client_secret'] ) ? sanitize_text_field( wp_unslash( $_POST['client_secret'] ) ) : '';
-            if ( empty( $client_secret ) || ! hash_equals( $client['client_secret_hash'], hash( 'sha256', $client_secret ) ) ) {
-                $this->json_error( 'invalid_client', 'Client authentication failed.', 401 );
-            }
+        if ( ! $authenticated && $client && 'client_secret_post' === ( $client['token_endpoint_auth_method'] ?? 'none' ) ) {
+            $this->authenticate_client( $client );
         }
 
         // The account that approved the request must still exist and still be allowed to connect.
@@ -1354,22 +1380,20 @@ class Server {
             $this->json_error( 'invalid_request', 'Missing required parameters: refresh_token, client_id.', 400 );
         }
 
-        // A confidential client authenticates first, before the refresh token is looked at.
+        // The token must belong to the client named here before anything else is checked:
+        // otherwise nothing changes. A wrong client id and an unknown token get the same
+        // invalid_grant, and the client secret is never looked at without a live token.
         $client = Token_Store::get_client( $client_id );
-        if ( $client && 'client_secret_post' === ( $client['token_endpoint_auth_method'] ?? 'none' ) ) {
-            $client_secret = isset( $_POST['client_secret'] ) ? sanitize_text_field( wp_unslash( $_POST['client_secret'] ) ) : '';
-            if ( empty( $client_secret ) || ! hash_equals( (string) $client['client_secret_hash'], hash( 'sha256', $client_secret ) ) ) {
-                $this->json_error( 'invalid_client', 'Client authentication failed.', 401 );
-            }
-        }
-        // The token must belong to the client named here before it is used: otherwise
-        // nothing changes. A wrong client id and an unknown token get the same invalid_grant.
-        $peek = Token_Store::peek_refresh_token( $refresh_token );
+        $peek   = Token_Store::peek_refresh_token( $refresh_token );
         if ( ! $peek || ! hash_equals( (string) $peek['client_id'], $client_id ) ) {
             $this->json_error( 'invalid_grant', 'Refresh token is invalid, expired, or revoked.', 400 );
         }
         if ( ! $client || Token_Store::is_pending_approval( $client ) ) {
             $this->json_error( 'invalid_grant', 'Refresh token is invalid, expired, or revoked.', 400 );
+        }
+        // Then a confidential client authenticates, before the refresh token is used.
+        if ( 'client_secret_post' === ( $client['token_endpoint_auth_method'] ?? 'none' ) ) {
+            $this->authenticate_client( $client );
         }
 
         // A resource this server does not serve is refused before the token is used.
@@ -1471,7 +1495,11 @@ class Server {
             $orphan = null !== $owner && hash_equals( $owner, $client_id );
             if ( ! $orphan && ( ! $client || 'client_secret_post' === ( $client['token_endpoint_auth_method'] ?? 'none' ) ) ) {
                 $client_secret = isset( $_POST['client_secret'] ) ? sanitize_text_field( wp_unslash( $_POST['client_secret'] ) ) : '';
-                if ( ! $client || '' === $client_secret || ! hash_equals( (string) $client['client_secret_hash'], hash( 'sha256', $client_secret ) ) ) {
+                $secret_result = $client ? $this->check_client_secret( $client, $client_secret ) : 'bad';
+                if ( 'blocked' === $secret_result ) {
+                    $this->rate_limited( $this->secret_wait );
+                }
+                if ( 'ok' !== $secret_result ) {
                     $this->log_event( 'revoke_client_auth_failed', 'Revocation request with an unknown client, or a missing or wrong client secret; nothing was revoked.', 401 );
                     $this->json_error( 'invalid_client', 'Client authentication failed.', 401 );
                 }
@@ -1753,9 +1781,9 @@ class Server {
     private function authorize_error( $redirect_uri, $state, $error, $description ) {
         // Log every authorize-error redirect; the client (e.g. claude.ai) sees this
         // as a query string but our server otherwise has no record of it.
-        $this->log_event( $error, $description, 302 );
+        $this->log_event( $error, $description, empty( $redirect_uri ) || $this->error_page_only ? 400 : 302 );
 
-        if ( empty( $redirect_uri ) ) {
+        if ( empty( $redirect_uri ) || $this->error_page_only ) {
             wp_die( esc_html( $description ), esc_html__( 'Authorization Error', 'royal-mcp' ), [ 'response' => 400 ] );
         }
 
@@ -1772,6 +1800,117 @@ class Server {
         // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- OAuth error redirect to client's registered callback URI.
         wp_redirect( $redirect );
         exit;
+    }
+
+    /** Set when an authorize error must be shown on the page instead of sent to the client. */
+    private $error_page_only = false;
+
+    /**
+     * Whether an authorize error raised before consent may be sent to this redirect URI:
+     * it must be one of the client's registered URIs exactly, and the client must be
+     * approved, i.e. active and either the site owner's own static client, approved
+     * through the approval queue, or already authorized by a signed-in user.
+     *
+     * @param string $redirect_uri Redirect URI from the request (already validated).
+     * @param array  $client       Client record from Token_Store::get_client().
+     * @return bool
+     */
+    public static function may_redirect_errors_to( $redirect_uri, array $client ) {
+        if ( 'active' !== ( $client['status'] ?? 'active' ) ) {
+            return false;
+        }
+        $registered = isset( $client['redirect_uris'] ) && is_array( $client['redirect_uris'] ) ? $client['redirect_uris'] : [];
+        if ( ! empty( $client['is_static'] ) ) {
+            if ( empty( $registered ) ) {
+                $registered = Token_Store::static_default_redirect_uris();
+            }
+        } else {
+            $settings = get_option( 'royal_mcp_settings', [] );
+            $approved = ( is_array( $settings ) && ! empty( $settings['require_client_approval'] ) ) || ! empty( $client['last_authorized_at'] );
+            if ( ! $approved ) {
+                return false;
+            }
+        }
+        return in_array( (string) $redirect_uri, array_map( 'strval', $registered ), true );
+    }
+
+    /**
+     * Nonce action of the consent form, bound to the client and the redirect URI the
+     * consent screen showed, so a nonce from one consent screen cannot approve another.
+     *
+     * @param string $client_id    Client id.
+     * @param string $redirect_uri Redirect URI.
+     * @return string
+     */
+    public static function consent_nonce_action( $client_id, $redirect_uri ) {
+        return 'royal_mcp_authorize|' . md5( (string) $client_id . "\n" . (string) $redirect_uri );
+    }
+
+    /**
+     * The scope granted for a request: the requested names this server advertises,
+     * in the order asked; names it does not know are dropped. Nothing known asked
+     * for means the default scope.
+     *
+     * @param mixed $raw Requested scope, still slashed.
+     * @return string Space-separated scope.
+     */
+    public static function granted_scope( $raw ) {
+        $supported = [ 'mcp:full' ];
+        $asked     = is_string( $raw ) ? preg_split( '/\s+/', trim( wp_unslash( $raw ) ) ) : [];
+        $kept      = array_values( array_unique( array_intersect( (array) $asked, $supported ) ) );
+        return $kept ? implode( ' ', $kept ) : $supported[0];
+    }
+
+    /** Budget bucket of wrong secrets presented for one client. */
+    public static function secret_bucket( $client_id ) {
+        return 'oauth-secret:' . md5( (string) $client_id );
+    }
+
+    /**
+     * Check a client secret against the client's own wrong-secret budget: 'blocked' when
+     * the budget is spent (the secret is not looked at), 'bad' for a wrong secret (counted),
+     * 'ok' for the right one. Keyed by client, so callers at a shared address cannot lock
+     * a client out, and only callers that already reach the secret check can spend it.
+     *
+     * @param array  $client Client record.
+     * @param string $secret Presented secret.
+     * @return string ok | bad | blocked
+     */
+    private function check_client_secret( array $client, $secret ) {
+        $bucket = self::secret_bucket( (string) ( $client['client_id'] ?? '' ) );
+        $wait   = Rate_Limit::blocked_for( $bucket, 'secret' );
+        if ( $wait > 0 ) {
+            $this->secret_wait = $wait;
+            return 'blocked';
+        }
+        if ( '' !== (string) $secret && Token_Store::verify_client_secret( $client, $secret ) ) {
+            return 'ok';
+        }
+        Rate_Limit::hit( $bucket, 'secret' );
+        return 'bad';
+    }
+
+    /** Seconds to wait set by check_client_secret() when it answers 'blocked'. */
+    private $secret_wait = 0;
+
+    /**
+     * Authenticate a confidential client at the token endpoint. Callers reach this only
+     * with a live code or refresh token of the client. Wrong secrets count against the
+     * client's own budget (429 once spent) and against the address failure budget.
+     *
+     * @param array $client Client record.
+     */
+    private function authenticate_client( array $client ) {
+        // phpcs:disable WordPress.Security.NonceVerification.Missing -- OAuth token endpoint; clients cannot send WordPress nonces.
+        $client_secret = isset( $_POST['client_secret'] ) && is_string( $_POST['client_secret'] ) ? sanitize_text_field( wp_unslash( $_POST['client_secret'] ) ) : '';
+        $result        = $this->check_client_secret( $client, $client_secret );
+        if ( 'blocked' === $result ) {
+            $this->rate_limited( $this->secret_wait );
+        }
+        if ( 'ok' !== $result ) {
+            $this->json_error( 'invalid_client', 'Client authentication failed.', 401 );
+        }
+        // phpcs:enable WordPress.Security.NonceVerification.Missing
     }
 
     /**

@@ -203,7 +203,7 @@ class RoyalLinks {
 		}
 		$slug        = get_post_meta( $post->ID, '_royal_links_slug', true );
 		$destination = get_post_meta( $post->ID, '_royal_links_destination_url', true );
-		$total_hits  = (int) get_post_meta( $post->ID, '_royal_links_total_hits', true );
+		$total_hits  = (int) get_post_meta( $post->ID, '_royal_links_total_clicks', true );
 		$base        = trailingslashit( home_url() );
 		$prefix      = get_option( 'royal_links_url_prefix', 'go' );
 		$short_url   = $base . trim( $prefix, '/' ) . '/' . $slug;

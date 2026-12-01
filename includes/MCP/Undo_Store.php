@@ -448,7 +448,58 @@ class Undo_Store {
         if ( $owner_id < 1 || $owner_id !== $caller_id ) {
             return null;
         }
+        // Connection gate: a change is undone through the connection that made it, so
+        // another AI client of the same user cannot reverse it with a token it listed.
+        if ( ! self::made_by_this_connection( $data ) ) {
+            return null;
+        }
         return self::hydrate( $data, $token );
+    }
+
+    /**
+     * One key per connection: oauth:<client id>, api-key, browser, cli-stdio,
+     * abilities, other:<auth>, or '' when the call comes from the site's own code
+     * rather than a connection.
+     *
+     * @param array $ctx Connection context (auth, route, client_id).
+     * @return string
+     */
+    public static function connection_key( array $ctx ): string {
+        $auth  = strtolower( (string) ( $ctx['auth'] ?? '' ) );
+        $route = strtolower( (string) ( $ctx['route'] ?? '' ) );
+        if ( 'abilities' === $route ) {
+            return 'abilities';
+        }
+        if ( '' === $auth ) {
+            return '';
+        }
+        if ( false !== strpos( $auth, 'cli' ) || false !== strpos( $auth, 'stdio' ) ) {
+            return 'cli-stdio';
+        }
+        if ( 'oauth-bearer' === $auth ) {
+            return 'oauth:' . (string) ( $ctx['client_id'] ?? '' );
+        }
+        if ( 'api-key' === $auth ) {
+            return 'api-key';
+        }
+        if ( 'cookie-session' === $auth ) {
+            return 'browser';
+        }
+        return 'other:' . $auth;
+    }
+
+    /**
+     * Whether a stored change may be undone by the connection making the current
+     * call: the same connection that made it. A change recorded without its
+     * connection, and a call from the site's own code, are not held back here.
+     *
+     * @param array $change Stored snapshot.
+     * @return bool
+     */
+    public static function made_by_this_connection( array $change ): bool {
+        $made_by = isset( $change['via'] ) && is_array( $change['via'] ) ? self::connection_key( $change['via'] ) : '';
+        $now_by  = self::connection_key( self::$context );
+        return '' === $made_by || '' === $now_by || hash_equals( $made_by, $now_by );
     }
 
     /**

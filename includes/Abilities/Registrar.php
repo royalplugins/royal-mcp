@@ -57,6 +57,9 @@ class Registrar {
 			'snippets_'    => 'code-snippets',
 			'wpcode_'      => 'wpcode',
 			'complianz_'   => 'complianz',
+			'cookieyes_'   => 'cookie-consent',
+			'cookie_notice_' => 'cookie-consent',
+			'cptui_'       => 'custom-post-type-ui',
 			'relevanssi_'  => 'relevanssi',
 			'ninjaforms_'  => 'ninja-forms',
 			'fluentform_'  => 'fluent-forms',
@@ -71,6 +74,12 @@ class Registrar {
 			'fluentsmtp_'  => 'fluentsmtp',
 			'mc4wp_'       => 'mc4wp',
 			'akismet_'     => 'akismet',
+			'wprocket_'    => 'cache-plugins',
+			'wpfc_'        => 'cache-plugins',
+			'sgo_'         => 'cache-plugins',
+			'autoptimize_' => 'cache-plugins',
+			'redis_'       => 'cache-plugins',
+			'breeze_'      => 'cache-plugins',
 		);
 	}
 

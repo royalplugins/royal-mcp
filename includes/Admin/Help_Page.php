@@ -153,7 +153,7 @@ class Help_Page {
 			Menu_Layout::SAFETY                 => __( 'What AI clients may do (read-only, drafts only, tool groups, access levels, who can connect), Extra write permissions (options, theme, protected meta), Advanced (WebMCP, Abilities API, PHP error recording, data on uninstall).', 'royal-mcp' ),
 			Changes_Page::MENU_SLUG             => __( 'What AI clients changed, with undo.', 'royal-mcp' ),
 			'royal-mcp-logs'                    => __( 'Every tool call and sign-in event: filter, export, clear, how long entries are kept.', 'royal-mcp' ),
-			Protocol_Insights::PAGE_SLUG        => __( 'Weekly counts of MCP methods and clients.', 'royal-mcp' ),
+			Protocol_Insights::PAGE_SLUG        => __( 'Weekly counts of MCP sessions by client and protocol version.', 'royal-mcp' ),
 			Skills_Page::PAGE_SLUG              => __( 'Switch on playbooks for Elementor, Divi, WooCommerce and SiteVault.', 'royal-mcp' ),
 			self::SLUG                          => __( 'Setup guides for each AI app, troubleshooting and support.', 'royal-mcp' ),
 		];

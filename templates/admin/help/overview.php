@@ -49,6 +49,9 @@ $royal_mcp_help_endpoint     = preg_replace( '/^http:/', 'https:', $royal_mcp_he
 				<strong><?php esc_html_e( 'Copy your MCP endpoint URL.', 'royal-mcp' ); ?></strong>
 				<code class="royal-mcp-help-endpoint"><?php echo esc_html( $royal_mcp_help_endpoint ); ?></code>
 				<span class="description"><?php esc_html_e( 'Same URL for every MCP client.', 'royal-mcp' ); ?></span>
+				<br><span class="description"><?php esc_html_e( 'Compact tool list:', 'royal-mcp' ); ?></span>
+				<code class="royal-mcp-help-endpoint royal-mcp-help-endpoint-compact"><?php echo esc_html( add_query_arg( 'tools', 'compact', $royal_mcp_help_endpoint ) ); ?></code>
+				<span class="description"><?php esc_html_e( 'For AI apps that fail or slow down on a long tool list: the compact address lists the three routing tools and a short set of everyday tools, and every other tool stays reachable through execute_tool.', 'royal-mcp' ); ?></span>
 			</li>
 			<li>
 				<strong><?php esc_html_e( 'Add it to your AI client.', 'royal-mcp' ); ?></strong>

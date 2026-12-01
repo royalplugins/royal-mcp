@@ -495,9 +495,9 @@ class Well_Known_Notice {
                 return 'mismatch';
             }
 
-            // The AS document now advertises an https:// issuer whenever the request
-            // arrived over TLS (see OAuth\Server::canonical_resource_url), so a site
-            // whose home_url() is still http:// must not be flagged as a mismatch.
+            // The AS document's issuer uses the site address's scheme, upgraded to https
+            // when the server reports TLS (see OAuth\Server::canonical_resource_url), so
+            // an https issuer on a site whose home_url() is http:// is not a mismatch.
             $issuer_ok = in_array(
                 rtrim( $data['issuer'], '/' ),
                 [ $expected_issuer, set_url_scheme( $expected_issuer, 'https' ) ],

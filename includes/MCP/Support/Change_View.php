@@ -70,6 +70,9 @@ class Change_View {
 		'wc_update_order_status', 'wp_set_comment_status',
 		'tablepress_update_cells', 'tablepress_create_table', 'tablepress_copy_table', 'snippets_update_metadata',
 		'complianz_update_banner_text', 'complianz_update_cookie_description',
+		'cookieyes_update_banner_text', 'cookieyes_update_cookie_description', 'cookieyes_update_category_description',
+		'cookie_notice_update_banner_text',
+		'cptui_register_post_type', 'cptui_register_taxonomy', 'cptui_update_post_type_labels', 'cptui_update_taxonomy_labels',
 		'redirection_create_redirect', 'redirection_update_redirect',
 		'relevanssi_reindex_post', 'relevanssi_update_synonyms', 'relevanssi_add_stopword',
 		'mailpoet_save_subscriber', 'mailpoet_set_subscriber_lists', 'mailpoet_save_draft',
@@ -238,6 +241,16 @@ class Change_View {
 			case 'complianz_update_banner_text':
 			case 'complianz_update_cookie_description':
 				return [ [ \Royal_MCP\Integrations\Complianz::cap() ] ];
+			case 'cookieyes_update_banner_text':
+			case 'cookieyes_update_cookie_description':
+			case 'cookieyes_update_category_description':
+			case 'cptui_register_post_type':
+			case 'cptui_register_taxonomy':
+			case 'cptui_update_post_type_labels':
+			case 'cptui_update_taxonomy_labels':
+				return [ [ 'manage_options' ] ];
+			case 'cookie_notice_update_banner_text':
+				return [ [ \Royal_MCP\Integrations\CookieNotice::cap() ] ];
 			case 'relevanssi_reindex_post':
 				return [ [ \Royal_MCP\Integrations\Relevanssi::options_cap() ], [ 'edit_post', $id( 'post_id' ) ] ];
 			case 'relevanssi_update_synonyms':
@@ -662,6 +675,8 @@ class Change_View {
 						$current = (string) get_post_field( 'post_name', $pid );
 					} elseif ( 'noindex' === $field ) {
 						$current = self::seo_noindex( $adapter, $pid );
+					} elseif ( in_array( $field, Seo_Plugin::EXTRA_FIELDS, true ) ) {
+						$current = Seo_Plugin::read_extra( $adapter, $pid, $field );
 					} else {
 						$current = isset( $map[ $field ] ) ? (string) get_post_meta( $pid, $map[ $field ], true ) : null;
 					}

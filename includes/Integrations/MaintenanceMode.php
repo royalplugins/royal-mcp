@@ -124,6 +124,14 @@ class MaintenanceMode {
 		if ( function_exists( 'wp_cache_clear_cache' ) ) {
 			$try( 'wp_super_cache', static function () { wp_cache_clear_cache(); } );
 		}
+		foreach ( CachePlugins::full_purges() as $cache_layer => $cache_purge ) {
+			$try( $cache_layer, static function () use ( $cache_purge ) {
+				$r = $cache_purge();
+				if ( false === $r[0] ) {
+					throw new \Exception( (string) ( $r[1] ?? '' ) );
+				}
+			} );
+		}
 		return $done;
 	}
 
@@ -210,7 +218,7 @@ class MaintenanceMode {
 	private static function schema() {
 		return [
 			'name'        => self::TOOL,
-			'description' => 'Turn maintenance mode on or off. While it is on, every front-end request (pages, feeds, the sitemap, robots.txt) gets a 503 page with your message (up to 300 characters; a default sentence when left out), also for signed-in users who are not administrators. Administrators, wp-admin, the sign-in page, the REST API and Royal MCP keep working. Any administrator can turn it off from the notice wp-admin shows while it is on; in read-only or drafts-only mode this tool cannot change it, so use that notice. It only works while Royal MCP is active. dry_run defaults to true: pass false to apply. Applying clears the page caches of active cache plugins (ForgeCache, LiteSpeed Cache, W3 Total Cache, WP Rocket, WP Super Cache); a host or CDN cache can keep serving stored pages until they expire. Returns an undo token; undo restores the earlier state and is refused with edited_since_write when the mode changed again since, unless forced. Requires manage_options.',
+			'description' => 'Turn maintenance mode on or off. While on, every front-end request (pages, feeds, sitemap, robots.txt) gets a 503 page with your message (up to 300 characters; a default sentence if left out), also for signed-in non-administrators. Administrators, wp-admin, sign-in, the REST API and Royal MCP keep working. Any administrator can turn it off from the wp-admin notice; in read-only or drafts-only mode this tool cannot change it, so use that notice. Works only while Royal MCP is active. dry_run defaults to true: pass false to apply. Applying clears the page caches of active cache plugins (ForgeCache, LiteSpeed Cache, W3 Total Cache, WP Rocket, WP Super Cache, WP Fastest Cache, SiteGround Speed Optimizer, Breeze); a host or CDN cache may serve stored pages until they expire. Returns an undo token; undo restores the earlier state and is refused with edited_since_write when the mode changed since, unless forced. Requires manage_options.',
 			'inputSchema' => [
 				'type'                 => 'object',
 				'required'             => [ 'enabled' ],

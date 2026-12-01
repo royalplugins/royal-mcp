@@ -143,7 +143,7 @@ class Token_Store {
         dbDelta( "CREATE TABLE $clients_table (
             id bigint(20) NOT NULL AUTO_INCREMENT,
             client_id varchar(255) NOT NULL,
-            client_secret_hash varchar(64) DEFAULT NULL,
+            client_secret_hash varchar(255) DEFAULT NULL,
             client_name varchar(255) NOT NULL,
             redirect_uris text NOT NULL,
             grant_types varchar(255) DEFAULT 'authorization_code' NOT NULL,
@@ -221,11 +221,12 @@ class Token_Store {
      *
      * @param string $code The raw authorization code (caller keeps the plaintext).
      * @param array  $data Payload: user_id, client_id, redirect_uri, code_challenge, code_challenge_method, scope.
+     * @return bool Whether the code was saved. A code that was not saved must not be handed out.
      */
     public static function store_auth_code( $code, array $data ) {
         global $wpdb;
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Intentional direct insert.
-        $wpdb->insert(
+        $inserted = $wpdb->insert(
             self::auth_codes_table(),
             [
                 'code_hash'             => hash( 'sha256', $code ),
@@ -239,6 +240,7 @@ class Token_Store {
             ] + ( self::has_resource_columns() ? [ 'resource' => isset( $data['resource'] ) ? substr( (string) $data['resource'], 0, 255 ) : '' ] : [] ),
             self::has_resource_columns() ? [ '%s', '%d', '%s', '%s', '%s', '%s', '%s', '%s', '%s' ] : [ '%s', '%d', '%s', '%s', '%s', '%s', '%s', '%s' ]
         );
+        return false !== $inserted && (int) $inserted > 0;
     }
 
     /**
@@ -1096,15 +1098,23 @@ class Token_Store {
     public static function register_client( array $data ) {
         global $wpdb;
 
+        $invalid = self::client_metadata_error( $data );
+        if ( '' !== $invalid ) {
+            return new \WP_Error( 'royal_mcp_invalid_client_metadata', $invalid );
+        }
+
         $client_id = 'rmcp_' . bin2hex( random_bytes( 16 ) );
 
         $client_secret      = null;
         $client_secret_hash = null;
-        $auth_method        = isset( $data['token_endpoint_auth_method'] ) ? sanitize_text_field( $data['token_endpoint_auth_method'] ) : 'none';
+        $auth_method        = isset( $data['token_endpoint_auth_method'] ) ? (string) $data['token_endpoint_auth_method'] : 'none';
 
         if ( 'client_secret_post' === $auth_method ) {
             $client_secret      = bin2hex( random_bytes( 32 ) );
-            $client_secret_hash = hash( 'sha256', $client_secret );
+            $client_secret_hash = self::hash_client_secret( $client_secret );
+            if ( strlen( $client_secret_hash ) > 64 && ! self::secret_column_is_wide() ) {
+                self::create_tables();
+            }
         }
 
         $redirect_uris = isset( $data['redirect_uris'] ) && is_array( $data['redirect_uris'] )
@@ -1171,6 +1181,142 @@ class Token_Store {
         }
 
         return $result;
+    }
+
+    /** Token endpoint authentication methods this server supports, as its metadata advertises. */
+    const AUTH_METHODS = [ 'none', 'client_secret_post' ];
+
+    /** Most redirect URIs one client may register. */
+    const MAX_REDIRECT_URIS = 20;
+
+    /** Longest redirect URI accepted, in bytes. */
+    const MAX_REDIRECT_URI_LENGTH = 2000;
+
+    /**
+     * Why registration metadata cannot be stored, or '' when it can. Values that do not
+     * fit the clients table, or name a method this server does not support, are refused
+     * rather than cut short.
+     *
+     * @param array $data Registration request body.
+     * @return string Plain-text reason.
+     */
+    public static function client_metadata_error( array $data ) {
+        if ( isset( $data['token_endpoint_auth_method'] )
+            && ( ! is_string( $data['token_endpoint_auth_method'] ) || ! in_array( $data['token_endpoint_auth_method'], self::AUTH_METHODS, true ) ) ) {
+            return 'token_endpoint_auth_method must be one of: ' . implode( ', ', self::AUTH_METHODS ) . '.';
+        }
+        if ( isset( $data['client_name'] ) && ( ! is_string( $data['client_name'] ) || mb_strlen( $data['client_name'] ) > 255 ) ) {
+            return 'client_name must be text of at most 255 characters.';
+        }
+        if ( isset( $data['redirect_uris'] ) ) {
+            if ( ! is_array( $data['redirect_uris'] ) || count( $data['redirect_uris'] ) > self::MAX_REDIRECT_URIS ) {
+                return 'redirect_uris must be a list of at most ' . self::MAX_REDIRECT_URIS . ' URIs.';
+            }
+            foreach ( $data['redirect_uris'] as $uri ) {
+                if ( ! is_string( $uri ) || strlen( $uri ) > self::MAX_REDIRECT_URI_LENGTH ) {
+                    return 'Each redirect URI must be text of at most ' . self::MAX_REDIRECT_URI_LENGTH . ' characters.';
+                }
+            }
+        }
+        if ( isset( $data['grant_types'] ) ) {
+            if ( ! is_array( $data['grant_types'] ) ) {
+                return 'grant_types must be a list.';
+            }
+            foreach ( $data['grant_types'] as $grant ) {
+                if ( ! is_string( $grant ) ) {
+                    return 'grant_types must be a list of text values.';
+                }
+            }
+            if ( strlen( implode( ' ', $data['grant_types'] ) ) > 255 ) {
+                return 'grant_types is too long.';
+            }
+        }
+        return '';
+    }
+
+    /**
+     * Hash a client secret for storage: salted and deliberately slow.
+     *
+     * @param string $secret Plain secret.
+     * @return string
+     */
+    public static function hash_client_secret( $secret ) {
+        return wp_hash_password( (string) $secret );
+    }
+
+    /** Whether a stored secret is a bare, unsalted SHA-256 digest. */
+    private static function is_plain_sha256( $hash ) {
+        return 1 === preg_match( '/^[a-f0-9]{64}$/', (string) $hash );
+    }
+
+    /**
+     * Check a presented client secret against the client's stored hash. A secret stored as
+     * a bare SHA-256 digest still matches, and is then replaced by a salted hash.
+     *
+     * @param array  $client Client record from get_client().
+     * @param string $secret Secret presented by the caller.
+     * @return bool
+     */
+    public static function verify_client_secret( array $client, $secret ) {
+        $secret = (string) $secret;
+        $stored = (string) ( $client['client_secret_hash'] ?? '' );
+        if ( '' === $secret || '' === $stored ) {
+            return false;
+        }
+        if ( self::is_plain_sha256( $stored ) ) {
+            if ( ! hash_equals( $stored, hash( 'sha256', $secret ) ) ) {
+                return false;
+            }
+            self::upgrade_client_secret_hash( $client, $stored, $secret );
+            return true;
+        }
+        return (bool) wp_check_password( $secret, $stored );
+    }
+
+    /**
+     * Replace a client's unsalted secret digest with a salted hash, only while the stored
+     * value is still the one that was checked.
+     *
+     * @param array  $client   Client record.
+     * @param string $old_hash The digest that matched.
+     * @param string $secret   The secret that matched it.
+     */
+    private static function upgrade_client_secret_hash( array $client, $old_hash, $secret ) {
+        global $wpdb;
+        $new_hash = self::hash_client_secret( $secret );
+        if ( ! empty( $client['is_static'] ) ) {
+            $settings = get_option( 'royal_mcp_settings', [] );
+            if ( ! is_array( $settings ) || ! hash_equals( (string) $old_hash, (string) ( $settings['oauth_client_secret_hash'] ?? '' ) ) ) {
+                return;
+            }
+            $settings['oauth_client_secret_hash'] = $new_hash;
+            if ( class_exists( '\\Royal_MCP\\Admin\\Settings_Page' ) ) {
+                \Royal_MCP\Admin\Settings_Page::save_programmatically( $settings );
+            } else {
+                update_option( 'royal_mcp_settings', $settings );
+            }
+            return;
+        }
+        if ( strlen( $new_hash ) > 64 && ! self::secret_column_is_wide() ) {
+            return;
+        }
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Clients table, no cache layer.
+        $wpdb->update(
+            self::clients_table(),
+            [ 'client_secret_hash' => $new_hash ],
+            [ 'client_id' => (string) ( $client['client_id'] ?? '' ), 'client_secret_hash' => (string) $old_hash ],
+            [ '%s' ],
+            [ '%s', '%s' ]
+        );
+    }
+
+    /** Whether the clients table's secret column is wide enough for a salted hash. */
+    private static function secret_column_is_wide() {
+        global $wpdb;
+        $table = self::clients_table();
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table name from safe helper method.
+        $col = $wpdb->get_row( $wpdb->prepare( "SHOW COLUMNS FROM `{$table}` LIKE %s", 'client_secret_hash' ), ARRAY_A );
+        return is_array( $col ) && preg_match( '/\((\d+)\)/', (string) ( $col['Type'] ?? '' ), $m ) && (int) $m[1] >= 255;
     }
 
     /**
@@ -1434,15 +1580,16 @@ class Token_Store {
 
         // This runs before sign-in: cap how many documents one address can make the site fetch.
         // Same address resolution as every other limiter, so a trusted proxy does not merge all callers into one count.
+        // Counted atomically, so parallel requests cannot all pass on the same reading.
         $ip    = \Royal_MCP\MCP\Server::resolve_client_ip();
         $limit = (int) apply_filters( 'royal_mcp_cimd_fetches_per_ip', 20 );
-        $rkey  = 'royal_mcp_cimd_rate_' . md5( \Royal_MCP\OAuth\Rate_Limit::address( $ip ) );
-        $count = (int) get_transient( $rkey );
-        if ( $limit > 0 && $count >= $limit ) {
-            self::$cimd_failure = 'rate_limited';
-            return null;
+        if ( $limit > 0 ) {
+            list( $count ) = Rate_Limit::increment( 'oauth-cimd-fetch:' . Rate_Limit::address( $ip ), 10 * MINUTE_IN_SECONDS );
+            if ( $count > $limit ) {
+                self::$cimd_failure = 'rate_limited';
+                return null;
+            }
         }
-        set_transient( $rkey, $count + 1, 10 * MINUTE_IN_SECONDS ); // audit:transient-ttl-only -- per-address fetch counter
 
         // The connection is pinned to the address that was checked, which needs the curl transport.
         if ( ! function_exists( 'curl_init' ) || ! defined( 'CURLOPT_RESOLVE' ) ) {
@@ -1772,9 +1919,9 @@ class Token_Store {
     /**
      * Validate a CIMD metadata document against RFC 7591 required fields.
      *
-     * Required: `redirect_uris` (non-empty array of strings).
-     * Optional but typed: `client_name` (string when present). A `client_id`
-     * in the document must be the address it was fetched from.
+     * Required: `redirect_uris` (non-empty array of strings) and `client_id`,
+     * which must be exactly the address the document was fetched from.
+     * Optional but typed: `client_name` (string when present).
      *
      * @param array  $metadata  Parsed metadata document.
      * @param string $client_id The address the document was fetched from.
@@ -1785,12 +1932,12 @@ class Token_Store {
             return false;
         }
 
-        if ( isset( $metadata['client_id'] ) && ( ! is_string( $metadata['client_id'] ) || (string) $client_id !== $metadata['client_id'] ) ) {
+        if ( ! isset( $metadata['client_id'] ) || ! is_string( $metadata['client_id'] ) || (string) $client_id !== $metadata['client_id'] ) {
             return false;
         }
 
         foreach ( $metadata['redirect_uris'] as $uri ) {
-            if ( ! is_string( $uri ) || '' === trim( $uri ) ) {
+            if ( ! is_string( $uri ) || '' === trim( $uri ) || ! self::is_acceptable_redirect_uri( trim( $uri ) ) ) {
                 return false;
             }
         }
@@ -1840,15 +1987,35 @@ class Token_Store {
             'grant_types'                => $grant_types,
             'token_endpoint_auth_method' => 'none',
         ];
+        $settings         = get_option( 'royal_mcp_settings', [] );
+        $require_approval = is_array( $settings ) && ! empty( $settings['require_client_approval'] );
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from $wpdb->prefix
-        $existing = $wpdb->get_var( $wpdb->prepare( "SELECT status FROM `{$table}` WHERE client_id = %s LIMIT 1", $client_id ) );
-        if ( null !== $existing ) {
-            // A refreshed document updates the row; its status (pending, approved) stays.
+        $existing = $wpdb->get_row( $wpdb->prepare( "SELECT status, redirect_uris FROM `{$table}` WHERE client_id = %s LIMIT 1", $client_id ), ARRAY_A );
+        if ( is_array( $existing ) ) {
+            // A refreshed document updates the row and its status stays, except that on a
+            // site that approves clients, an approved client whose redirect URIs changed
+            // goes back to the approval queue: the owner approved the old destinations only.
+            $format = [ '%s', '%s', '%s', '%s' ];
+            if ( $require_approval && 'active' === $existing['status'] ) {
+                $old = json_decode( (string) $existing['redirect_uris'], true );
+                $old = is_array( $old ) ? array_values( array_unique( array_map( 'strval', $old ) ) ) : [];
+                $new = array_values( array_unique( $redirect_uris ) );
+                sort( $old );
+                sort( $new );
+                if ( $old !== $new ) {
+                    $fields['status'] = 'pending_approval';
+                    $format[]         = '%s';
+                }
+            }
             // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-            $replaced = $wpdb->update( $table, $fields, [ 'client_id' => $client_id ], [ '%s', '%s', '%s', '%s' ], [ '%s' ] );
+            $replaced = $wpdb->update( $table, $fields, [ 'client_id' => $client_id ], $format, [ '%s' ] );
+            if ( false !== $replaced && isset( $fields['status'] ) ) {
+                // The queue's expiry counts from when the client started waiting.
+                // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from $wpdb->prefix
+                $wpdb->query( $wpdb->prepare( "UPDATE `{$table}` SET created_at = NOW() WHERE client_id = %s", $client_id ) );
+            }
         } else {
-            $settings = get_option( 'royal_mcp_settings', [] );
-            $status   = ( is_array( $settings ) && ! empty( $settings['require_client_approval'] ) ) ? 'pending_approval' : 'active';
+            $status = $require_approval ? 'pending_approval' : 'active';
             // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
             $replaced = $wpdb->insert(
                 $table,
@@ -2033,7 +2200,7 @@ class Token_Store {
             return [];
         }
         if ( isset( $settings['oauth_client_secret'] ) && '' !== (string) $settings['oauth_client_secret'] ) {
-            $settings['oauth_client_secret_hash'] = hash( 'sha256', (string) $settings['oauth_client_secret'] );
+            $settings['oauth_client_secret_hash'] = self::hash_client_secret( (string) $settings['oauth_client_secret'] );
             unset( $settings['oauth_client_secret'] );
             if ( class_exists( '\\Royal_MCP\\Admin\\Settings_Page' ) ) {
                 \Royal_MCP\Admin\Settings_Page::save_programmatically( $settings );
@@ -2070,16 +2237,54 @@ class Token_Store {
      * @return string[]
      */
     public static function static_redirect_uris( array $settings ) {
+        $out = [];
+        foreach ( self::saved_static_redirect_uris( $settings ) as $uri ) {
+            $clean = self::sanitize_redirect_uri( $uri );
+            if ( '' !== $clean ) {
+                $out[] = $clean;
+            }
+        }
+        return array_values( array_unique( $out ) );
+    }
+
+    /**
+     * The static client's redirect URIs as the site owner saved them. The scheme allowlist
+     * is applied when the setting is saved; values saved before are trusted as the owner
+     * typed them, except that a URI with a fragment or without a scheme is never used.
+     *
+     * @param array|null $settings Royal MCP settings (read when null).
+     * @return string[]
+     */
+    private static function saved_static_redirect_uris( $settings = null ) {
+        if ( null === $settings ) {
+            $settings = get_option( 'royal_mcp_settings', [] );
+        }
+        if ( ! is_array( $settings ) || empty( $settings['oauth_client_id'] ) ) {
+            return [];
+        }
         $raw  = $settings['oauth_static_redirect_uris'] ?? [];
         $list = is_array( $raw ) ? $raw : preg_split( '/[\r\n]+/', (string) $raw );
         $out  = [];
         foreach ( (array) $list as $uri ) {
-            $uri = trim( (string) $uri );
-            if ( '' !== $uri && self::is_acceptable_redirect_uri( $uri ) ) {
-                $out[] = self::sanitize_redirect_uri( $uri );
+            $uri    = trim( (string) $uri );
+            $parsed = '' !== $uri && false === strpos( $uri, '#' ) ? wp_parse_url( $uri ) : false;
+            if ( is_array( $parsed ) && ! empty( $parsed['scheme'] ) && empty( $parsed['user'] ) && empty( $parsed['pass'] ) ) {
+                $out[] = $uri;
             }
         }
-        return array_values( array_unique( $out ) );
+        return $out;
+    }
+
+    /**
+     * Whether a redirect URI may be used: acceptable by the rules above, or one the
+     * site owner saved for the static client.
+     *
+     * @param string $uri Redirect URI.
+     * @return bool
+     */
+    private static function is_usable_redirect_uri( $uri ) {
+        $uri = trim( (string) $uri );
+        return self::is_acceptable_redirect_uri( $uri ) || in_array( $uri, self::saved_static_redirect_uris(), true );
     }
 
     /**
@@ -2090,7 +2295,8 @@ class Token_Store {
      * @return bool True if allowed.
      */
     public static function validate_redirect_uri( $redirect_uri, $client ) {
-        if ( ! self::is_acceptable_redirect_uri( $redirect_uri ) ) {
+        if ( ! self::is_acceptable_redirect_uri( $redirect_uri )
+            && ! ( ! empty( $client['is_static'] ) && self::is_usable_redirect_uri( $redirect_uri ) ) ) {
             return false;
         }
 
@@ -2131,12 +2337,16 @@ class Token_Store {
      * Which redirect URIs this server is willing to deliver codes to:
      *   - https://… with a host (hosted clients)
      *   - http://  ONLY to a loopback host (RFC 8252 §7.3 native clients)
-     *   - a private-use app scheme (RFC 8252 §7.1) that isn't on the
-     *     dangerous-scheme blocklist
-     * Plain http:// to a real host is refused.
+     *   - a private-use app scheme in reverse-domain form, i.e. containing
+     *     a dot (RFC 8252 §7.1), or one of the app schemes of known MCP clients
+     * Anything else, and any URI with a fragment (RFC 6749 §3.1.2), is refused.
      */
     public static function is_acceptable_redirect_uri( $uri ) {
-        $parsed = wp_parse_url( (string) $uri );
+        $uri = (string) $uri;
+        if ( false !== strpos( $uri, '#' ) ) {
+            return false;
+        }
+        $parsed = wp_parse_url( $uri );
         if ( ! $parsed || empty( $parsed['scheme'] ) || ! empty( $parsed['user'] ) || ! empty( $parsed['pass'] ) ) {
             return false;
         }
@@ -2149,7 +2359,33 @@ class Token_Store {
         if ( 'http' === $scheme ) {
             return self::is_loopback_host( $host );
         }
-        return ! in_array( $scheme, [ 'javascript', 'data', 'file', 'ftp', 'mailto', 'tel' ], true );
+        if ( 1 !== preg_match( '/^[a-z][a-z0-9+.\-]*$/', $scheme ) ) {
+            return false;
+        }
+        if ( false !== strpos( $scheme, '.' ) ) {
+            return true;
+        }
+        return in_array( $scheme, self::app_redirect_schemes(), true );
+    }
+
+    /**
+     * App schemes without a dot that known MCP desktop clients use for their
+     * sign-in callback.
+     *
+     * @return string[]
+     */
+    public static function app_redirect_schemes() {
+        /**
+         * Filter the app redirect schemes (without a dot) accepted for OAuth clients.
+         * Reverse-domain schemes such as com.example.app are always accepted.
+         *
+         * @param string[] $schemes Lower-case scheme names.
+         */
+        $schemes = (array) apply_filters( 'royal_mcp_oauth_app_redirect_schemes', [ 'cursor', 'vscode', 'vscode-insiders', 'windsurf' ] );
+        return array_values( array_diff(
+            array_map( 'strtolower', array_filter( $schemes, 'is_string' ) ),
+            [ 'javascript', 'vbscript', 'data', 'file', 'ftp', 'mailto', 'tel', 'sms', 'blob', 'about', 'http', 'https' ]
+        ) );
     }
 
     /**
@@ -2188,7 +2424,7 @@ class Token_Store {
      */
     public static function sanitize_redirect_uri( $uri ) {
         $uri = trim( (string) $uri );
-        if ( '' === $uri || ! self::is_acceptable_redirect_uri( $uri ) ) {
+        if ( '' === $uri || ! self::is_usable_redirect_uri( $uri ) ) {
             return '';
         }
         $scheme    = strtolower( (string) wp_parse_url( $uri, PHP_URL_SCHEME ) );

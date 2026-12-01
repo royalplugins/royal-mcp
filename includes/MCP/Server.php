@@ -43,6 +43,9 @@ use Royal_MCP\Integrations\BuddyPress as BuddyPressIntegration;
 use Royal_MCP\Integrations\TablePress as TablePressIntegration;
 use Royal_MCP\Integrations\CodeSnippets as CodeSnippetsIntegration;
 use Royal_MCP\Integrations\Complianz as ComplianzIntegration;
+use Royal_MCP\Integrations\CookieYes as CookieYesIntegration;
+use Royal_MCP\Integrations\CookieNotice as CookieNoticeIntegration;
+use Royal_MCP\Integrations\CPTUI as CPTUIIntegration;
 use Royal_MCP\Integrations\WPCode as WPCodeIntegration;
 use Royal_MCP\Integrations\Relevanssi as RelevanssiIntegration;
 use Royal_MCP\Integrations\NinjaForms as NinjaFormsIntegration;
@@ -51,6 +54,12 @@ use Royal_MCP\Integrations\ImageOptimisation as ImageOptimisationIntegration;
 use Royal_MCP\Integrations\JetpackTools as JetpackToolsIntegration;
 use Royal_MCP\Integrations\ReallySimpleSecurity as RsssIntegration;
 use Royal_MCP\Integrations\WPOptimize as WPOptimizeIntegration;
+use Royal_MCP\Integrations\WPRocket as WPRocketIntegration;
+use Royal_MCP\Integrations\WPFastestCache as WPFastestCacheIntegration;
+use Royal_MCP\Integrations\SiteGroundOptimizer as SiteGroundOptimizerIntegration;
+use Royal_MCP\Integrations\Autoptimize as AutoptimizeIntegration;
+use Royal_MCP\Integrations\RedisCache as RedisCacheIntegration;
+use Royal_MCP\Integrations\Breeze as BreezeIntegration;
 use Royal_MCP\Integrations\WPMailSMTP as WPMailSMTPIntegration;
 use Royal_MCP\Integrations\JetEngine as JetEngineIntegration;
 use Royal_MCP\Integrations\FluentSMTP as FluentSMTPIntegration;
@@ -303,7 +312,10 @@ class Server {
     const READ_VERBS = [ 'get', 'list', 'count', 'search', 'audit', 'verify', 'validate', 'diff', 'discover' ];
 
     /** Write tools whose dry run is known to change nothing: with dry_run true they count as reads. */
-    const DRY_RUN_READS = [ 'wp_replace_in_post', 'wp_replace_in_page', 'elementor_replace_text', 'elementor_rebuild_post_content_bulk' ];
+    const DRY_RUN_READS = [ 'wp_replace_in_post', 'wp_replace_in_page', 'elementor_replace_text', 'elementor_rebuild_post_content_bulk',
+        'cookieyes_update_banner_text', 'cookieyes_update_cookie_description', 'cookieyes_update_category_description', 'cookie_notice_update_banner_text',
+        'cptui_register_post_type', 'cptui_register_taxonomy', 'cptui_update_post_type_labels', 'cptui_update_taxonomy_labels',
+    ];
 
     /**
      * Writes to one post's content that take an optional expected_hash: the call is
@@ -476,6 +488,10 @@ class Server {
         'tablepress_export_table',
         'snippets_recently_active',
         'complianz_status',
+        'cookieyes_status',
+        'cookie_notice_status',
+        'cookie_notice_get_banner',
+        'cookie_notice_list_categories',
         'wp_security_triage',
         '_active_profile_notice',
     ];
@@ -574,8 +590,36 @@ class Server {
      */
     private $read_only_allowed = null;
 
+    /**
+     * Calls that only switch snippet code off, as [ tool => [ argument => required value ] ].
+     * Stopping code never adds to what runs on the site, so read-only mode and a read-only
+     * connection let exactly these calls through; nothing else is loosened.
+     */
+    const CODE_SWITCH_OFF_CALLS = [
+        'snippets_deactivate'        => [],
+        'wpcode_deactivate_snippet'  => [],
+        'code_engine_toggle_snippet' => [ 'active' => false ],
+    ];
+
+    /** Whether a call only switches snippet code off (see CODE_SWITCH_OFF_CALLS). */
+    public static function is_code_switch_off( $name, $args ) {
+        $name = (string) $name;
+        if ( ! isset( self::CODE_SWITCH_OFF_CALLS[ $name ] ) ) {
+            return false;
+        }
+        foreach ( self::CODE_SWITCH_OFF_CALLS[ $name ] as $key => $value ) {
+            if ( ! is_array( $args ) || ! array_key_exists( $key, $args ) || $value !== $args[ $key ] ) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private function allowed_in_read_only_mode( $name, $args = null ) {
         $name = (string) $name;
+        if ( self::is_code_switch_off( $name, $args ) ) {
+            return true;
+        }
         if ( 'execute_tool' === $name ) {
             return true;
         }
@@ -946,6 +990,9 @@ class Server {
         'rafp_' => 'Royal Affiliate', 'mailpoet_' => 'MailPoet', 'image_optimisation_' => 'Image optimisation', 'rsssl_' => 'Really Simple Security',
         'wpo_' => 'WP-Optimize', 'wpmailsmtp_' => 'WP Mail SMTP', 'akismet_' => 'Akismet', 'spectra_' => 'Spectra',
         'jetengine_' => 'JetEngine', 'fluentsmtp_' => 'FluentSMTP', 'mc4wp_' => 'Mailchimp for WP',
+        'wprocket_' => 'WP Rocket', 'wpfc_' => 'WP Fastest Cache', 'sgo_' => 'SiteGround Speed Optimizer', 'autoptimize_' => 'Autoptimize',
+        'redis_' => 'Redis Object Cache', 'breeze_' => 'Breeze',
+        'cookieyes_' => 'CookieYes', 'cookie_notice_' => 'Cookie Notice', 'cptui_' => 'Custom Post Type UI',
         'royal_mcp_' => '', 'mcp_' => '', 'wp_' => '',
     ];
 
@@ -1241,6 +1288,12 @@ class Server {
             return $this->auth_error_nonce_required();
         }
 
+        // Browser agents are limited to the users the site owner allows for them, before any
+        // method runs: tools/list, resources and prompts as well as tools/call.
+        if (!\Royal_MCP\MCP\Support\Route_Roles::outside_allowed((int) $user->ID)) {
+            return $this->auth_error_browser_role();
+        }
+
         // Fingerprint bound to user ID + registration timestamp — stable across
         // WP sessions of the same user, so the Session_Store diagnostic surface
         // stays coherent when the user logs out + back in mid-flow.
@@ -1252,6 +1305,23 @@ class Server {
         $this->request_token_ttl   = null;
 
         return $this->build_caller_context('session');
+    }
+
+    /**
+     * 403 response when a signed-in user whose role may not use browser agents
+     * reaches the MCP endpoint with the login cookie.
+     */
+    private function auth_error_browser_role() {
+        $response = new \WP_REST_Response([
+            'jsonrpc' => '2.0',
+            'error' => [
+                'code' => -32600,
+                'message' => 'Royal MCP is not available to your account through browser agents on this site.',
+            ],
+        ], 403);
+        $response->header('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+        $response->header('Pragma', 'no-cache');
+        return $response;
     }
 
     /**
@@ -1440,7 +1510,12 @@ class Server {
         if (true !== $budget) {
             return $budget;
         }
-        return is_array($result) ? true : $result;
+        if (is_array($result)) {
+            // Protocol statistics count signed-in traffic only.
+            \Royal_MCP\MCP\Protocol_Counter::record_authenticated($request);
+            return true;
+        }
+        return $result;
     }
 
     /**
@@ -1999,16 +2074,49 @@ class Server {
     }
 
     /**
-     * What a post looks like after a tracked write (title, content, excerpt,
-     * status and last change), so its undo can tell whether it was edited since.
+     * What a post looks like after a tracked write, so the undo can tell whether
+     * one of the fields it restores was edited since. With $fields, only those
+     * post fields are covered: an undo that puts back the title is not blocked
+     * by a later change to the order or password, only by a later title edit.
+     * Without $fields, every field an undo can restore is covered. The
+     * last-modified time is never included: custom-field writes touch it
+     * without changing anything the undo puts back.
+     *
+     * @param int        $post_id Post ID.
+     * @param array|null $fields  Post field names to cover, or null for all of them.
      */
-    public static function post_undo_fingerprint( $post_id ) {
+    public static function post_undo_fingerprint( $post_id, $fields = null ) {
         clean_post_cache( (int) $post_id );
         $post = get_post( (int) $post_id );
         if ( ! $post ) {
             return '';
         }
-        return md5( (string) wp_json_encode( [ (string) $post->post_title, (string) $post->post_content, (string) $post->post_excerpt, (string) $post->post_status, (string) $post->post_modified_gmt ] ) );
+        $ints = [ 'post_author', 'menu_order', 'post_parent' ];
+        $all  = [ 'post_title', 'post_content', 'post_excerpt', 'post_status', 'post_author', 'menu_order', 'post_parent', 'post_password', 'post_name', 'comment_status', 'ping_status', 'post_date', 'post_date_gmt' ];
+        if ( null === $fields ) {
+            $use = $all;
+        } else {
+            $use = array_values( array_intersect( $all, array_map( 'strval', (array) $fields ) ) );
+        }
+        $values = [];
+        foreach ( $use as $field ) {
+            $values[ $field ] = in_array( $field, $ints, true ) ? (int) $post->$field : (string) $post->$field;
+        }
+        return md5( (string) wp_json_encode( null === $fields ? array_values( $values ) : $values ) );
+    }
+
+    /**
+     * The fingerprint an undo of a post write compares against: over the fields
+     * the snapshot restores when it says which ones, else over every field.
+     *
+     * @param int   $post_id      Post ID.
+     * @param array $pre_op_state The snapshot's pre_op_state.
+     */
+    private static function post_undo_current_fingerprint( $post_id, array $pre_op_state ) {
+        if ( isset( $pre_op_state['fingerprint_fields'] ) && is_array( $pre_op_state['fingerprint_fields'] ) ) {
+            return self::post_undo_fingerprint( $post_id, $pre_op_state['fingerprint_fields'] );
+        }
+        return self::post_undo_fingerprint( $post_id );
     }
 
     /**
@@ -2830,7 +2938,8 @@ class Server {
                 'prior_values'        => ['post_content' => $content],
                 'original_op'         => 'page' === $noun ? 'wp_replace_in_page' : 'wp_replace_in_post',
                 'is_product'          => 'product' === $target_post->post_type,
-                'written_fingerprint' => self::post_undo_fingerprint($post_id),
+                'written_fingerprint' => self::post_undo_fingerprint($post_id, ['post_content']),
+                'fingerprint_fields'  => ['post_content'],
             ],
         ]);
         return \Royal_MCP\MCP\Support\Envelope::success(sprintf('%s %d content updated: %d occurrence(s) replaced%s, undo available.', ucfirst($noun), $post_id, $occurrences, $verified ? '' : ' (WordPress changed the stored text on save: re-read it)'), $response, $undo);
@@ -2928,9 +3037,9 @@ class Server {
             // Posts (supports custom post types)
             ['name' => 'wp_get_posts', 'description' => 'Get WordPress posts (supports custom post types). Each item includes date (publish date, ISO 8601 with the site UTC offset), modified (last change, ISO 8601 UTC) and content_length (bytes of stored post_content) so you can size-check before fetching — on page-builder sites a short page can still carry a very large body. Sort with orderby / order; use modified_after to find posts edited recently. Content edits, Royal MCP custom-field tools, ACF field writes (acf_update_field) and Elementor writes update modified; other plugins changing only custom fields may leave it unchanged.', 'inputSchema' => ['type' => 'object', 'properties' => ['page' => ['type' => 'integer', 'minimum' => 1, 'description' => 'Page of results, 1 for the first. Each page holds per_page rows; structuredContent says has_more and next_page.'], 'per_page' => ['type' => 'integer', 'description' => 'Number of posts (max 100)'], 'search' => ['type' => 'string', 'description' => 'Search term'], 'status' => ['type' => 'string', 'description' => 'Post status (publish, draft, etc)'], 'post_type' => ['type' => 'string', 'description' => 'Post type slug (default: post). Use wp_get_post_types to discover available types'], 'include' => ['type' => 'array', 'items' => ['type' => 'integer'], 'maxItems' => 100, 'description' => 'Up to 100 post IDs. Returns exactly those posts (any status you can read, trashed posts included) in this order; per_page, search, orderby, order and modified_after are ignored (invalid values are still refused).'], 'orderby' => ['type' => 'string', 'enum' => ['date', 'modified', 'title', 'menu_order', 'id'], 'description' => 'Sort field (default date, the publish date). modified sorts by the last change.'], 'order' => ['type' => 'string', 'enum' => ['asc', 'desc'], 'description' => 'asc or desc. Default: asc (A to Z) for orderby title, desc for every other sort.'], 'modified_after' => ['type' => 'string', 'description' => 'Only items last modified after this moment: a date (2026-11-01) or date and time (2026-11-01T09:30:00Z). No timezone means UTC.'], 'with_content' => ['type' => 'boolean', 'description' => 'When true, each item adds content_text (content with shortcodes and tags removed, whitespace collapsed, at most 3000 characters) and content_truncated.']]]],
             ['name' => 'wp_get_post', 'description' => 'Get single post by ID (any post type)', 'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer', 'description' => 'Post ID']], 'required' => ['id']]],
-            ['name' => 'wp_create_post', 'description' => 'Create new post (supports custom post types). Combine status="future" with date to schedule. Excerpt may contain safe HTML (same allow-list as post content). Backslashes (JSON unicode escapes, embedded JSON-LD, Divi loop field bindings) are stored as sent.', 'inputSchema' => ['type' => 'object', 'properties' => ['title' => ['type' => 'string'], 'content' => ['type' => 'string'], 'status' => ['type' => 'string', 'enum' => ['publish', 'draft', 'future', 'pending', 'private']], 'date' => ['type' => 'string', 'description' => 'ISO 8601 datetime in the site timezone (e.g. 2026-12-25T09:00:00). Combine with status=future to schedule. Past dates auto-publish with that timestamp.'], 'excerpt' => ['type' => 'string', 'description' => 'Optional excerpt. May contain safe HTML (same allow-list as post content).'], 'categories' => ['type' => 'array', 'items' => ['type' => 'integer']], 'post_type' => ['type' => 'string', 'description' => 'Post type slug (default: post)'], 'featured_media' => ['type' => 'integer', 'description' => 'Attachment ID to set as featured image'], 'post_author' => ['type' => 'integer', 'description' => 'User ID to assign as the post author. Defaults to the authenticated MCP user (admin). Use wp_get_users to discover available author IDs.']], 'required' => ['title', 'content']]],
+            ['name' => 'wp_create_post', 'description' => 'Create new post (supports custom post types). Use draft as the status unless the user asked to publish. Combine status="future" with date to schedule. Excerpt may contain safe HTML (same allow-list as post content). Backslashes (JSON unicode escapes, embedded JSON-LD, Divi loop field bindings) are stored as sent.', 'inputSchema' => ['type' => 'object', 'properties' => ['title' => ['type' => 'string'], 'content' => ['type' => 'string'], 'status' => ['type' => 'string', 'enum' => ['publish', 'draft', 'future', 'pending', 'private']], 'date' => ['type' => 'string', 'description' => 'ISO 8601 datetime in the site timezone (e.g. 2026-12-25T09:00:00). Combine with status=future to schedule. Past dates auto-publish with that timestamp.'], 'excerpt' => ['type' => 'string', 'description' => 'Optional excerpt. May contain safe HTML (same allow-list as post content).'], 'categories' => ['type' => 'array', 'items' => ['type' => 'integer']], 'post_type' => ['type' => 'string', 'description' => 'Post type slug (default: post)'], 'featured_media' => ['type' => 'integer', 'description' => 'Attachment ID to set as featured image'], 'post_author' => ['type' => 'integer', 'description' => 'User ID to assign as the post author. Defaults to the authenticated MCP user (admin). Use wp_get_users to discover available author IDs.']], 'required' => ['title', 'content']]],
             ['name' => 'wp_clone_post_as_draft', 'description' => 'Copy a post, page or other public content item you can edit into a new draft owned by you: title, content, excerpt, parent, order, comment settings, password, page template, featured image, the terms you may assign and custom fields that are not protected. The original is not changed. Use it to prepare changes to published content (required in drafts-only mode), then edit the copy. Builder pages use elementor_clone_page or divi_clone_page, which also copy the layout; products are copied in WooCommerce. Undo moves the copy to the trash.', 'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer', 'description' => 'ID of the post to copy'], 'title' => ['type' => 'string', 'description' => 'Title for the copy (default: the original title)']], 'required' => ['id']]],
-            ['name' => 'wp_update_post', 'description' => 'Update existing post (any post type). Response includes saved_fields (actual stored values, read back from DB) so silent-drop / silent-modify by WordPress is surfaced rather than hidden. Pass date to reschedule or backdate. Backslashes (JSON unicode escapes, embedded JSON-LD, Divi loop field bindings) are stored as sent.', 'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'title' => ['type' => 'string'], 'content' => ['type' => 'string'], 'status' => ['type' => 'string'], 'date' => ['type' => 'string', 'description' => 'ISO 8601 datetime in the site timezone (e.g. 2026-12-25T09:00:00). Combine with status=future to reschedule, or use alone to backdate.'], 'excerpt' => ['type' => 'string', 'description' => 'Optional excerpt. May contain safe HTML (same allow-list as post content).'], 'featured_media' => ['type' => 'integer', 'description' => 'Attachment ID to set as featured image (pass 0 to remove)'], 'post_author' => ['type' => 'integer', 'description' => 'User ID to reassign as the post author. Use wp_get_users to discover available author IDs.'], 'menu_order' => ['type' => 'integer', 'description' => 'Order among sibling posts/pages. Lower = earlier.'], 'post_parent' => ['type' => 'integer', 'description' => 'Parent post ID (0 = no parent). Useful for hierarchical CPTs. Throws if the ID does not exist.'], 'password' => ['type' => 'string', 'description' => 'Post password. Empty string removes protection.'], 'comment_status' => ['type' => 'string', 'enum' => ['open', 'closed'], 'description' => 'Allow (open) or disallow (closed) new comments.'], 'ping_status' => ['type' => 'string', 'enum' => ['open', 'closed'], 'description' => 'Allow (open) or disallow (closed) trackbacks / pingbacks.']], 'required' => ['id']]],
+            ['name' => 'wp_update_post', 'description' => 'Update existing post (any post type). Only set status to publish when the user asked to publish; otherwise use draft or leave the status as it is. Response includes saved_fields (actual stored values, read back from DB) so silent-drop / silent-modify by WordPress is surfaced rather than hidden. Pass date to reschedule or backdate. Backslashes (JSON unicode escapes, embedded JSON-LD, Divi loop field bindings) are stored as sent.', 'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'title' => ['type' => 'string'], 'content' => ['type' => 'string'], 'status' => ['type' => 'string'], 'date' => ['type' => 'string', 'description' => 'ISO 8601 datetime in the site timezone (e.g. 2026-12-25T09:00:00). Combine with status=future to reschedule, or use alone to backdate.'], 'excerpt' => ['type' => 'string', 'description' => 'Optional excerpt. May contain safe HTML (same allow-list as post content).'], 'featured_media' => ['type' => 'integer', 'description' => 'Attachment ID to set as featured image (pass 0 to remove)'], 'post_author' => ['type' => 'integer', 'description' => 'User ID to reassign as the post author. Use wp_get_users to discover available author IDs.'], 'menu_order' => ['type' => 'integer', 'description' => 'Order among sibling posts/pages. Lower = earlier.'], 'post_parent' => ['type' => 'integer', 'description' => 'Parent post ID (0 = no parent). Useful for hierarchical CPTs. Throws if the ID does not exist.'], 'password' => ['type' => 'string', 'description' => 'Post password. Empty string removes protection.'], 'comment_status' => ['type' => 'string', 'enum' => ['open', 'closed'], 'description' => 'Allow (open) or disallow (closed) new comments.'], 'ping_status' => ['type' => 'string', 'enum' => ['open', 'closed'], 'description' => 'Allow (open) or disallow (closed) trackbacks / pingbacks.']], 'required' => ['id']]],
             ['name' => 'wp_replace_in_post', 'description' => 'Find/replace a literal string inside a post\'s content (any post type) without resending the full body. Use for surgical edits to large posts (page-builder content, embedded base64 payloads) where wp_update_post\'s full-content replacement is impractical. Case-sensitive literal match, no regex. All occurrences are replaced. Response includes occurrence count and read-after-write verification. Set dry_run=true to preview the match count without writing; set expected_count to abort unless exactly that many matches exist. A custom_css post needs what wp_update_custom_css needs; refusal codes insufficient_caps, unfiltered_html_required, theme_writes_off.', 'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'find' => ['type' => 'string', 'minLength' => 1, 'description' => 'Literal text to find in post_content (case-sensitive, no regex).'], 'replace' => ['type' => 'string', 'description' => 'Literal replacement text. Empty string deletes the matched text.'], 'expected_count' => ['type' => 'integer', 'description' => 'Optional guard: abort without writing unless the number of occurrences equals this value.'], 'dry_run' => ['type' => 'boolean', 'description' => 'Report the occurrence count without writing. Default false.']], 'required' => ['id', 'find', 'replace']]],
             ['name' => 'wp_get_post_types', 'description' => 'Get all registered public post types (including custom post types)', 'inputSchema' => ['type' => 'object', 'properties' => new \stdClass()]],
             ['name' => 'wp_delete_post', 'description' => 'Delete a post of any post type. Without force it moves to the trash and can be undone; if the post cannot be trashed (already in the trash, or the site has the trash turned off) the call is refused and nothing is deleted. force: true deletes permanently. A custom_css post needs what wp_update_custom_css needs; refusal codes insufficient_caps, unfiltered_html_required, theme_writes_off.', 'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'force' => ['type' => 'boolean', 'description' => 'Skip the trash and delete permanently']], 'required' => ['id']]],
@@ -2939,8 +3048,8 @@ class Server {
             // Pages
             ['name' => 'wp_get_pages', 'description' => 'List WordPress pages. Returns id, title, status, URL, date (publish date, ISO 8601 with the site UTC offset), modified (last change, ISO 8601 UTC) and content_length (bytes of stored content — size-check before fetching) for each. Filter by parent to walk the page hierarchy; sort with orderby / order; use modified_after to find pages edited recently. Content edits, Royal MCP custom-field tools, ACF field writes and Elementor writes update modified; other plugins changing only custom fields may leave it unchanged.', 'inputSchema' => ['type' => 'object', 'properties' => ['page' => ['type' => 'integer', 'minimum' => 1, 'description' => 'Page of results, 1 for the first. Each page holds per_page rows; structuredContent says has_more and next_page.'], 'per_page' => ['type' => 'integer', 'description' => 'Number of pages (default 10, max 100)'], 'parent' => ['type' => 'integer', 'description' => 'Parent page ID — returns only direct children of this page'], 'status' => ['type' => 'string', 'enum' => ['publish', 'draft', 'pending', 'private', 'future', 'any'], 'description' => 'publish (default), one status, or any (every status you can read except trash), so a draft you just created can be found.'], 'orderby' => ['type' => 'string', 'enum' => ['date', 'modified', 'title', 'menu_order', 'id'], 'description' => 'Sort field. Without orderby or modified_after, pages are listed by title A to Z.'], 'order' => ['type' => 'string', 'enum' => ['asc', 'desc'], 'description' => 'asc or desc. Default when orderby is given: asc (A to Z) for title, desc for every other sort.'], 'modified_after' => ['type' => 'string', 'description' => 'Only items last modified after this moment: a date (2026-11-01) or date and time (2026-11-01T09:30:00Z). No timezone means UTC.']]]],
             ['name' => 'wp_get_page', 'description' => 'Get one page by ID: title, content, status, parent, featured image and URL, plus its content_hash for a later write. Drafts and private pages need permission to read them.', 'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer', 'description' => 'Page ID']], 'required' => ['id']]],
-            ['name' => 'wp_create_page', 'description' => 'Create new page. Combine status="future" with date to schedule. Excerpt (via wp_update_post_meta on _excerpt or via wp_create_post fallback) may contain safe HTML.', 'inputSchema' => ['type' => 'object', 'properties' => ['title' => ['type' => 'string'], 'content' => ['type' => 'string'], 'status' => ['type' => 'string', 'enum' => ['publish', 'draft', 'future', 'pending', 'private']], 'date' => ['type' => 'string', 'description' => 'ISO 8601 datetime in the site timezone (e.g. 2026-12-25T09:00:00). Combine with status=future to schedule.'], 'parent' => ['type' => 'integer', 'description' => 'Parent page ID'], 'template' => ['type' => 'string', 'description' => 'Page template: default, or a template filename the theme offers for pages. Anything else is refused and the error lists the valid values.']], 'required' => ['title', 'content']]],
-            ['name' => 'wp_update_page', 'description' => 'Update existing page. Response includes saved_fields (actual stored values, read back from DB) so silent-drop / silent-modify by WordPress is surfaced rather than hidden. Pass date to reschedule or backdate. The reply carries an undo token that puts the page back; a template change has its own token (template_undo_token).', 'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'title' => ['type' => 'string'], 'content' => ['type' => 'string'], 'status' => ['type' => 'string'], 'date' => ['type' => 'string', 'description' => 'ISO 8601 datetime in the site timezone (e.g. 2026-12-25T09:00:00). Combine with status=future to reschedule, or use alone to backdate.'], 'excerpt' => ['type' => 'string', 'description' => 'Optional page excerpt. May contain safe HTML.'], 'post_author' => ['type' => 'integer', 'description' => 'User ID to reassign as page author.'], 'menu_order' => ['type' => 'integer', 'description' => 'Order among sibling pages. Lower = earlier in navigation.'], 'post_parent' => ['type' => 'integer', 'description' => 'Parent page ID (0 = top-level). Throws if the ID does not exist.'], 'password' => ['type' => 'string', 'description' => 'Page password. Empty string removes protection.'], 'template' => ['type' => 'string', 'description' => 'Page template: default, or a template filename the theme offers for pages. Anything else is refused and the error lists the valid values. The reply carries an undo token that restores the prior template (only the template).']], 'required' => ['id']]],
+            ['name' => 'wp_create_page', 'description' => 'Create new page. Use draft as the status unless the user asked to publish. Combine status="future" with date to schedule. Excerpt (via wp_update_post_meta on _excerpt or via wp_create_post fallback) may contain safe HTML.', 'inputSchema' => ['type' => 'object', 'properties' => ['title' => ['type' => 'string'], 'content' => ['type' => 'string'], 'status' => ['type' => 'string', 'enum' => ['publish', 'draft', 'future', 'pending', 'private']], 'date' => ['type' => 'string', 'description' => 'ISO 8601 datetime in the site timezone (e.g. 2026-12-25T09:00:00). Combine with status=future to schedule.'], 'parent' => ['type' => 'integer', 'description' => 'Parent page ID'], 'template' => ['type' => 'string', 'description' => 'Page template: default, or a template filename the theme offers for pages. Anything else is refused and the error lists the valid values.']], 'required' => ['title', 'content']]],
+            ['name' => 'wp_update_page', 'description' => 'Update existing page. Only set status to publish when the user asked to publish; otherwise use draft or leave the status as it is. Response includes saved_fields (actual stored values, read back from DB) so silent-drop / silent-modify by WordPress is surfaced rather than hidden. Pass date to reschedule or backdate. The reply carries an undo token that puts the page back; a template change has its own token (template_undo_token).', 'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'title' => ['type' => 'string'], 'content' => ['type' => 'string'], 'status' => ['type' => 'string'], 'date' => ['type' => 'string', 'description' => 'ISO 8601 datetime in the site timezone (e.g. 2026-12-25T09:00:00). Combine with status=future to reschedule, or use alone to backdate.'], 'excerpt' => ['type' => 'string', 'description' => 'Optional page excerpt. May contain safe HTML.'], 'post_author' => ['type' => 'integer', 'description' => 'User ID to reassign as page author.'], 'menu_order' => ['type' => 'integer', 'description' => 'Order among sibling pages. Lower = earlier in navigation.'], 'post_parent' => ['type' => 'integer', 'description' => 'Parent page ID (0 = top-level). Throws if the ID does not exist.'], 'password' => ['type' => 'string', 'description' => 'Page password. Empty string removes protection.'], 'template' => ['type' => 'string', 'description' => 'Page template: default, or a template filename the theme offers for pages. Anything else is refused and the error lists the valid values. The reply carries an undo token that restores the prior template (only the template).']], 'required' => ['id']]],
             ['name' => 'wp_replace_in_page', 'description' => 'Find/replace a literal string inside a page\'s content without resending the full body. Page-typed variant of wp_replace_in_post — same semantics: case-sensitive literal match, all occurrences replaced, dry_run preview, expected_count guard, read-after-write verification.', 'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'find' => ['type' => 'string', 'minLength' => 1, 'description' => 'Literal text to find in the page content (case-sensitive, no regex).'], 'replace' => ['type' => 'string', 'description' => 'Literal replacement text. Empty string deletes the matched text.'], 'expected_count' => ['type' => 'integer', 'description' => 'Optional guard: abort without writing unless the number of occurrences equals this value.'], 'dry_run' => ['type' => 'boolean', 'description' => 'Report the occurrence count without writing. Default false.']], 'required' => ['id', 'find', 'replace']]],
             ['name' => 'wp_delete_page', 'description' => 'Delete page. Without force it moves to the trash; if the page cannot be trashed (already in the trash, or the site has the trash turned off) the call is refused and nothing is deleted. force: true deletes permanently. Either way the reply carries an undo token (untrash, or recreate a permanently deleted page with a new id).', 'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'force' => ['type' => 'boolean', 'description' => 'Skip the trash and delete permanently']], 'required' => ['id']]],
 
@@ -3006,7 +3115,7 @@ class Server {
             ['name' => 'get_tool_info', 'description' => 'Return the full inputSchema (and, when available, an example invocation) for a single tool named in tool_name. Pairs with discover_tools + execute_tool for the compact discovery flow.', 'inputSchema' => ['type' => 'object', 'properties' => ['tool_name' => ['type' => 'string', 'description' => 'Exact tool name (e.g. "wp_update_post").']], 'required' => ['tool_name']]],
             ['name' => 'execute_tool', 'description' => 'Pass-through dispatcher for the compact discovery flow. Invokes the tool named in tool_name with the arguments in arguments — semantically identical to a direct tools/call for that tool. Useful when the client only advertised the routing tools via X-MCP-Profile: compact but still wants to invoke a specific underlying tool without renegotiating the profile.', 'inputSchema' => ['type' => 'object', 'properties' => ['tool_name' => ['type' => 'string', 'description' => 'Exact tool name to invoke.'], 'arguments' => ['type' => 'object', 'description' => 'Arguments object forwarded to the underlying tool. Same shape you\'d pass in tools/call.']], 'required' => ['tool_name']]],
             ['name' => 'wp_verify_rendered_page', 'description' => 'Fetch the HTML this site actually serves at a URL (a loopback request) and report the status, key headers, title, meta description, first h1, script and stylesheet counts, robots meta, X-Robots-Tag, the redirect chain (up to 5 hops) and whether the certificate verifies; include_body_excerpt adds 500 characters of the body, selector checks that an id or class is present. Use it after a write to catch page-builder, object or edge caches still serving old HTML. The URL must be on this site. Limited to 10 calls a minute per URL. Requires read access to the page, or manage_options.', 'inputSchema' => ['type' => 'object', 'properties' => ['url' => ['type' => 'string', 'description' => 'Absolute URL on this site to fetch (must match home_url() origin).'], 'selector' => ['type' => 'string', 'description' => 'Optional #id or .class selector to check for presence in the rendered HTML.'], 'include_body_excerpt' => ['type' => 'boolean', 'description' => 'When true, include a 500-char excerpt of the <body> in the response. Default false.']], 'required' => ['url']]],
-            ['name' => 'mcp_undo_last_operation', 'description' => 'Reverse an earlier write with the undo_token from its reply (structuredContent.undo_token or undo.token). Every tool that can be undone says so in its reply and lists its undo window in tools/list (_meta royal-mcp/undo_window_hours); searches, cache purges and search engine submissions cannot be taken back. Tokens last ' . \Royal_MCP\MCP\Undo_Store::window_label() . ' and work once. The undo needs the same permission as the original write. Most undos are refused with edited_since_write when the item changed after the write, so later edits are not overwritten; send force: true to restore anyway. An undo that deletes what a write created (a new post, term, image, menu item, comment, coupon or variation) is refused for a browser agent (WebMCP) while the matching delete tool is switched off for browser agents.', 'inputSchema' => ['type' => 'object', 'properties' => ['token' => ['type' => 'string', 'description' => 'The undo token from a prior tool response (structuredContent.undo_token or top-level undo.token).'], 'undo_token' => ['type' => 'string', 'description' => 'Same as token; either name works.'], 'force' => ['type' => 'boolean', 'description' => 'Restore even though the item changed after the write (edited_since_write), removing those later edits; an item the write created is deleted with them. Some undos cannot be forced and say so in their refusal (for example a TablePress, Code Snippets or Complianz change, or a term or coupon whose slug or code is taken again). Default false.']]]],
+            ['name' => 'mcp_undo_last_operation', 'description' => 'Reverse an earlier write with the undo_token from its reply (structuredContent.undo_token or undo.token). Every tool that can be undone says so in its reply and lists its undo window in tools/list (_meta royal-mcp/undo_window_hours); searches, cache purges and search engine submissions cannot be taken back. Tokens last ' . \Royal_MCP\MCP\Undo_Store::window_label() . ' and work once. The undo needs the same permission as the original write. Most undos are refused with edited_since_write when the item changed after the write, so later edits are not overwritten; send force: true to restore anyway. An undo that deletes what a write created (a new post, term, image, menu item, comment, coupon or variation) is refused for a browser agent (WebMCP) while the matching delete tool is switched off for browser agents.', 'inputSchema' => ['type' => 'object', 'properties' => ['token' => ['type' => 'string', 'description' => 'The undo token from a prior tool response (structuredContent.undo_token or top-level undo.token).'], 'undo_token' => ['type' => 'string', 'description' => 'Same as token; either name works.'], 'force' => ['type' => 'boolean', 'description' => 'Restore even though the item changed after the write (edited_since_write), removing those later edits; an item the write created is deleted with them. Some undos cannot be forced and say so in their refusal (for example a TablePress, Code Snippets, Complianz, CookieYes, Cookie Notice or Custom Post Type UI change, or a term or coupon whose slug or code is taken again). Default false.']]]],
             ['name' => 'mcp_list_recent_changes', 'description' => 'List the changes made through Royal MCP that can still be reviewed: every undo-tracked write from the last ' . \Royal_MCP\MCP\Undo_Store::window_label() . ' by the same WordPress user (administrators can pass all_users for every user\'s), newest first. Each row has the time, the tool, what it changed (target_label), what undo would restore (undo_summary), which connection made it (AI client, API key, another MCP server or a browser agent), whether it was undone, and the undo token while undo is still possible. Pass a change_id to mcp_get_change for the before and after values. Changes older than ' . \Royal_MCP\MCP\Undo_Store::window_label() . ' are not kept.', 'inputSchema' => ['type' => 'object', 'properties' => ['limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 100, 'description' => 'Rows to return (default 20, max 100).'], 'tool' => ['type' => 'string', 'description' => 'Only changes made by this tool, for example wp_update_post.'], 'include_undone' => ['type' => 'boolean', 'description' => 'Include changes that were already undone (default true).'], 'all_users' => ['type' => 'boolean', 'description' => 'Administrators only: list every user\'s changes (each row names its user; undo tokens only for your own changes). Default false.']]]],
             ['name' => 'mcp_get_change', 'description' => 'Show one change field by field: the value before the change, the value the change wrote, and the value now, plus a line diff for post content, CSS and page-builder data. Flags fields that were changed again since, which undo would refuse. Takes a change_id from mcp_list_recent_changes, or the undo token from the original tool response. A change older than ' . \Royal_MCP\MCP\Undo_Store::window_label() . ' reports status "expired".', 'inputSchema' => ['type' => 'object', 'properties' => ['change_id' => ['type' => 'string', 'description' => 'change_id from mcp_list_recent_changes, or the undo token from the tool response that made the change.']], 'required' => ['change_id']]],
             ['name' => 'mcp_get_skill', 'description' => 'Read a skill: the site owner\'s chosen instructions for one kind of work on this site (for example editing Elementor pages or changing WooCommerce products). Read the skill before you start that kind of work and follow it. Without arguments it lists the skills loaded on this site. With a skill it returns the core of that skill and the list of its workflows; with a skill and a section it returns that one workflow.', 'inputSchema' => ['type' => 'object', 'properties' => ['skill' => ['type' => 'string', 'description' => 'Skill id from the list, for example "elementor". Leave out to list the loaded skills.'], 'section' => ['type' => 'string', 'description' => 'Id of one workflow of the skill, from the list in the skill\'s core. Leave out for the core.']]]],
@@ -3045,8 +3154,8 @@ class Server {
             ['name' => 'wp_update_widget', 'description' => 'Update a widget instance by ID. Requires the "Allow AI to modify theme appearance" admin toggle AND edit_theme_options capability. Uses WordPress core /wp/v2/widgets so classic and block widgets are handled uniformly. Pass the id returned by wp_get_widgets. Response includes a ' . \Royal_MCP\MCP\Undo_Store::window_adjective() . ' undo token that restores the prior widget instance via mcp_undo_last_operation. Backslashes (JSON unicode escapes, embedded JSON-LD, Divi loop field bindings) are stored as sent.', 'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'string', 'description' => 'Widget ID (e.g. text-2, block-15)'], 'sidebar' => ['type' => 'string', 'description' => 'Sidebar ID to place the widget in (omit to leave unchanged)'], 'instance' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'Widget instance data. For classic widgets, pass the settings as {raw: {…}} as wp_get_widgets returns them; Royal MCP encodes them for widgets that only take the encoded form.'], 'form_data' => ['type' => 'string', 'description' => 'Serialized form data (classic widgets alternative to instance)']], 'required' => ['id']]],
 
             // SEO Meta (auto-detects Yoast SEO / Rank Math / AIOSEO / SEObolt)
-            ['name' => 'wp_get_seo_meta', 'description' => 'Get the SEO meta fields for a post (title, description, focus keyword, noindex, OG overrides where supported, URL slug). Auto-detects the active SEO plugin — Yoast SEO, Rank Math, AIOSEO, SEOPress, or SEObolt — and returns that plugin\'s fields plus the post slug (which is a WordPress-native field, returned regardless of SEO plugin). AIOSEO + SEObolt return the four core fields (title/description/focus_keyword/noindex); og_title/og_description are populated for Yoast + Rank Math only. Returns RAW stored templates (e.g. Yoast\'s default "%%page%% %%sep%% %%sitename%%") — do NOT measure length from these values, they contain template markup that never appears in the rendered <title> tag and will produce false-positive title_too_short / title_too_long flags. For measured/rendered SEO values, use wp_audit_seo_bulk, which fills in the SEO plugin\'s template variables before measuring.', 'inputSchema' => ['type' => 'object', 'properties' => ['post_id' => ['type' => 'integer']], 'required' => ['post_id']]],
-            ['name' => 'wp_update_seo_meta', 'description' => 'Update SEO meta fields on a post. Auto-routes title/description/focus_keyword/noindex to whichever SEO plugin is active (Yoast, Rank Math, AIOSEO, SEOPress, or SEObolt). og_title / og_description route to Yoast, Rank Math, and SEOPress; AIOSEO + SEObolt store OG data in different shapes so those fields fall through to unsupported_fields. twitter_title / twitter_description / twitter_image route to Yoast, Rank Math, SEOPress, and SEObolt; AIOSEO stores twitter data in its own database table so all three twitter fields fall through to unsupported_fields until a dedicated AIOSEO adapter lands. The slug field is a WordPress-native field and works regardless of SEO plugin. The response lists each field under fields with its value before, the value requested, the value saved and verified (true when saved matches requested). Requires edit_post capability on the target post.', 'inputSchema' => ['type' => 'object', 'properties' => ['force' => ['type' => 'boolean', 'description' => 'Replace a field that holds an SEO template (template variables such as %%title%%) with a value that has none. Without it such a write is refused (template_overwrite).'], 'post_id' => ['type' => 'integer'], 'title' => ['type' => 'string', 'description' => 'SEO title (replaces the meta title used in browser tabs and SERPs)'], 'description' => ['type' => 'string', 'description' => 'SEO meta description (used in SERPs)'], 'focus_keyword' => ['type' => 'string', 'description' => 'Primary focus keyword for SEO scoring (AIOSEO stores this as focus_keyphrase internally)'], 'noindex' => ['type' => 'boolean', 'description' => 'Tell search engines not to index this URL'], 'og_title' => ['type' => 'string', 'description' => 'Open Graph title (Facebook / Slack / LinkedIn previews). Yoast + Rank Math only.'], 'og_description' => ['type' => 'string', 'description' => 'Open Graph description. Yoast + Rank Math only.'], 'twitter_title' => ['type' => 'string', 'description' => 'Twitter card title. Routed to the active SEO plugin\'s Twitter-title meta key (Yoast, Rank Math, AIOSEO, SEObolt).'], 'twitter_description' => ['type' => 'string', 'description' => 'Twitter card description. Same per-plugin routing as twitter_title.'], 'twitter_image' => ['type' => 'string', 'description' => 'Twitter card image URL. Routed to Yoast, Rank Math, and SEObolt; AIOSEO stores this in a custom table and returns as unsupported_field.'], 'slug' => ['type' => 'string', 'description' => 'URL slug (post_name). WordPress will sanitize and ensure uniqueness; the actually-saved value is returned in the response so the caller can confirm.']], 'required' => ['post_id']]],
+            ['name' => 'wp_get_seo_meta', 'description' => 'Get the SEO meta fields of a post from the active SEO plugin (SEObolt, Yoast, Rank Math, SEOPress or AIOSEO), plus the URL slug (WordPress-native, returned even without an SEO plugin). title, description, focus_keyword, noindex: all five. og_title, og_description: Yoast, Rank Math, SEOPress. og_image, og_image_id, twitter_image, twitter_image_id, canonical, nofollow: Yoast, Rank Math, SEOPress, SEObolt. primary_category (term ID) and primary_category_name: Yoast, Rank Math, SEOPress. Fields the active plugin does not keep are null and listed in unsupported_fields. Returns RAW stored templates (e.g. Yoast\'s "%%page%% %%sep%% %%sitename%%"): do not measure title or description length from these values; for rendered values use wp_audit_seo_bulk, which fills in the SEO plugin\'s template variables before measuring.', 'inputSchema' => ['type' => 'object', 'properties' => ['post_id' => ['type' => 'integer']], 'required' => ['post_id']]],
+            ['name' => 'wp_update_seo_meta', 'description' => 'Update SEO meta on a post in the active SEO plugin (SEObolt, Yoast, Rank Math, SEOPress or AIOSEO). title, description, focus_keyword, noindex: all five. og_title, og_description: Yoast, Rank Math, SEOPress. twitter_title, twitter_description, twitter_image, og_image, og_image_id, twitter_image_id, canonical, nofollow: Yoast, Rank Math, SEOPress, SEObolt. primary_category: Yoast, Rank Math, SEOPress. A media ID also stores the image URL; an image URL from this site\'s media also stores its ID. slug is WordPress-native and works without an SEO plugin. Fields the active plugin does not keep come back in unsupported_fields. The reply lists each field with before, requested, saved and verified, and linked_meta (each other meta key written). Refusals: invalid_url, invalid_value, attachment_unavailable, not_an_image, term_not_on_post, template_overwrite. Requires edit_post on the post.', 'inputSchema' => ['type' => 'object', 'properties' => ['force' => ['type' => 'boolean', 'description' => 'Replace a field that holds an SEO template (template variables such as %%title%%) with a value that has none. Without it such a write is refused (template_overwrite).'], 'post_id' => ['type' => 'integer'], 'title' => ['type' => 'string', 'description' => 'SEO title (replaces the meta title used in browser tabs and SERPs)'], 'description' => ['type' => 'string', 'description' => 'SEO meta description (used in SERPs)'], 'focus_keyword' => ['type' => 'string', 'description' => 'Primary focus keyword for SEO scoring (AIOSEO stores this as focus_keyphrase internally)'], 'noindex' => ['type' => 'boolean', 'description' => 'Tell search engines not to index this URL'], 'nofollow' => ['type' => 'boolean', 'description' => 'Tell search engines not to follow the links on this URL. Yoast, Rank Math, SEOPress, SEObolt.'], 'canonical' => ['type' => 'string', 'description' => 'Canonical URL (absolute http or https); empty clears it. Yoast, Rank Math, SEOPress, SEObolt.'], 'og_title' => ['type' => 'string', 'description' => 'Open Graph title (Facebook / Slack / LinkedIn previews). Yoast, Rank Math, SEOPress.'], 'og_description' => ['type' => 'string', 'description' => 'Open Graph description. Yoast, Rank Math, SEOPress.'], 'og_image' => ['type' => 'string', 'description' => 'Open Graph image URL (absolute http or https); empty clears it. An image from this site\'s media also stores its media ID. Yoast, Rank Math, SEOPress, SEObolt.'], 'og_image_id' => ['type' => 'integer', 'description' => 'Media ID of the Open Graph image (an image you can view); 0 clears it. Also stores the image URL. Yoast, Rank Math, SEOPress, SEObolt (SEObolt keeps the URL only).'], 'twitter_title' => ['type' => 'string', 'description' => 'X (Twitter) card title. Yoast, Rank Math, SEOPress, SEObolt.'], 'twitter_description' => ['type' => 'string', 'description' => 'X (Twitter) card description. Yoast, Rank Math, SEOPress, SEObolt.'], 'twitter_image' => ['type' => 'string', 'description' => 'X (Twitter) card image URL (absolute http or https); empty clears it. An image from this site\'s media also stores its media ID. Yoast, Rank Math, SEOPress, SEObolt.'], 'twitter_image_id' => ['type' => 'integer', 'description' => 'Media ID of the X (Twitter) card image (an image you can view); 0 clears it. Also stores the image URL. Yoast, Rank Math, SEOPress, SEObolt (SEObolt keeps the URL only).'], 'primary_category' => ['type' => 'integer', 'description' => 'Category term ID to make the primary category; it must already be assigned to the post. 0 clears it. Yoast, Rank Math, SEOPress.'], 'slug' => ['type' => 'string', 'description' => 'URL slug (post_name). WordPress will sanitize and ensure uniqueness; the actually-saved value is returned in the response so the caller can confirm.']], 'required' => ['post_id']]],
             ['name' => 'seo_audit_meta_tags', 'description' => 'Fetch a post\'s actual rendered HTML and parse the head for title, meta description, canonical, viewport, Open Graph and Twitter Card tags, robots ({meta, x_robots_tag, noindex}), hreflang ([{lang, href}]) and JSON-LD ({present, types} — @type values incl. @graph). Catches theme/plugin/cache conflicts that only appear in the served output — duplicate title tags, mismatched canonicals, missing OG images, viewport misconfiguration. Complements wp_get_seo_meta (which reads DB fields) by validating what actually reaches crawlers. Pass a post_id (URL is resolved via get_permalink) or a same-site url. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['post_id' => ['type' => 'integer', 'description' => 'Post ID whose permalink to audit. Either post_id or url is required.'], 'url' => ['type' => 'string', 'description' => 'Absolute URL to audit. Must be on this site (same host as home_url). Either post_id or url is required.']]]],
 
             // Permalink Structure
@@ -3106,6 +3215,9 @@ class Server {
         $tools = array_merge( $tools, TablePressIntegration::get_tools() );
         $tools = array_merge( $tools, CodeSnippetsIntegration::get_tools() );
         $tools = array_merge( $tools, ComplianzIntegration::get_tools() );
+        $tools = array_merge( $tools, CookieYesIntegration::get_tools() );
+        $tools = array_merge( $tools, CookieNoticeIntegration::get_tools() );
+        $tools = array_merge( $tools, CPTUIIntegration::get_tools() );
         $tools = array_merge( $tools, WPCodeIntegration::get_tools() );
         $tools = array_merge( $tools, RelevanssiIntegration::get_tools() );
         $tools = array_merge( $tools, NinjaFormsIntegration::get_tools() );
@@ -3121,6 +3233,12 @@ class Server {
         $tools = array_merge( $tools, MC4WPIntegration::get_tools() );
         $tools = array_merge( $tools, AkismetIntegration::get_tools() );
         $tools = array_merge( $tools, W3TCIntegration::get_tools() );
+        $tools = array_merge( $tools, WPRocketIntegration::get_tools() );
+        $tools = array_merge( $tools, WPFastestCacheIntegration::get_tools() );
+        $tools = array_merge( $tools, SiteGroundOptimizerIntegration::get_tools() );
+        $tools = array_merge( $tools, AutoptimizeIntegration::get_tools() );
+        $tools = array_merge( $tools, RedisCacheIntegration::get_tools() );
+        $tools = array_merge( $tools, BreezeIntegration::get_tools() );
         $tools = array_merge( $tools, DuplicatorIntegration::get_tools() );
         $tools = array_merge( $tools, BackupStatusIntegration::get_tools() );
         $tools = array_merge( $tools, SeoReadsIntegration::get_tools() );
@@ -4749,6 +4867,12 @@ class Server {
             'cf7_'                 => [ 'Contact Form 7', [ CF7Integration::class, 'is_available' ] ],
             'monsterinsights_'     => [ 'MonsterInsights', [ MonsterInsightsIntegration::class, 'is_available' ] ],
             'w3tc_'                => [ 'W3 Total Cache', [ W3TCIntegration::class, 'is_available' ] ],
+            'wprocket_'            => [ 'WP Rocket', [ WPRocketIntegration::class, 'is_available' ] ],
+            'wpfc_'                => [ 'WP Fastest Cache', [ WPFastestCacheIntegration::class, 'is_available' ] ],
+            'sgo_'                 => [ 'SiteGround Speed Optimizer', [ SiteGroundOptimizerIntegration::class, 'is_available' ] ],
+            'autoptimize_'         => [ 'Autoptimize', [ AutoptimizeIntegration::class, 'is_available' ] ],
+            'redis_'               => [ 'Redis Object Cache', [ RedisCacheIntegration::class, 'is_available' ] ],
+            'breeze_'              => [ 'Breeze', [ BreezeIntegration::class, 'is_available' ] ],
             'duplicator_'          => [ 'Duplicator', [ DuplicatorIntegration::class, 'is_available' ] ],
             'ai1wm_get_backup_status'    => [ 'All-in-One WP Migration', [ BackupStatusIntegration::class, 'ai1wm_active' ] ],
             'wpvivid_get_backup_status'  => [ 'WPvivid Backup & Migration', [ BackupStatusIntegration::class, 'wpvivid_active' ] ],
@@ -4761,6 +4885,9 @@ class Server {
             'tablepress_'          => [ 'TablePress', [ TablePressIntegration::class, 'is_available' ] ],
             'snippets_'            => [ 'Code Snippets', [ CodeSnippetsIntegration::class, 'is_available' ] ],
             'complianz_'           => [ 'Complianz', [ ComplianzIntegration::class, 'is_available' ] ],
+            'cookieyes_'           => [ 'CookieYes', [ CookieYesIntegration::class, 'is_available' ] ],
+            'cookie_notice_'       => [ 'Cookie Notice & Compliance', [ CookieNoticeIntegration::class, 'is_available' ] ],
+            'cptui_'               => [ 'Custom Post Type UI', [ CPTUIIntegration::class, 'is_available' ] ],
             'wpcode_'              => [ 'WPCode', [ WPCodeIntegration::class, 'is_available' ] ],
             'relevanssi_'          => [ 'Relevanssi', [ RelevanssiIntegration::class, 'is_available' ] ],
             'ninjaforms_'          => [ 'Ninja Forms', [ NinjaFormsIntegration::class, 'is_available' ] ],
@@ -4811,8 +4938,8 @@ class Server {
 
     /**
      * Resources this server offers, keyed by URI. Each is a small JSON
-     * document made of things a caller with the 'read' capability can already
-     * get from a tool, so a client can load it as context without a tool call.
+     * document made of what a tool returns (see RESOURCE_TOOLS for the
+     * capability each needs), so a client can load it as context without a tool call.
      * None of them carries a software version. A resource's name is the part
      * of its URI after the scheme.
      *
@@ -4847,6 +4974,27 @@ class Server {
         ];
     }
 
+    /**
+     * The tool whose capability a resource needs: each resource carries what that
+     * tool returns, so reading it needs the same permission as calling the tool.
+     */
+    const RESOURCE_TOOLS = [
+        'royal-mcp://site-info'          => 'wp_get_site_info',
+        'royal-mcp://active-theme'       => 'wp_get_active_theme',
+        'royal-mcp://tool-catalog'       => 'discover_tools',
+        'royal-mcp://agent-skills-index' => 'discover_tools',
+        'royal-mcp://health'             => 'royal_mcp_connection_health',
+    ];
+
+    /** Whether the current user may read a resource. */
+    private static function can_read_resource( $uri ) {
+        if ( ! current_user_can( 'read' ) ) {
+            return false;
+        }
+        $tool = self::RESOURCE_TOOLS[ (string) $uri ] ?? '';
+        return '' === $tool || current_user_can( \Royal_MCP\Abilities\Tool_Capabilities::for_tool( $tool ) );
+    }
+
     private function handle_resources_list($params, $id) {
         // The list is short enough to be one page, so no cursor is ever issued.
         if ( is_array( $params ) && isset( $params['cursor'] ) && '' !== $params['cursor'] ) {
@@ -4863,6 +5011,9 @@ class Server {
         $resources = [];
         if ( current_user_can( 'read' ) ) {
             foreach ( self::resource_catalog() as $uri => $def ) {
+                if ( ! self::can_read_resource( $uri ) ) {
+                    continue;
+                }
                 $resources[] = [
                     'uri'         => $uri,
                     'name'        => substr( $uri, strlen( 'royal-mcp://' ) ),
@@ -4927,7 +5078,7 @@ class Server {
 
         // A resource the caller may not read is answered the same way as one
         // that does not exist.
-        $data = current_user_can( 'read' ) ? $this->read_resource( $uri ) : null;
+        $data = self::can_read_resource( $uri ) ? $this->read_resource( $uri ) : null;
         if ( null === $data ) {
             return [
                 'jsonrpc' => '2.0',
@@ -5399,6 +5550,7 @@ class Server {
             'wp_get_term', 'wp_get_theme_mod', 'wp_get_widget',
             'relevanssi_get_index_status', 'relevanssi_list_top_searches', 'relevanssi_list_zero_hit_searches', 'relevanssi_update_synonyms', 'relevanssi_add_stopword',
             'akismet_get_status', 'wpmailsmtp_get_status', 'wpmailsmtp_get_email_log', 'rsssl_get_status', 'fluentsmtp_get_status', 'mc4wp_get_status',
+            'redis_get_cache_status', 'cookieyes_status', 'cookie_notice_status',
             'jetengine_get_post_fields', 'jetengine_update_post_fields', 'jetengine_list_cct_items', 'jetengine_get_cct_item', 'jetengine_update_cct_item',
         ];
         /**
@@ -7076,7 +7228,8 @@ class Server {
                 if ( array_key_exists( 'featured_media', $args ) ) {
                     $up_undo_pre['prior_featured_id'] = (int) $up_prior_featured_id;
                 }
-                $up_undo_pre['written_fingerprint'] = self::post_undo_fingerprint( $post_id );
+                $up_undo_pre['fingerprint_fields']  = array_keys( $up_prior );
+                $up_undo_pre['written_fingerprint'] = self::post_undo_fingerprint( $post_id, $up_undo_pre['fingerprint_fields'] );
                 // A call that changed no post field, image or product type has nothing to undo.
                 $up_has_undo      = $up_prior || array_key_exists( 'prior_featured_id', $up_undo_pre ) || isset( $up_undo_pre['prior_product_type'] );
                 $up_undo_envelope = ! $up_has_undo ? null : \Royal_MCP\MCP\Undo_Store::store([
@@ -7454,7 +7607,8 @@ class Server {
                     'pre_op_state' => [
                         'prior_values'        => $upg_prior,
                         'is_product'          => false,
-                        'written_fingerprint' => self::post_undo_fingerprint($page_id),
+                        'written_fingerprint' => self::post_undo_fingerprint($page_id, array_keys($upg_prior)),
+                        'fingerprint_fields'  => array_keys($upg_prior),
                     ],
                 ]);
                 if (!empty($upg_page_undo['token'])) {
@@ -11238,7 +11392,8 @@ class Server {
                     $lrc_total++;
                     if (count($lrc_rows) < $lrc_limit) {
                         $lrc_owner = (int) ($lrc_change['user_id'] ?? 0);
-                        $lrc_row   = \Royal_MCP\MCP\Support\Change_View::summary($lrc_change, $lrc_token && (!$lrc_all || $lrc_owner === $lrc_user));
+                        // An undo token goes only to the connection that made the change, the one that can use it.
+                        $lrc_row   = \Royal_MCP\MCP\Support\Change_View::summary($lrc_change, $lrc_token && (!$lrc_all || $lrc_owner === $lrc_user) && \Royal_MCP\MCP\Undo_Store::made_by_this_connection($lrc_change));
                         if ($lrc_all) {
                             // The login recorded with the change; a change recorded without one names the user by id.
                             $lrc_login = isset($lrc_change['via']['user_login']) && is_scalar($lrc_change['via']['user_login']) ? \Royal_MCP\MCP\Support\Change_View::clean_label((string) $lrc_change['via']['user_login'], 60) : '';
@@ -11284,7 +11439,8 @@ class Server {
                         'note'      => 'No change with this id is available to you. Changes are kept for ' . \Royal_MCP\MCP\Undo_Store::window_label() . ', so it may have expired; mcp_list_recent_changes shows the ones still kept.',
                     ];
                 }
-                $gc_token = !$gc_other && !self::read_only_mode() && !self::drafts_only_mode() && 'full' === $this->connection_access_level()[0];
+                // The undo token goes only to the connection that made the change, the one that can use it.
+                $gc_token = !$gc_other && !self::read_only_mode() && !self::drafts_only_mode() && 'full' === $this->connection_access_level()[0] && \Royal_MCP\MCP\Undo_Store::made_by_this_connection($gc_change);
                 // Contact details in a change (an order's billing, shipping and customer note, a
                 // commenter's email or address, a subscriber's name or phone) are listed by field
                 // with the values left out, whatever tool made the change.
@@ -13097,7 +13253,10 @@ class Server {
                         if ( empty( $dpf_row ) ) {
                             throw new \Exception('Undo snapshot has no row data to recreate.');
                         }
-                        // Rebuild via wp_insert_post — auto-increment gives a new ID.
+                        // Rebuild via wp_insert_post. The original ID is asked for when no row holds it
+                        // any more, so links and references to the post keep working; otherwise the post
+                        // gets a new ID and the reply says so.
+                        $dpf_orig_id     = (int) ( $dpf_target['original_post_id'] ?? 0 );
                         $dpf_insert_args = [
                             'post_type'      => (string) $dpf_row['post_type'],
                             'post_title'     => (string) ( $dpf_row['post_title']     ?? '' ),
@@ -13115,6 +13274,13 @@ class Server {
                             'post_date_gmt'  => (string) ( $dpf_row['post_date_gmt']  ?? '' ),
                             'post_mime_type' => (string) ( $dpf_row['post_mime_type'] ?? '' ),
                         ];
+                        if ( $dpf_orig_id > 0 ) {
+                            global $wpdb;
+                            $dpf_id_taken = (int) $wpdb->get_var( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE ID = %d", $dpf_orig_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+                            if ( 0 === $dpf_id_taken ) {
+                                $dpf_insert_args['import_id'] = $dpf_orig_id;
+                            }
+                        }
                         $dpf_new_id = wp_insert_post( wp_slash( $dpf_insert_args ), true );
                         if ( is_wp_error( $dpf_new_id ) ) {
                             throw new \Exception( esc_html( $dpf_new_id->get_error_message() ) );
@@ -13139,13 +13305,17 @@ class Server {
                         }
                         clean_post_cache( $dpf_new_id );
                         \Royal_MCP\MCP\Undo_Store::consume( $undo_token );
+                        $dpf_id_kept = $dpf_orig_id > 0 && (int) $dpf_new_id === $dpf_orig_id;
                         return \Royal_MCP\MCP\Support\Envelope::success(
-                            sprintf( 'Recreated force-deleted %s. New post ID: %d (original was %d).',
-                                (string) $dpf_row['post_type'],
-                                (int) $dpf_new_id,
-                                (int) ( $dpf_target['original_post_id'] ?? 0 )
-                            ),
+                            $dpf_id_kept
+                                ? sprintf( 'Recreated force-deleted %s with its original post ID %d.', (string) $dpf_row['post_type'], (int) $dpf_new_id )
+                                : sprintf( 'Recreated force-deleted %s. New post ID: %d (original was %d).',
+                                    (string) $dpf_row['post_type'],
+                                    (int) $dpf_new_id,
+                                    $dpf_orig_id
+                                ),
                             [
+                                'id_kept'          => $dpf_id_kept,
                                 'undone'           => true,
                                 'op'               => $undo_op,
                                 'target'           => $dpf_target,
@@ -13176,7 +13346,7 @@ class Server {
                             throw new \Exception('Undo snapshot has no prior_values to restore.');
                         }
                         $up_undo_written = (string) ( $up_undo_pre['written_fingerprint'] ?? '' );
-                        if ( '' !== $up_undo_written && ! $undo_force && self::post_undo_fingerprint( $undo_up_pid ) !== $up_undo_written ) {
+                        if ( '' !== $up_undo_written && ! $undo_force && self::post_undo_current_fingerprint( $undo_up_pid, $up_undo_pre ) !== $up_undo_written ) {
                             throw self::undo_drift_refusal( sprintf( 'post %d was edited after this operation, so undoing it would also remove those later edits.', $undo_up_pid ), 'restore the earlier version anyway', [ 'post_id' => $undo_up_pid ] );
                         }
                         if ( isset( $up_undo_pre['written_revision_meta'] ) && is_array( $up_undo_pre['written_revision_meta'] ) && ! $undo_force
@@ -13196,7 +13366,7 @@ class Server {
                             $up_undo_data['edit_date'] = true;
                         }
                         if ( count( $up_undo_data ) > 1 ) {
-                            $up_undo_unchanged = '' !== $up_undo_written && self::post_undo_fingerprint( $undo_up_pid ) === $up_undo_written;
+                            $up_undo_unchanged = '' !== $up_undo_written && self::post_undo_current_fingerprint( $undo_up_pid, $up_undo_pre ) === $up_undo_written;
                             $up_undo_restore   = static function () use ( $up_undo_data ) {
                                 return wp_update_post( wp_slash( $up_undo_data ), true );
                             };
@@ -13972,6 +14142,9 @@ class Server {
                             if ( $arg_key === 'slug' ) {
                                 return (string) get_post_field( 'post_name', $undo_seo_pid );
                             }
+                            if ( in_array( $arg_key, \Royal_MCP\MCP\Support\Seo_Plugin::EXTRA_FIELDS, true ) ) {
+                                return \Royal_MCP\MCP\Support\Seo_Plugin::read_extra( $undo_seo_adapt, $undo_seo_pid, $arg_key );
+                            }
                             // AIOSEO serves from its own table: read what it holds there.
                             if ( $undo_seo_adapt === 'aioseo' && null !== ( $undo_aio_value = \Royal_MCP\MCP\Support\Seo_Plugin::aioseo_value( $undo_seo_pid, $arg_key ) ) ) {
                                 return $undo_aio_value;
@@ -14053,6 +14226,10 @@ class Server {
                                     update_post_meta( $undo_seo_pid, $mk, wp_slash( (string) $prior ) );
                                 }
                             }
+                        }
+                        // Image, canonical, nofollow and primary category keys (this adapter's own keys only).
+                        if ( isset( $undo_seo_pre['extra_raw'] ) && is_array( $undo_seo_pre['extra_raw'] ) ) {
+                            \Royal_MCP\MCP\Support\Seo_Plugin::restore_raw( $undo_seo_pid, $undo_seo_pre['extra_raw'], \Royal_MCP\MCP\Support\Seo_Plugin::extra_meta_keys( $undo_seo_adapt ) );
                         }
                         if ( $undo_seo_adapt === 'aioseo' && null !== $undo_aio_prior ) {
                             \Royal_MCP\MCP\Support\Seo_Plugin::aioseo_restore( $undo_seo_pid, $undo_aio_prior );
@@ -14736,6 +14913,26 @@ class Server {
                         \Royal_MCP\MCP\Undo_Store::consume( $undo_token );
                         return $cmplz_undone;
 
+                    case 'cookieyes_update_banner_text':
+                    case 'cookieyes_update_cookie_description':
+                    case 'cookieyes_update_category_description':
+                        $cky_undone = CookieYesIntegration::undo( $undo_snapshot );
+                        \Royal_MCP\MCP\Undo_Store::consume( $undo_token );
+                        return $cky_undone;
+
+                    case 'cookie_notice_update_banner_text':
+                        $cn_undone = CookieNoticeIntegration::undo( $undo_snapshot );
+                        \Royal_MCP\MCP\Undo_Store::consume( $undo_token );
+                        return $cn_undone;
+
+                    case 'cptui_register_post_type':
+                    case 'cptui_register_taxonomy':
+                    case 'cptui_update_post_type_labels':
+                    case 'cptui_update_taxonomy_labels':
+                        $cptui_undone = CPTUIIntegration::undo( $undo_snapshot );
+                        \Royal_MCP\MCP\Undo_Store::consume( $undo_token );
+                        return $cptui_undone;
+
                     case 'relevanssi_reindex_post':
                     case 'relevanssi_update_synonyms':
                     case 'relevanssi_add_stopword':
@@ -15394,7 +15591,7 @@ class Server {
                 $slug = (string) get_post_field('post_name', $post_id);
                 $detected = $this->detect_seo_plugin();
                 if ($detected === 'yoast') {
-                    return [
+                    return \Royal_MCP\MCP\Support\Seo_Plugin::with_read_extras( [
                         'plugin'         => 'yoast',
                         'post_id'        => $post_id,
                         'title'          => (string) get_post_meta($post_id, '_yoast_wpseo_title', true),
@@ -15404,10 +15601,10 @@ class Server {
                         'og_title'       => (string) get_post_meta($post_id, '_yoast_wpseo_opengraph-title', true),
                         'og_description' => (string) get_post_meta($post_id, '_yoast_wpseo_opengraph-description', true),
                         'slug'           => $slug,
-                    ];
+                    ] );
                 }
                 if ($detected === 'rankmath') {
-                    return [
+                    return \Royal_MCP\MCP\Support\Seo_Plugin::with_read_extras( [
                         'plugin'         => 'rankmath',
                         'post_id'        => $post_id,
                         'title'          => (string) get_post_meta($post_id, 'rank_math_title', true),
@@ -15418,13 +15615,13 @@ class Server {
                         'og_description' => (string) get_post_meta($post_id, 'rank_math_facebook_description', true),
                         'canonical'      => (string) get_post_meta($post_id, 'rank_math_canonical_url', true),
                         'slug'           => $slug,
-                    ];
+                    ] );
                 }
                 if ($detected === 'aioseo') {
                     // AIOSEO also mirrors to wp_aioseo_posts table but post_meta
                     // is populated for portability + read-back consistency.
                     // focus_keyphrase (not focus_keyword) is AIOSEO's naming.
-                    return [
+                    return \Royal_MCP\MCP\Support\Seo_Plugin::with_read_extras( [
                         'plugin'        => 'aioseo',
                         'post_id'       => $post_id,
                         'title'         => (string) ( \Royal_MCP\MCP\Support\Seo_Plugin::aioseo_value( $post_id, 'title' ) ?? get_post_meta($post_id, '_aioseo_title', true) ),
@@ -15432,10 +15629,10 @@ class Server {
                         'focus_keyword' => (string) ( \Royal_MCP\MCP\Support\Seo_Plugin::aioseo_value( $post_id, 'focus_keyword' ) ?? get_post_meta($post_id, '_aioseo_focus_keyphrase', true) ),
                         'noindex'       => (bool) ( \Royal_MCP\MCP\Support\Seo_Plugin::aioseo_value( $post_id, 'noindex' ) ?? get_post_meta($post_id, '_aioseo_noindex', true) ),
                         'slug'          => $slug,
-                    ];
+                    ] );
                 }
                 if ($detected === 'seopress') {
-                    return [
+                    return \Royal_MCP\MCP\Support\Seo_Plugin::with_read_extras( [
                         'plugin'         => 'seopress',
                         'post_id'        => $post_id,
                         'title'          => (string) get_post_meta($post_id, '_seopress_titles_title', true),
@@ -15445,10 +15642,10 @@ class Server {
                         'og_title'       => (string) get_post_meta($post_id, '_seopress_social_fb_title', true),
                         'og_description' => (string) get_post_meta($post_id, '_seopress_social_fb_desc', true),
                         'slug'           => $slug,
-                    ];
+                    ] );
                 }
                 if ($detected === 'seobolt') {
-                    return [
+                    return \Royal_MCP\MCP\Support\Seo_Plugin::with_read_extras( [
                         'plugin'        => 'seobolt',
                         'post_id'       => $post_id,
                         'title'         => (string) get_post_meta($post_id, '_seobolt_meta_title', true),
@@ -15456,7 +15653,7 @@ class Server {
                         'focus_keyword' => (string) get_post_meta($post_id, '_seobolt_focus_keyword', true),
                         'noindex'       => (bool) get_post_meta($post_id, '_seobolt_robots_noindex', true),
                         'slug'          => $slug,
-                    ];
+                    ] );
                 }
                 return [
                     'plugin'  => 'none',
@@ -15474,7 +15671,7 @@ class Server {
                 }
                 \Royal_MCP\MCP\Support\Post_Access::assert_theme_write((string) get_post_type($post_id));
                 $detected = $this->detect_seo_plugin();
-                $seo_field_keys = ['title', 'description', 'focus_keyword', 'og_title', 'og_description', 'twitter_title', 'twitter_description', 'twitter_image', 'noindex'];
+                $seo_field_keys = array_merge(['title', 'description', 'focus_keyword', 'og_title', 'og_description', 'twitter_title', 'twitter_description', 'twitter_image', 'noindex'], \Royal_MCP\MCP\Support\Seo_Plugin::EXTRA_FIELDS);
                 $wants_seo_field = false;
                 foreach ($seo_field_keys as $k) {
                     if (array_key_exists($k, $args)) { $wants_seo_field = true; break; }
@@ -15492,6 +15689,9 @@ class Server {
                 $seo_read = function( $arg_key ) use ( $post_id, $detected, $field_map ) {
                     if ( $arg_key === 'slug' ) {
                         return (string) get_post_field( 'post_name', $post_id );
+                    }
+                    if ( in_array( $arg_key, \Royal_MCP\MCP\Support\Seo_Plugin::EXTRA_FIELDS, true ) ) {
+                        return \Royal_MCP\MCP\Support\Seo_Plugin::read_extra( $detected, $post_id, $arg_key );
                     }
                     // AIOSEO serves from its own table: read what it holds there.
                     if ( $detected === 'aioseo' && null !== ( $aio_value = \Royal_MCP\MCP\Support\Seo_Plugin::aioseo_value( $post_id, $arg_key ) ) ) {
@@ -15520,10 +15720,8 @@ class Server {
                 foreach ( [ 'title', 'description', 'focus_keyword', 'og_title', 'og_description', 'twitter_title', 'twitter_description', 'twitter_image' ] as $arg_key ) {
                     if ( ! array_key_exists( $arg_key, $args ) ) continue;
                     if ( isset( $field_map[ $arg_key ] ) ) {
-                        // twitter_image accepts a URL literal — sanitize_text_field
-                        // strips control chars while preserving the URL form. Deeper
-                        // URL validation is up to the SEO plugin's own display path.
-                        $seo_requested[ $arg_key ] = sanitize_text_field( (string) $args[ $arg_key ] );
+                        // twitter_image is a URL: http or https only, as it will be stored.
+                        $seo_requested[ $arg_key ] = 'twitter_image' === $arg_key ? \Royal_MCP\MCP\Support\Seo_Plugin::clean_url( $args[ $arg_key ], $arg_key ) : sanitize_text_field( (string) $args[ $arg_key ] );
                         $seo_before[ $arg_key ]    = $seo_read( $arg_key );
                     } else {
                         $unsupported_fields[] = $arg_key;
@@ -15541,6 +15739,14 @@ class Server {
                     $seo_requested['slug'] = $requested_slug;
                     $seo_before['slug']    = $seo_read( 'slug' );
                 }
+                // Images by URL or media ID, canonical, nofollow, primary category: checked before anything is written.
+                $seo_extra = \Royal_MCP\MCP\Support\Seo_Plugin::prepare_extra( $detected, $post_id, $args );
+                foreach ( $seo_extra['requested'] as $extra_key => $extra_value ) {
+                    $seo_requested[ $extra_key ] = $extra_value;
+                    $seo_before[ $extra_key ]    = $seo_read( $extra_key );
+                }
+                $unsupported_fields = array_merge( $unsupported_fields, $seo_extra['unsupported'] );
+                $seo_extra_raw      = \Royal_MCP\MCP\Support\Seo_Plugin::raw_state( $post_id, array_keys( $seo_extra['writes'] ) );
 
                 // A stored SEO template (%%title%% %%sep%%, %title%, #post_title) replaced by plain text would freeze
                 // the rendered words in place of the template; refuse unless the caller says so.
@@ -15613,6 +15819,7 @@ class Server {
                         throw new \Exception( 'Slug update failed: ' . $update_result->get_error_message() );
                     }
                 }
+                \Royal_MCP\MCP\Support\Seo_Plugin::apply_extra_writes( $post_id, $seo_extra['writes'] );
                 // Cache invalidate before re-read.
                 wp_cache_delete( $post_id, 'post_meta' );
                 clean_post_cache( $post_id );
@@ -15645,7 +15852,7 @@ class Server {
                             'prior_values'   => $seo_before,
                             'applied_values' => $seo_actual,
                             'prior_raw'      => $seo_prior_raw,
-                        ] + ( null !== $seo_aio_prior ? [ 'aioseo_prior' => $seo_aio_prior, 'aioseo_applied' => \Royal_MCP\MCP\Support\Seo_Plugin::aioseo_row_state( $post_id ) ] : [] ),
+                        ] + ( $seo_extra_raw ? [ 'extra_raw' => $seo_extra_raw ] : [] ) + ( null !== $seo_aio_prior ? [ 'aioseo_prior' => $seo_aio_prior, 'aioseo_applied' => \Royal_MCP\MCP\Support\Seo_Plugin::aioseo_row_state( $post_id ) ] : [] ),
                     ] );
                 }
 
@@ -15669,6 +15876,14 @@ class Server {
                     ];
                 }
                 $seo_struct['fields'] = $seo_fields;
+                if ( $seo_extra['writes'] ) {
+                    // Every meta key the image, canonical, nofollow and primary category fields wrote, as stored now (null = removed).
+                    $seo_linked = [];
+                    foreach ( array_keys( $seo_extra['writes'] ) as $linked_key ) {
+                        $seo_linked[ $linked_key ] = metadata_exists( 'post', $post_id, $linked_key ) ? get_post_meta( $post_id, $linked_key, true ) : null;
+                    }
+                    $seo_struct['linked_meta'] = $seo_linked;
+                }
                 if ( ! empty( $unsupported_fields ) ) {
                     $seo_struct['unsupported_fields'] = $unsupported_fields;
                     $seo_struct['unsupported_note']   = sprintf(
@@ -16096,7 +16311,7 @@ class Server {
                         'op'           => 'wp_update_post',
                         'summary'      => sprintf( 'Put post %d back as it was before revision %d was restored.', (int) $revision->post_parent, $revision_id ),
                         'target'       => [ 'post_id' => (int) $revision->post_parent ],
-                        'pre_op_state' => [ 'prior_values' => $rr_prior, 'written_fingerprint' => self::post_undo_fingerprint( (int) $revision->post_parent ) ] + ( $rr_keys ? [ 'prior_revision_meta' => $rr_meta, 'written_revision_meta' => self::raw_meta_rows( (int) $revision->post_parent, $rr_keys ) ] : [] ),
+                        'pre_op_state' => [ 'prior_values' => $rr_prior, 'written_fingerprint' => self::post_undo_fingerprint( (int) $revision->post_parent, array_keys( $rr_prior ) ), 'fingerprint_fields' => array_keys( $rr_prior ) ] + ( $rr_keys ? [ 'prior_revision_meta' => $rr_meta, 'written_revision_meta' => self::raw_meta_rows( (int) $revision->post_parent, $rr_keys ) ] : [] ),
                     ] );
                 }
                 return \Royal_MCP\MCP\Support\Envelope::success(
@@ -16260,11 +16475,38 @@ class Server {
                 if ( strpos( $name, 'complianz_' ) === 0 ) {
                     return ComplianzIntegration::execute_tool( $name, $args );
                 }
+                if ( strpos( $name, 'cookieyes_' ) === 0 ) {
+                    return CookieYesIntegration::execute_tool( $name, $args );
+                }
+                if ( strpos( $name, 'cookie_notice_' ) === 0 ) {
+                    return CookieNoticeIntegration::execute_tool( $name, $args );
+                }
+                if ( strpos( $name, 'cptui_' ) === 0 ) {
+                    return CPTUIIntegration::execute_tool( $name, $args );
+                }
                 if ( strpos( $name, 'wpcode_' ) === 0 ) {
                     return WPCodeIntegration::execute_tool( $name, $args );
                 }
                 if ( strpos( $name, 'w3tc_' ) === 0 ) {
                     return W3TCIntegration::execute_tool( $name, $args );
+                }
+                if ( strpos( $name, 'wprocket_' ) === 0 ) {
+                    return WPRocketIntegration::execute_tool( $name, $args );
+                }
+                if ( strpos( $name, 'wpfc_' ) === 0 ) {
+                    return WPFastestCacheIntegration::execute_tool( $name, $args );
+                }
+                if ( strpos( $name, 'sgo_' ) === 0 ) {
+                    return SiteGroundOptimizerIntegration::execute_tool( $name, $args );
+                }
+                if ( strpos( $name, 'autoptimize_' ) === 0 ) {
+                    return AutoptimizeIntegration::execute_tool( $name, $args );
+                }
+                if ( strpos( $name, 'redis_' ) === 0 ) {
+                    return RedisCacheIntegration::execute_tool( $name, $args );
+                }
+                if ( strpos( $name, 'breeze_' ) === 0 ) {
+                    return BreezeIntegration::execute_tool( $name, $args );
                 }
                 if ( strpos( $name, 'duplicator_' ) === 0 ) {
                     return DuplicatorIntegration::execute_tool( $name, $args );
@@ -17730,6 +17972,9 @@ class Server {
             // Redirection reversible writes
             'redirection_create_redirect', 'redirection_update_redirect',
             'complianz_update_banner_text', 'complianz_update_cookie_description',
+            'cookieyes_update_banner_text', 'cookieyes_update_cookie_description', 'cookieyes_update_category_description',
+            'cookie_notice_update_banner_text',
+            'cptui_register_post_type', 'cptui_register_taxonomy', 'cptui_update_post_type_labels', 'cptui_update_taxonomy_labels',
             // Relevanssi reversible writes
             'relevanssi_reindex_post', 'relevanssi_update_synonyms', 'relevanssi_add_stopword',
             // MailPoet reversible writes
@@ -18103,6 +18348,10 @@ class Server {
         // All of a post's meta: each stored value is checked under its own meta key, as the single-key read checks it.
         if ( 'wp_get_post_meta' === (string) $name && self::is_all_post_meta_reply( $result ) ) {
             $opts['name_list_items'] = true;
+        }
+        // Custom Post Type UI's post type and taxonomy keys are identifiers the next call needs back.
+        if ( 0 === strpos( (string) $name, 'cptui_' ) ) {
+            $opts['exempt_keys'] = array_merge( $opts['exempt_keys'], [ 'post_type_key', 'taxonomy_key' ] );
         }
         /**
          * Filter how one tool's reply is scrubbed. Only add fields that hold
@@ -18502,6 +18751,12 @@ class Server {
             case 'mailpoet_save_draft':
             case 'complianz_update_banner_text':
             case 'complianz_update_cookie_description':
+            case 'cookieyes_update_banner_text':
+            case 'cookieyes_update_cookie_description':
+            case 'cookieyes_update_category_description':
+            case 'cookie_notice_update_banner_text':
+            case 'cptui_update_post_type_labels':
+            case 'cptui_update_taxonomy_labels':
             case 'relevanssi_update_synonyms':
             case 'raif_set_bot_policy':
             case 'raif_set_bot_policies':
@@ -19230,6 +19485,75 @@ class Server {
                 }
                 return;
 
+            case 'cookieyes_update_banner_text':
+            case 'cookie_notice_update_banner_text':
+                $is_cky = 'cookieyes_update_banner_text' === $name;
+                $pair   = $this->read_reply_pair( $is_cky ? 'cookieyes_get_banner' : 'cookie_notice_get_banner', $is_cky ? array_intersect_key( $args, [ 'banner_id' => 1, 'language' => 1 ] ) : [], $reply );
+                if ( null === $pair ) {
+                    return;
+                }
+                foreach ( array_keys( $args ) as $field ) {
+                    if ( in_array( $field, [ 'banner_id', 'language', 'dry_run' ], true ) ) {
+                        continue;
+                    }
+                    $this->refuse_pair_path( $name, sprintf( 'banner text %s', esc_html( (string) $field ) ), $pair, [ 'texts', (string) $field ], $args, $is_cky ? 'Leave that text out, or change it in CookieYes.' : 'Leave that text out, or change it in Cookie Notice.' );
+                }
+                return;
+
+            case 'cookieyes_update_cookie_description':
+            case 'cookieyes_update_category_description':
+                $is_cookie = 'cookieyes_update_cookie_description' === $name;
+                $cky_id    = \Royal_MCP\MCP\Support\Post_Access::id_value( $args[ $is_cookie ? 'cookie_id' : 'category_id' ] ?? null );
+                if ( null === $cky_id || $cky_id <= 0 || ! CookieYesIntegration::is_available() || ! current_user_can( 'manage_options' ) ) {
+                    return;
+                }
+                try {
+                    $cky_lang = CookieYesIntegration::language( $args );
+                } catch ( \Throwable $e ) {
+                    return;
+                }
+                if ( null === $reply ) {
+                    $reply = $is_cookie ? CookieYesIntegration::cookie_view( $cky_id, $cky_lang ) : CookieYesIntegration::category_view( $cky_id, $cky_lang );
+                    if ( null === $reply ) {
+                        return;
+                    }
+                }
+                $pair = $this->read_reply_pair( $is_cookie ? 'cookieyes_list_cookies' : 'cookieyes_list_categories', [], $reply );
+                foreach ( $is_cookie ? [ 'description', 'duration' ] : [ 'description' ] as $arg ) {
+                    if ( null !== $pair && array_key_exists( $arg, $args ) ) {
+                        $this->refuse_pair_path( $name, sprintf( 'the %s of %s %d', $arg, $is_cookie ? 'cookie' : 'category', $cky_id ), $pair, [ $is_cookie ? 'cookies' : 'categories', 0, $arg ], $args, 'Leave that field out, or change it in CookieYes.' );
+                    }
+                }
+                return;
+
+            case 'cptui_update_post_type_labels':
+            case 'cptui_update_taxonomy_labels':
+                $is_pt   = 'cptui_update_post_type_labels' === $name;
+                $key_arg = $is_pt ? 'post_type_key' : 'taxonomy_key';
+                $want    = isset( $args[ $key_arg ] ) && is_string( $args[ $key_arg ] ) ? strtolower( trim( $args[ $key_arg ] ) ) : '';
+                if ( '' === $want ) {
+                    return;
+                }
+                $pair = $this->read_reply_pair( $is_pt ? 'cptui_list_post_types' : 'cptui_list_taxonomies', [ 'include_counts' => false ], $reply );
+                if ( null === $pair ) {
+                    return;
+                }
+                $row = self::find_node_path( $pair[0], static function ( $node, $p ) use ( $key_arg, $want ) { return is_array( $node ) && isset( $node[ $key_arg ] ) && $want === $node[ $key_arg ]; } );
+                if ( null === $row ) {
+                    return;
+                }
+                foreach ( [ 'singular_label', 'plural_label', 'description' ] as $field ) {
+                    if ( array_key_exists( $field, $args ) ) {
+                        $this->refuse_pair_path( $name, sprintf( 'the %s of %s', str_replace( '_', ' ', $field ), esc_html( $want ) ), $pair, array_merge( $row, [ $field ] ), $args, 'Leave it out, or change it in Custom Post Type UI.' );
+                    }
+                }
+                $cptui_labels = $args['labels'] ?? null;
+                $cptui_labels = is_object( $cptui_labels ) ? get_object_vars( $cptui_labels ) : $cptui_labels;
+                foreach ( is_array( $cptui_labels ) ? array_slice( array_keys( $cptui_labels ), 0, 60 ) : [] as $label ) {
+                    $this->refuse_pair_path( $name, sprintf( 'label %s of %s', esc_html( (string) $label ), esc_html( $want ) ), $pair, array_merge( $row, [ 'labels', (string) $label ] ), $args, 'Leave that label out, or change it in Custom Post Type UI.' );
+                }
+                return;
+
             case 'relevanssi_update_synonyms':
                 if ( 'replace' !== ( $args['mode'] ?? 'append' ) ) {
                     return;
@@ -19754,7 +20078,7 @@ class Server {
      */
     private static function is_credential_store_option($name) {
         $lc = strtolower((string) $name);
-        if (in_array($lc, ['wp_mail_smtp', 'swpsmtp_options', 'easy_wp_smtp', 'postman_options', 'fs_accounts', 'recovery_keys', 'jetpack_private_options', 'woocommerce_stripe_settings', 'woocommerce_paypal_settings'], true)) {
+        if (in_array($lc, ['wp_mail_smtp', 'swpsmtp_options', 'easy_wp_smtp', 'postman_options', 'fs_accounts', 'recovery_keys', 'jetpack_private_options', 'woocommerce_stripe_settings', 'woocommerce_paypal_settings', 'cky_settings', 'cookie_notice_options'], true)) {
             return true;
         }
         if (preg_match('/^(?:post_smtp|woocommerce_ppcp|woocommerce-ppcp)/', $lc)) {

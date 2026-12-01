@@ -57,7 +57,7 @@ Royal MCP answers on its own endpoint and never switches off another plugin's to
 
 ## Capabilities
 
-405 tools: 147 core tools that are always available, plus 258 integration tools across 46 plugins that load only when the matching plugin is active.
+455 tools: 147 core tools that are always available, plus 308 integration tools across 60 plugins that load only when the matching plugin is active. Your AI only sees the tools for plugins you actually run.
 
 ### WordPress core (147 tools)
 
@@ -77,7 +77,7 @@ Royal MCP answers on its own endpoint and never switches off another plugin's to
 - **Plugins and themes** - Every installed plugin, including must-use plugins and drop-ins, with versions, active status and last-modified dates; installed themes
 - **Diagnostics** - Site status (WordPress, PHP, MySQL, plugins, themes and cron in one call), PHP error-log tail, a record of PHP fatal errors kept by Royal MCP (credentials hidden), cron schedule, and `royal_mcp_connection_health`
 
-### Plugin integrations (258 tools)
+### Plugin integrations (308 tools)
 
 | Plugin | Tools | What's covered |
 |---|---|---|
@@ -220,13 +220,13 @@ Found a security issue? Report it privately through [royalplugins.com/contact](h
 
 ## Royal MCP Pro
 
-**Royal MCP gives one site owner a safe AI connection. [Royal MCP Pro](https://royalplugins.com/royal-mcp-pro/) is for running AI across real client work:** 470+ tools, bulk operations across many pages and products, deeper Elementor, Divi, WooCommerce and ACF authoring, cross-plugin workflows that run a whole job in one call, and a full audit trail.
+**Royal MCP gives one site owner a safe AI connection. [Royal MCP Pro](https://royalplugins.com/royal-mcp-pro/) is for running AI across real client work:** 560+ tools, bulk operations across many pages and products, deeper Elementor, Divi, WooCommerce and ACF authoring, cross-plugin workflows that run a whole job in one call, and a full audit trail.
 
 Pro is one plugin that includes everything in Royal MCP; tools new in Royal MCP 2.0 come to Pro in its next update. When Pro is active, you run Pro on its own.
 
 | | Royal MCP (free) | Royal MCP Pro |
 |---|:---:|:---:|
-| **Tools** | 405 | **470+** |
+| **Tools** | 455 | **560+** |
 | Connect Claude, ChatGPT, Cursor and any MCP app (OAuth, API key or Application Password) | ✅ | ✅ |
 | Read-only and drafts-only modes, per-connection access levels | ✅ | ✅ |
 | Recent Changes and 72-hour undo on destructive writes | ✅ | ✅ Pro tools too |
@@ -236,7 +236,7 @@ Pro is one plugin that includes everything in Royal MCP; tools new in Royal MCP 
 | **Universal audit log** with filters, per-row undo, CSV export and 90-day retention | — | ✅ |
 | **Custom Endpoint Profiles**: choose which tools each AI connection can call | — | ✅ |
 | **Bulk site work**: find and replace across posts with a two-step commit, comment moderation, widgets and menus | — | ✅ +5 tools |
-| **Site admin**: create, delete and change users, login links, WordPress core update, WP-CLI commands, database clean-up | — | ✅ |
+| **Site admin**: create, delete and change users, login links, WordPress core and translation updates, WP-CLI commands, database clean-up | — | ✅ +9 tools |
 | **Elementor**: clone, edit text and images, add widgets, apply templates | ✅ 15 tools | ✅ |
 | **Elementor Pro depth**: widget, container and section CRUD by ID, Theme Builder and display conditions, bulk widget settings, global variables and classes | — | ✅ +16 tools |
 | **WooCommerce**: products, variations, attributes, coupons, orders, customers, stats | ✅ 29 tools | ✅ |
@@ -247,12 +247,17 @@ Pro is one plugin that includes everything in Royal MCP; tools new in Royal MCP 
 | **ACF**: field values, field groups and fields, JSON import and export, post types | ✅ 17 tools | ✅ |
 | **ACF options pages and blocks** | — | ✅ +2 tools |
 | **SEO bulk meta writers** for Yoast, Rank Math, AIOSEO, SEOPress and SEObolt | — | ✅ +5 tools |
-| **Code snippets**: create, edit and activate (Code Snippets, WPCode); Free reads them and can deactivate a broken one | — | ✅ +7 tools |
+| **Code snippets**: create, edit and activate (Code Snippets, WPCode, Code Engine); Free reads them and can deactivate a broken one | — | ✅ +12 tools |
 | **FormForge**: forms, entries, analytics, duplicate, create from a template | ✅ 6 tools | ✅ |
 | **FormForge bulk**: delete, export, resend notifications | — | ✅ +3 tools |
 | **Royal Affiliate Pro**: affiliates, referrals, campaigns, payouts, creatives; referral status, campaigns and challenges | ✅ 17 tools | ✅ |
 | **Royal Affiliate bulk**: approvals, payouts, coupons, commission rates, creatives, broadcasts, store credit, monthly reports | — | ✅ +10 tools |
-| **Redirection** rule sets and bulk import; **GuardPress** hardening and unblock; **SiteVault** restore | — | ✅ +5 tools |
+| **Redirection** rule sets and bulk import; **GuardPress** hardening, allowlist, blocks and quarantine; **SiteVault** restore, schedules and storage | — | ✅ +13 tools |
+| **ForgeCache**: warm from the sitemap, purge many URLs, CDN purge, URL exclusions | — | ✅ +5 tools |
+| **MailPoet**: newsletter from a post, resend to non-openers, campaign report, bulk import, list updates, automations | — | ✅ +6 tools |
+| **Image optimisation**: start a bulk run and follow its progress | — | ✅ +2 tools |
+| **SEO checks**: sitemap inclusion, duplicate titles, title templates | — | ✅ +3 tools |
+| **Pro utilities**: call a site REST route, fetch a page as text, publish and promote, AI permissions, diagnostics, notifications, licence status, undo | — | ✅ +9 tools |
 | Sites | Unlimited | 1, 5 or 100 |
 | Updates | WordPress.org | Direct from Royal Plugins |
 | Support | WordPress.org forum and GitHub Issues | Email support |
@@ -276,7 +281,7 @@ Royal MCP works with the rest of the Royal Plugins family. Each one adds its own
 
 | Plugin | What it does |
 |---|---|
-| [Royal MCP Pro](https://royalplugins.com/royal-mcp-pro/) | 470+ tools for agencies: bulk operations, deep builder and store authoring, audit log |
+| [Royal MCP Pro](https://royalplugins.com/royal-mcp-pro/) | 560+ tools for agencies: bulk operations, deep builder and store authoring, audit log |
 | [GuardPress](https://royalplugins.com/guardpress/) | Security: firewall, malware scanner, 2FA, login protection, activity log |
 | [SiteVault](https://royalplugins.com/sitevault/) | Automated backups, staging, encryption, migration ([free version](https://wordpress.org/plugins/sitevault-backup-restore-migration/)) |
 | [ForgeCache](https://royalplugins.com/forgecache/) | Page caching, CSS and JS optimization, lazy loading, CDN, Core Web Vitals |

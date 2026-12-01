@@ -321,7 +321,7 @@ class Connection_Doctor {
 		$fmt  = trim( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ) );
 		$when = static function ( $ts ) use ( $fmt ) {
 			// Shown as the Activity Log shows the same column.
-			return $ts ? mysql2date( $fmt, $ts ) : __( 'none in the last 30 days', 'royal-mcp' );
+			return $ts ? \Royal_MCP\Admin\Settings_Page::log_time( $ts, $fmt ) : __( 'none in the last 30 days', 'royal-mcp' );
 		};
 		/* translators: 1: date of the last sign-in, 2: date of the last tool call */
 		$detail = sprintf( __( 'Last AI sign-in: %1$s. Last tool call: %2$s.', 'royal-mcp' ), $when( $sign ), $when( $call ) );

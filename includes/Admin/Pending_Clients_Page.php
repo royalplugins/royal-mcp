@@ -69,7 +69,7 @@ class Pending_Clients_Page {
         $bar->add_node( [
             'id'    => 'royal-mcp-pending-clients',
             'title' => sprintf(
-                '<span class="ab-icon dashicons dashicons-shield-alt" style="top:2px;"></span> %s <span class="update-plugins count-%d" style="margin-left:4px;"><span class="update-count">%d</span></span>',
+                '<span class="ab-icon" aria-hidden="true" style="display:inline-flex;align-items:center;top:2px;"><svg style="width:18px;height:18px;flex-shrink:0;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span> %s <span class="update-plugins count-%d" style="margin-left:4px;"><span class="update-count">%d</span></span>',
                 esc_html__( 'MCP', 'royal-mcp' ),
                 intval( $count ),
                 intval( $count )

@@ -31,6 +31,7 @@ class Rate_Limit {
      * token_ok: tokens issued, per client and user.
      * token_client: tokens issued, per client across all its users.
      * failure: refused token and revocation requests, per address.
+     * secret: wrong client secrets, per client.
      */
     const LIMITS = [
         'discovery'    => 120,
@@ -38,6 +39,7 @@ class Rate_Limit {
         'token_ok'     => 30,
         'token_client' => 600,
         'failure'      => 20,
+        'secret'       => 10,
     ];
 
     /** Window length in seconds. */
@@ -58,7 +60,7 @@ class Rate_Limit {
          * Filter how many requests one OAuth bucket may make per window.
          *
          * @param int    $max  Requests per window.
-         * @param string $kind discovery | authorize | token_ok | token_client | failure.
+         * @param string $kind discovery | authorize | token_ok | token_client | failure | secret.
          */
         $max = (int) apply_filters( 'royal_mcp_oauth_rate_limit', $default, $kind );
         /**

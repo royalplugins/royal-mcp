@@ -6,116 +6,98 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Cloudflare-proposed Agent Skills Index served at
- * /.well-known/agent-skills/index.json. Publishes the site's MCP tool set
- * as agent-callable skills grouped by integration category. Auto-populates
- * from Server::get_all_tools() so newly-installed integrations show up
- * without a code change here.
+ * Agent Skills discovery index served at /.well-known/agent-skills/index.json
+ * (Agent Skills Discovery, schema 0.2.0), plus the skill files it links to at
+ * /.well-known/agent-skills/<skill>/SKILL.md and .../workflows/<workflow>.md.
  *
- * Categories only — full tool names + inputSchemas remain gated behind the
- * auth-required tools/list endpoint.
+ * Only the skills whose text is published openly are listed, and every site
+ * lists the same ones (minus any the owner switched off), whatever plugins
+ * are active, so the index says nothing about the site's plugins.
  */
 class Agent_Skills_Index {
 
     const CACHE_KEY = 'royal_mcp_agent_skills_index_json';
     const CACHE_TTL = 5 * MINUTE_IN_SECONDS;
 
+    const SCHEMA = 'https://schemas.agentskills.io/discovery/0.2.0/schema.json';
+
+    /** Skills whose text is published openly and may be served from every site. */
+    const PUBLISHED = [ 'elementor', 'divi', 'woocommerce', 'sitevault' ];
+
     public static function handle_request( $request ) {
-        unset( $request );
-        $response = new \WP_REST_Response( self::build_or_cached(), 200 );
-        $response->header( 'Content-Type', 'application/json; charset=utf-8' );
-        $response->header( 'Cache-Control', 'public, max-age=300' );
-        return $response;
+        return Server_Card::cacheable_response( self::build_or_cached(), $request, 'application/json; charset=utf-8' );
+    }
+
+    /** REST callback serving one file of a published skill as markdown. */
+    public static function handle_file_request( $request ) {
+        $skill = $request instanceof \WP_REST_Request ? (string) $request->get_param( 'skill' ) : '';
+        $file  = $request instanceof \WP_REST_Request ? (string) $request->get_param( 'file' ) : '';
+        $files = self::skill_files( $skill );
+        if ( ! isset( $files[ $file ] ) ) {
+            return new \WP_Error( 'royal_mcp_skill_not_found', 'Not found.', [ 'status' => 404 ] );
+        }
+        return Server_Card::cacheable_response( $files[ $file ], $request, 'text/markdown; charset=utf-8' );
     }
 
     public static function build_or_cached(): array {
-        $cached = get_transient( self::CACHE_KEY );
-        if ( is_array( $cached ) ) {
-            return $cached;
-        }
+        return self::build();
+    }
 
-        $doc = self::build();
-        set_transient( self::CACHE_KEY, $doc, self::CACHE_TTL ); // audit:transient-ttl-only -- also cleared when the settings change
-        return $doc;
+    /** The served files of a published, switched-on skill: path below the skill folder => exact bytes. */
+    public static function skill_files( string $skill ): array {
+        if ( ! in_array( $skill, self::PUBLISHED, true )
+            || ! class_exists( '\Royal_MCP\MCP\Support\Skills' ) || ! class_exists( '\Royal_MCP\MCP\Support\Skill_Files' )
+            || ! \Royal_MCP\MCP\Support\Skills::is_bundled( $skill ) || ! \Royal_MCP\MCP\Support\Skills::is_switched_on( $skill ) ) {
+            return [];
+        }
+        $prefix = \Royal_MCP\MCP\Support\Skill_Files::SCHEME . $skill . '/';
+        $out    = [];
+        foreach ( \Royal_MCP\MCP\Support\Skill_Files::files( $skill ) as $uri => $bytes ) {
+            if ( 0 === strpos( (string) $uri, $prefix ) ) {
+                $out[ substr( (string) $uri, strlen( $prefix ) ) ] = (string) $bytes;
+            }
+        }
+        return isset( $out['SKILL.md'] ) ? $out : [];
+    }
+
+    /** Public URL of a skill file (its REST address when pretty permalinks are off). */
+    public static function file_url( string $skill, string $file ): string {
+        if ( '' === (string) get_option( 'permalink_structure' ) ) {
+            return rest_url( 'royal-mcp/v1/discovery/agent-skills/' . $skill . '/' . $file );
+        }
+        return home_url( '/.well-known/agent-skills/' . $skill . '/' . $file );
     }
 
     public static function build(): array {
-        $home     = rtrim( (string) home_url(), '/' );
-        $server   = new \Royal_MCP\MCP\Server();
-        $tools    = $server->get_all_tools();
-        // Cross-link at the primary path the Cloudflare Agent Readiness
-        // scanner probes so agent runtimes following the link converge on
-        // the same URL the scanner recognises.
-        $card_url = $home . '/.well-known/mcp/server-cards.json';
-
-        // Reuse the same prefix → category mapping the server card uses so
-        // scanners that cross-reference the two documents see consistent
-        // category names.
-        $by_category = [];
-        foreach ( Server_Card::public_tools( $tools ) as $tool ) {
-            $name = isset( $tool['name'] ) ? (string) $tool['name'] : '';
-            if ( $name === '' ) {
+        $skills = [];
+        foreach ( self::PUBLISHED as $skill ) {
+            $files = self::skill_files( $skill );
+            if ( ! $files ) {
                 continue;
             }
-            $underscore = strpos( $name, '_' );
-            $prefix     = $underscore === false ? $name : substr( $name, 0, $underscore );
-            $category   = self::prefix_to_category( $prefix );
-            $by_category[ $category ] = ( $by_category[ $category ] ?? 0 ) + 1;
-        }
-        ksort( $by_category );
-
-        $skills = [];
-        foreach ( $by_category as $category => $count ) {
+            $front = \Royal_MCP\MCP\Support\Skill_Files::parse_frontmatter( \Royal_MCP\MCP\Support\Skills::parts( $skill )['frontmatter'] );
+            $desc  = is_array( $front ) && isset( $front['description'] ) && is_string( $front['description'] ) ? $front['description'] : '';
+            if ( '' === $desc ) {
+                continue;
+            }
             $skills[] = [
-                'name'        => $category,
-                'description' => self::category_description( $category ),
-                'endpoint'    => $home . '/mcp',
-                'protocol'    => 'mcp/2026-07-28',
-                'auth'        => 'oauth2 | session-cookie',
-                'tool_count'  => (int) $count,
-                'tools_url'   => $card_url,
+                'name'        => $skill,
+                'type'        => 'skill-md',
+                'description' => function_exists( 'mb_substr' ) ? mb_substr( $desc, 0, 1024 ) : substr( $desc, 0, 1024 ),
+                'url'         => self::file_url( $skill, 'SKILL.md' ),
+                'digest'      => 'sha256:' . hash( 'sha256', $files['SKILL.md'] ),
             ];
         }
 
         $doc = [
-            'skills'       => $skills,
-            // Empty so this endpoint doesn't act as an install-fingerprint
-            // source.
-            'version'      => '',
-            'generated_at' => gmdate( 'c' ),
+            '$schema' => self::SCHEMA,
+            'skills'  => $skills,
         ];
 
         /**
-         * Filter the agent-skills index before caching.
+         * Filter the agent-skills index.
          * @param array $doc Index contents.
          */
         return (array) apply_filters( 'royal_mcp_agent_skills_index', $doc );
-    }
-
-    private static function prefix_to_category( string $prefix ): string {
-        // Delegate to Server_Card so mapping stays in one place.
-        $reflected = new \ReflectionClass( \Royal_MCP\Discovery\Server_Card::class );
-        $method    = $reflected->getMethod( 'prefix_to_category' );
-        $method->setAccessible( true );
-        return (string) $method->invokeArgs( null, [ $prefix ] );
-    }
-
-    private static function category_description( string $category ): string {
-        $descriptions = [
-            'wordpress-core'          => 'Read + write WordPress posts, pages, users, terms, options, media.',
-            'woocommerce'             => 'Query + manage WooCommerce products, orders, customers, coupons, subscriptions.',
-            'elementor'               => 'Inspect and edit Elementor pages, widgets, templates, and dynamic tags.',
-            'divi'                    => 'Inspect and edit Divi layouts, templates, and page structure.',
-            'acf'                     => 'Read + write Advanced Custom Fields values and field group definitions.',
-            'yoast-seo'               => 'Read + write Yoast SEO meta, schema, and internal-link suggestions.',
-            'guardpress'              => 'Query security posture, failed logins, blocked IPs, and vulnerability scan results.',
-            'royal-ai-firewall'       => 'Manage AI-bot policies, view recent hits, and query rollup analytics.',
-            'sitevault'               => 'Trigger and inspect Royal SiteVault backups + schedules.',
-            'forgecache'              => 'Query and purge ForgeCache page cache.',
-            'royal-links'             => 'Manage Royal Links smart links, track click stats.',
-            'wpforms'                 => 'Inspect WPForms form definitions and submission entries.',
-            'contact-form-7'          => 'Inspect Contact Form 7 forms and submission logs.',
-        ];
-        return $descriptions[ $category ] ?? 'MCP tool bundle for the ' . $category . ' integration.';
     }
 }

@@ -79,7 +79,7 @@ class UpdraftPlus {
 					'type'       => 'object',
 					'properties' => [
 						'backup_id' => [ 'type' => 'string', 'description' => 'Backup id from updraftplus_list_backups or updraftplus_trigger_backup.' ],
-						'nonce'     => [ 'type' => 'string', 'description' => 'The backup nonce UpdraftPlus shows in its own screens, accepted in place of backup_id.' ],
+						'nonce'     => [ 'type' => 'string', 'description' => 'The 12-character backup nonce UpdraftPlus shows in its own screens, accepted in place of backup_id for a backup that exists.' ],
 					],
 				],
 			],
@@ -485,6 +485,15 @@ class UpdraftPlus {
 	 */
 	private static function resolve_nonce( $args ) {
 		$id = isset( $args['backup_id'] ) ? sanitize_text_field( (string) $args['backup_id'] ) : '';
+		if ( '' === $id && isset( $args['nonce'] ) && is_string( $args['nonce'] ) && '' !== $args['nonce'] ) {
+			// A nonce from UpdraftPlus's own screens is accepted only in its own
+			// shape (12 hex characters) and only for a backup that exists, found
+			// by the same lookup as a backup_id.
+			if ( ! preg_match( '/^[0-9a-f]{12}$/', $args['nonce'] ) ) {
+				throw new \Exception( 'Backup not found: nonce must be the 12-character backup nonce UpdraftPlus shows.' );
+			}
+			$id = self::backup_id( $args['nonce'] );
+		}
 		if ( '' !== $id ) {
 			$history = class_exists( '\\UpdraftPlus_Backup_History' ) ? (array) \UpdraftPlus_Backup_History::get_history() : [];
 			foreach ( $history as $set ) {
@@ -506,11 +515,7 @@ class UpdraftPlus {
 			}
 			throw new \Exception( 'Backup not found: ' . esc_html( $id ) );
 		}
-		$nonce = isset( $args['nonce'] ) ? sanitize_text_field( (string) $args['nonce'] ) : '';
-		if ( $nonce === '' ) {
-			throw new \Exception( 'backup_id is required.' );
-		}
-		return $nonce;
+		throw new \Exception( 'backup_id is required.' );
 	}
 
 	/**

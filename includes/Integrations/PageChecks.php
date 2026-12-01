@@ -1135,6 +1135,16 @@ class PageChecks {
 				return '';
 			} );
 		}
+		// WP Fastest Cache, SiteGround Speed Optimizer and Breeze, when their page cache is on.
+		foreach ( CachePlugins::url_layers( $url, $post_id ) as $cache_layer => $cache_purge ) {
+			$try( $cache_layer, static function () use ( $cache_purge ) {
+				$r = $cache_purge();
+				if ( null === $r[0] ) {
+					return [ true, 'requested; the plugin does not report whether the page was removed', false ];
+				}
+				return [ (bool) $r[0], (string) ( $r[1] ?? '' ), false ];
+			} );
+		}
 		if ( $post_id && class_exists( '\\CF\\WordPress\\Hooks' ) ) {
 			$try( 'cloudflare', static function () use ( $post_id ) {
 				$hooks = new \CF\WordPress\Hooks();
@@ -1207,6 +1217,10 @@ class PageChecks {
 	private static function cache_signal( array $headers ) {
 		foreach ( self::CACHE_HEADERS as $h => $layer ) {
 			if ( isset( $headers[ $h ] ) && preg_match( '/\bhit\b/i', $headers[ $h ] ) ) {
+				// White-labelled ForgeCache answers with a plain X-Cache header instead of its own.
+				if ( 'x-cache' === $h && self::forgecache_white_label() ) {
+					return 'forgecache';
+				}
 				return $layer;
 			}
 		}
@@ -1214,6 +1228,18 @@ class PageChecks {
 			return 'varnish';
 		}
 		return null;
+	}
+
+	/** Whether ForgeCache runs on this site under a white label (then its hit header is a plain X-Cache). */
+	private static function forgecache_white_label() {
+		if ( ! class_exists( '\ForgeCache_White_Label', false ) || ! is_callable( [ '\ForgeCache_White_Label', 'active' ] ) ) {
+			return false;
+		}
+		try {
+			return (bool) \ForgeCache_White_Label::active();
+		} catch ( \Throwable $e ) {
+			return false;
+		}
 	}
 
 	// ------------------------------------------------------------------
@@ -1256,7 +1282,7 @@ class PageChecks {
 	private static function purge_schema() {
 		return [
 			'name'        => 'wp_purge_and_verify_url',
-			'description' => 'After an SEO or content change, purge one page from the active cache plugins and check what visitors get. Purges the URL (or its post) in ForgeCache, LiteSpeed Cache, W3 Total Cache, WP Rocket, WP Super Cache and Cloudflare (through its plugin), plus the object cache for the post; then loads the page past the caches and as visitors get it, and compares title and meta description with the expected values. status: verified_live, saved_but_cached (with suspected_layer), update_failed (wrong even on a fresh load), page_not_ok or nothing_to_compare. LiteSpeed purges after the reply is sent, so on LiteSpeed check a saved_but_cached result again. A host or CDN cache with no plugin on the site cannot be purged from here. Changes no content; a purge cannot be undone. Not available in read-only mode. Up to 10 calls a minute per page and 30 in all. Requires manage_options.',
+			'description' => 'After an SEO or content change, purge one page from the active cache plugins and check what visitors get. Purges the URL (or its post) in ForgeCache, LiteSpeed Cache, W3 Total Cache, WP Rocket, WP Super Cache, WP-Optimize, WP Fastest Cache, SiteGround Speed Optimizer, Breeze and Cloudflare (through its plugin), plus the object cache for the post; then loads the page past the caches and as visitors get it, and compares title and meta description with the expected values. status: verified_live, saved_but_cached (with suspected_layer), update_failed (wrong even on a fresh load), page_not_ok or nothing_to_compare. LiteSpeed purges after the reply is sent, so on LiteSpeed check a saved_but_cached result again. A host or CDN cache with no plugin on the site cannot be purged from here. Changes no content; a purge cannot be undone. Not available in read-only mode. Up to 10 calls a minute per page and 30 in all. Requires manage_options.',
 			'inputSchema' => [
 				'type'                 => 'object',
 				'properties'           => [

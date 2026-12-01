@@ -32,6 +32,34 @@ final class Secret_Scrubber {
 
 	const MARKER = '[REDACTED]';
 
+	/**
+	 * Fields that hold an account identifier, key or owner email under an ordinary
+	 * name, by the option that stores them. Hidden in any read of that option.
+	 */
+	const OPTION_SECRET_FIELDS = [
+		'cky_settings'                => [ 'token', 'email', 'website_key', 'website_id' ],
+		'cookie_notice_options'       => [ 'app_key', 'app_id' ],
+		'cookie_notice_app_analytics' => [ 'appId' ],
+	];
+
+	/** $value with every listed field (at any depth) that holds something replaced by the marker. */
+	private static function hide_fields( $value, array $fields, $depth ) {
+		if ( $depth > self::MAX_DEPTH ) {
+			return $value;
+		}
+		$is_object = is_object( $value );
+		if ( ! $is_object && ! is_array( $value ) ) {
+			return $value;
+		}
+		$out = [];
+		foreach ( (array) $value as $k => $v ) {
+			$out[ $k ] = in_array( (string) $k, $fields, true ) && ! ( '' === $v || null === $v || [] === $v || false === $v )
+				? self::MARKER
+				: self::hide_fields( $v, $fields, $depth + 1 );
+		}
+		return $is_object ? (object) $out : $out;
+	}
+
 	/** Strings longer than this are scanned as text but not decoded. */
 	const MAX_DECODE_BYTES = 8388608;
 
@@ -71,6 +99,10 @@ final class Secret_Scrubber {
 	public static function scrub( $value, $key_hint = '', array $opts = [] ) {
 		if ( 0 === self::$calls ) {
 			self::$nodes = 0;
+		}
+		$fields = is_string( $key_hint ) ? ( self::OPTION_SECRET_FIELDS[ strtolower( $key_hint ) ] ?? null ) : null;
+		if ( null !== $fields ) {
+			$value = self::hide_fields( $value, $fields, 0 );
 		}
 		self::$calls++;
 		try {

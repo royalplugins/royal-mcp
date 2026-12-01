@@ -23,16 +23,160 @@ class Server_Card {
     const CACHE_KEY = 'royal_mcp_server_card_json';
     const CACHE_TTL = 5 * MINUTE_IN_SECONDS;
 
+    /** Media type of a Server Card in the SEP-2127 shape. */
+    const CARD_MEDIA_TYPE = 'application/mcp-server-card+json';
+
+    /** JSON Schema the SEP-2127 card declares in its $schema member. */
+    const CARD_SCHEMA = 'https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json';
+
+    /** How long clients and caches may keep a discovery document, in seconds. */
+    const PUBLIC_MAX_AGE = 3600;
+
     /**
-     * REST callback registered against /royal-mcp/v1/discovery/server-card.
-     * Returns a WP_REST_Response so WP handles Content-Type + status.
+     * REST callback registered against /royal-mcp/v1/discovery/server-card
+     * (the card agent-readiness scanners read at /.well-known/mcp/server-card.json).
      */
     public static function handle_request( $request ) {
-        unset( $request );
-        $response = new \WP_REST_Response( self::build_or_cached(), 200 );
-        $response->header( 'Content-Type', 'application/json; charset=utf-8' );
-        $response->header( 'Cache-Control', 'public, max-age=300' );
+        return self::cacheable_response( self::build_or_cached(), $request, 'application/json; charset=utf-8' );
+    }
+
+    /**
+     * REST callback for the SEP-2127 card, served at <mcp-url>/server-card.
+     */
+    public static function handle_card_request( $request ) {
+        return self::cacheable_response( self::build_final(), $request, self::CARD_MEDIA_TYPE );
+    }
+
+    /**
+     * A public discovery document as a REST response: cacheable for an hour,
+     * readable from any origin, with an ETag and a 304 answer when the
+     * client already holds the same document.
+     */
+    public static function cacheable_response( $data, $request, string $content_type ) {
+        $etag   = '"' . md5( is_string( $data ) ? $data : (string) wp_json_encode( $data ) ) . '"';
+        $match  = $request instanceof \WP_REST_Request ? (string) $request->get_header( 'if_none_match' ) : '';
+        $status = self::etag_matches( $match, $etag ) ? 304 : 200;
+
+        $response = new \WP_REST_Response( 304 === $status ? null : $data, $status );
+        $response->header( 'Content-Type', $content_type );
+        $response->header( 'Cache-Control', 'public, max-age=' . self::PUBLIC_MAX_AGE );
+        $response->header( 'ETag', $etag );
+        $response->header( 'Access-Control-Allow-Origin', '*' );
+        $response->header( 'Access-Control-Allow-Methods', 'GET' );
+        $response->header( 'Access-Control-Allow-Headers', 'Content-Type, If-None-Match' );
+        $response->header( 'Access-Control-Expose-Headers', 'ETag' );
+        $response->header( 'X-Content-Type-Options', 'nosniff' );
+        if ( ! has_filter( 'rest_pre_serve_request', [ __CLASS__, 'serve_public_document' ] ) ) {
+            add_filter( 'rest_pre_serve_request', [ __CLASS__, 'serve_public_document' ], 20, 4 );
+        }
         return $response;
+    }
+
+    /** Whether an If-None-Match header value names this ETag (weak or strong) or is "*". */
+    public static function etag_matches( string $header, string $etag ): bool {
+        if ( '' === trim( $header ) ) {
+            return false;
+        }
+        foreach ( explode( ',', $header ) as $candidate ) {
+            $candidate = trim( $candidate );
+            if ( '*' === $candidate || $etag === $candidate || 'W/' . $etag === $candidate ) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * WordPress answers cross-origin REST requests by echoing the caller's
+     * origin with credentials allowed; a public document is readable by any
+     * origin without credentials instead. A 304 answer carries no body.
+     */
+    public static function serve_public_document( $served, $result, $request, $server ) {
+        unset( $server );
+        if ( ! $result instanceof \WP_HTTP_Response || ! isset( $result->get_headers()['ETag'] ) || ! $request instanceof \WP_REST_Request
+            || 0 !== strpos( (string) $request->get_route(), '/royal-mcp/v1/' ) ) {
+            return $served;
+        }
+        if ( ! headers_sent() ) {
+            header( 'Access-Control-Allow-Origin: *' );
+            header_remove( 'Access-Control-Allow-Credentials' );
+        }
+        if ( 304 === $result->get_status() ) {
+            return true;
+        }
+        // A markdown file goes out as its exact bytes, not JSON-encoded.
+        $data = $result->get_data();
+        if ( is_string( $data ) && 0 === strpos( (string) ( $result->get_headers()['Content-Type'] ?? '' ), 'text/markdown' ) ) {
+            if ( 'HEAD' !== $request->get_method() ) {
+                echo $data; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- markdown document served as text/markdown, not HTML
+            }
+            return true;
+        }
+        return $served;
+    }
+
+    /** The MCP endpoint URL clients connect to (the REST address when pretty permalinks are off). */
+    public static function mcp_url(): string {
+        if ( '' === (string) get_option( 'permalink_structure' ) ) {
+            return rest_url( 'royal-mcp/v1/mcp' );
+        }
+        return rtrim( (string) home_url(), '/' ) . '/mcp';
+    }
+
+    /** Where the SEP-2127 card is served: <mcp-url>/server-card, or its REST address when pretty permalinks are off. */
+    public static function final_card_url(): string {
+        if ( '' === (string) get_option( 'permalink_structure' ) ) {
+            return rest_url( 'royal-mcp/v1/discovery/mcp-server-card' );
+        }
+        return self::mcp_url() . '/server-card';
+    }
+
+    /** The site's host reversed into a card namespace (example.com becomes com.example). */
+    public static function card_namespace(): string {
+        $host = strtolower( (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
+        $host = (string) preg_replace( '/[^a-z0-9.-]/', '', $host );
+        $host = trim( $host, '.-' );
+        if ( '' === $host ) {
+            return 'wordpress';
+        }
+        return implode( '.', array_reverse( explode( '.', $host ) ) );
+    }
+
+    /**
+     * The card in the SEP-2127 shape: identity, a short description and the
+     * remote endpoint with its protocol versions. Tools, resources, prompts and
+     * capabilities stay out: they depend on who signs in and are listed only
+     * over the protocol itself.
+     */
+    public static function build_final(): array {
+        $card = [
+            '$schema'     => self::CARD_SCHEMA,
+            'name'        => self::card_namespace() . '/royal-mcp',
+            // Empty so the public card is not an install-fingerprint source.
+            'version'     => '',
+            'description' => 'WordPress MCP server for content, WooCommerce, page builders, SEO and site operations.',
+        ];
+        $title = trim( wp_specialchars_decode( (string) get_bloginfo( 'name' ), ENT_QUOTES ) );
+        if ( '' !== $title ) {
+            $card['title'] = function_exists( 'mb_substr' ) ? mb_substr( $title, 0, 100 ) : substr( $title, 0, 100 );
+        }
+        $card['websiteUrl'] = home_url( '/' );
+        $card['remotes']    = [
+            [
+                'type'                      => 'streamable-http',
+                'url'                       => self::mcp_url(),
+                'supportedProtocolVersions' => array_values( \Royal_MCP\MCP\Server::SUPPORTED_PROTOCOL_VERSIONS ),
+            ],
+        ];
+
+        /**
+         * Filter the SEP-2127 server card.
+         * @param array $card Card contents.
+         */
+        $card = (array) apply_filters( 'royal_mcp_server_card_final', $card );
+        // The spec keeps these out of the card whatever a filter adds.
+        unset( $card['tools'], $card['resources'], $card['prompts'], $card['capabilities'] );
+        return $card;
     }
 
     /** Royal MCP's issuer path while another plugin owns the site-root sign-in documents, else ''. */
@@ -74,9 +218,8 @@ class Server_Card {
         $tools   = $server->get_all_tools();
         $summary = self::tools_summary( $tools );
 
-        $settings         = get_option( 'royal_mcp_settings', [] );
-        $webmcp_enabled   = ! empty( $settings['webmcp_enabled'] );
-
+        // Only the OAuth method is listed: whether browser-session access is switched on
+        // is a site setting, not something the public card discloses.
         $auth = [
             'methods' => [ 'oauth2' ],
             'oauth2'  => [
@@ -85,14 +228,6 @@ class Server_Card {
                 'dcr'   => 'supported',
             ],
         ];
-        if ( $webmcp_enabled ) {
-            $auth['methods'][]  = 'session-cookie';
-            $auth['session-cookie'] = [
-                'requires'       => 'X-WP-Nonce',
-                'opt_in_option'  => 'royal_mcp_settings.webmcp_enabled',
-                'nonce_action'   => 'wp_rest',
-            ];
-        }
 
         // Empty so this endpoint doesn't act as an install-fingerprint
         // source. The serverInfo.version key stays present to satisfy the
@@ -103,12 +238,10 @@ class Server_Card {
         $card_issuer_path   = self::own_sign_in_path();
         $card_resource_path = '' !== $card_issuer_path ? '/wp-json/royal-mcp/v1/mcp' : '';
 
-        // Shape follows SEP-1649 (modelcontextprotocol/modelcontextprotocol #2127):
-        //   - serverInfo.name + serverInfo.version REQUIRED
-        //   - endpoint (scalar URL) REQUIRED, transport-agnostic single canonical URL
-        //   - capabilities REQUIRED with tools/resources/prompts booleans
-        // Top-level `name`/`version`/`endpoints` retained as extras for backward
-        // compat with the earlier shape + downstream tooling that reads them.
+        // The draft card shape agent-readiness scanners still read at the
+        // /.well-known/mcp/ paths (serverInfo, endpoint, capabilities). The
+        // final SEP-2127 card, which carries no capabilities, is build_final().
+        // Top-level `name`/`version`/`endpoints` are kept for tooling that reads them.
         $card = [
             'serverInfo'       => [
                 'name'    => 'Royal MCP',
@@ -236,6 +369,15 @@ class Server_Card {
             'litespeed'       => 'litespeed-cache',
             'fc'              => 'forgecache',
             'w3tc'            => 'w3-total-cache',
+            'wprocket'        => 'wp-rocket',
+            'wpfc'            => 'wp-fastest-cache',
+            'sgo'             => 'siteground-optimizer',
+            'autoptimize'     => 'autoptimize',
+            'redis'           => 'redis-object-cache',
+            'breeze'          => 'breeze',
+            'cookieyes'       => 'cookieyes',
+            'cookie'          => 'cookie-notice',
+            'cptui'           => 'custom-post-type-ui',
             'sv'              => 'sitevault',
             'updraftplus'     => 'updraftplus',
             'duplicator'      => 'duplicator',

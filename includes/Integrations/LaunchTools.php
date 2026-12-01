@@ -2906,7 +2906,7 @@ class LaunchTools {
 		$names  = static function ( array $list ) { return implode( ', ', array_column( $list, 'layer' ) ); };
 		$data   = [ 'url' => $url, 'layers' => $layers, 'purged' => array_column( $done, 'layer' ), 'queued' => array_column( $queued, 'layer' ), 'not_purged' => array_column( $failed, 'layer' ) ];
 		if ( ! $caches ) {
-			return [ 'status' => 'skipped', 'message' => 'no page cache plugin is active (ForgeCache, LiteSpeed Cache, W3 Total Cache, WP Rocket, WP Super Cache, Cloudflare)', 'data' => $data ];
+			return [ 'status' => 'skipped', 'message' => 'no page cache plugin is active (ForgeCache, LiteSpeed Cache, W3 Total Cache, WP Rocket, WP Super Cache, WP-Optimize, WP Fastest Cache, SiteGround Speed Optimizer, Breeze, Cloudflare)', 'data' => $data ];
 		}
 		if ( ! $done ) {
 			return [ 'status' => 'skipped', 'message' => 'no cache layer could be purged: ' . $names( $failed ), 'data' => $data ];
@@ -3364,7 +3364,7 @@ class LaunchTools {
 						'add_301_from_slugs'   => [ 'type' => 'array', 'items' => [ 'type' => 'string' ], 'description' => 'Old URL slugs to redirect (301) to this post. A slug that already leads to the post is skipped.' ],
 						'push_to_indexnow'     => $bool( 'Send the post URL to IndexNow (Bing, Yandex). Cannot be recalled. Default false.' ),
 						'push_to_gsc'          => $bool( 'Reserved: nothing is sent; reported as skipped with the URL to submit by hand. Default false.' ),
-						'purge_cache'          => $bool( 'Purge the cache for the post URL (ForgeCache, WP Rocket, W3 Total Cache or WP Super Cache, whichever is active). Default true.' ),
+						'purge_cache'          => $bool( 'Purge the cache for the post URL in every active cache plugin (ForgeCache, LiteSpeed Cache, W3 Total Cache, WP Rocket, WP Super Cache, WP-Optimize, WP Fastest Cache, SiteGround Speed Optimizer, Breeze, Cloudflare). Default true.' ),
 					],
 				],
 				'snapshot'     => $bool( 'Start a SiteVault backup before any write. Default true when SiteVault is active and you are an administrator.' ),

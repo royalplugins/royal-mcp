@@ -20,6 +20,8 @@ if (!defined('WP_UNINSTALL_PLUGIN')) {
 
 // WordPress's own widget option is only updated (a menu id), never owned by this plugin.
 // uninstall-audit: keep widget_nav_menu
+// Custom Post Type UI's own post type and taxonomy definitions are changed through its tools, never owned by this plugin.
+// uninstall-audit: keep cptui_post_types, cptui_taxonomies
 
 // Royal MCP Pro shares these tables and options. While Pro is active (on a site,
 // or for the whole network) its data stays; an installed but inactive Pro does not

@@ -140,6 +140,14 @@ class Categories {
 				'label'       => __( 'Royal MCP: Complianz', 'royal-mcp' ),
 				'description' => __( 'Complianz consent setup: status, cookies, services, banner texts and legal documents; change banner texts and cookie descriptions.', 'royal-mcp' ),
 			),
+			'cookie-consent' => array(
+				'label'       => __( 'Royal MCP: Cookie consent', 'royal-mcp' ),
+				'description' => __( 'CookieYes and Cookie Notice: consent setup status, banner texts, cookies and categories; change banner texts and cookie and category descriptions, with undo.', 'royal-mcp' ),
+			),
+			'custom-post-type-ui' => array(
+				'label'       => __( 'Royal MCP: Custom Post Type UI', 'royal-mcp' ),
+				'description' => __( 'Custom Post Type UI post types and taxonomies: list them, register new ones and change their labels, with undo.', 'royal-mcp' ),
+			),
 			'relevanssi'    => array(
 				'label'       => __( 'Royal MCP: Relevanssi', 'royal-mcp' ),
 				'description' => __( 'Relevanssi search: search the site, index status, top and zero-hit searches (totals only), re-index a post, synonyms and stopwords.', 'royal-mcp' ),
@@ -199,6 +207,10 @@ class Categories {
 			'akismet'       => array(
 				'label'       => __( 'Royal MCP: Akismet', 'royal-mcp' ),
 				'description' => __( 'Akismet status and settings, the Check for Spam recheck of pending comments, and spam statistics.', 'royal-mcp' ),
+			),
+			'cache-plugins' => array(
+				'label'       => __( 'Royal MCP: Cache plugins', 'royal-mcp' ),
+				'description' => __( 'Cache status and clearing for WP Rocket, WP Fastest Cache, SiteGround Speed Optimizer, Autoptimize, Redis Object Cache and Breeze.', 'royal-mcp' ),
 			),
 		);
 	}

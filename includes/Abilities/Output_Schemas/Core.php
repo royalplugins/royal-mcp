@@ -674,8 +674,17 @@ class Core {
 				'type'                 => 'object',
 				'additionalProperties' => true,
 				'properties'           => array(
-					'plugin'  => array( 'type' => 'string' ),
-					'post_id' => array( 'type' => 'integer' ),
+					'plugin'                => array( 'type' => 'string' ),
+					'post_id'               => array( 'type' => 'integer' ),
+					'og_image'              => array( 'type' => array( 'string', 'null' ) ),
+					'og_image_id'           => array( 'type' => array( 'integer', 'null' ) ),
+					'twitter_image'         => array( 'type' => array( 'string', 'null' ) ),
+					'twitter_image_id'      => array( 'type' => array( 'integer', 'null' ) ),
+					'canonical'             => array( 'type' => array( 'string', 'null' ) ),
+					'nofollow'              => array( 'type' => array( 'boolean', 'null' ) ),
+					'primary_category'      => array( 'type' => array( 'integer', 'null' ) ),
+					'primary_category_name' => array( 'type' => array( 'string', 'null' ) ),
+					'unsupported_fields'    => array( 'type' => 'array', 'items' => array( 'type' => 'string' ) ),
 				),
 			),
 			'wp_update_seo_meta' => array(
@@ -697,6 +706,7 @@ class Core {
 						),
 					),
 					'unsupported_fields' => array( 'type' => 'array', 'items' => array( 'type' => 'string' ) ),
+					'linked_meta'        => array( 'type' => 'object', 'additionalProperties' => true ),
 				),
 			),
 
