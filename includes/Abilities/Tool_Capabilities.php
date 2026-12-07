@@ -272,6 +272,10 @@ class Tool_Capabilities {
 		if ( strpos( $tool_name, 'fluentsmtp_' ) === 0 ) return 'manage_options';
 		if ( strpos( $tool_name, 'mc4wp_' ) === 0 ) return 'manage_options';
 		if ( strpos( $tool_name, 'akismet_' ) === 0 ) return 'moderate_comments';
+		if ( strpos( $tool_name, 'llar_' ) === 0 ) return 'manage_options';
+		if ( strpos( $tool_name, 'loginizer_' ) === 0 ) return 'manage_options';
+		if ( strpos( $tool_name, 'aios_' ) === 0 ) return 'manage_options';
+		if ( strpos( $tool_name, 'forminator_' ) === 0 ) return 'manage_options';
 		if ( strpos( $tool_name, 'snippets_' ) === 0 ) {
 			if ( function_exists( '\Code_Snippets\code_snippets' ) ) {
 				return \Code_Snippets\code_snippets()->get_cap();

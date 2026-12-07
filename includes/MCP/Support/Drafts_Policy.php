@@ -136,6 +136,15 @@ class Drafts_Policy {
 	 */
 	public static function refusal( $name, array $args, $read_only ) {
 		$name = (string) $name;
+		// An upload that reuses a file already in the library must not rewrite that file's details.
+		if ( ! $read_only && in_array( $name, [ 'wp_upload_media', 'wp_upload_media_from_url' ], true )
+			&& isset( $args['if_exists'] ) && is_scalar( $args['if_exists'] ) && 'reuse' === strtolower( trim( (string) $args['if_exists'] ) ) ) {
+			foreach ( [ 'title', 'caption', 'alt_text' ] as $field ) {
+				if ( isset( $args[ $field ] ) && '' !== ( is_scalar( $args[ $field ] ) ? trim( (string) $args[ $field ] ) : 'x' ) ) {
+					return sprintf( 'if_exists reuse with %s would change a file already in the media library, which other pages may use. Leave %s out, or upload with if_exists create.', $field, $field );
+				}
+			}
+		}
 		if ( $read_only || in_array( $name, self::ALWAYS_ALLOWED, true ) || in_array( $name, self::EMAIL_DRAFT_TOOLS, true ) ) {
 			return null;
 		}
@@ -160,6 +169,17 @@ class Drafts_Policy {
 		if ( array_key_exists( $name, self::EDIT_TOOLS ) ) {
 			if ( 'elementor_replace_text' === $name && ! empty( $args['sync_attachment_meta'] ) ) {
 				return 'sync_attachment_meta changes the alt text of media files on every page that uses them. Leave it off; the draft\'s own text still changes.';
+			}
+			// Alt text belongs to the image, which other pages may use.
+			if ( 'wp_set_featured_image' === $name && isset( $args['media_id'] ) && intval( $args['media_id'] ) > 0
+				&& isset( $args['alt_text'] ) && '' !== ( is_string( $args['alt_text'] ) ? $args['alt_text'] : 'x' ) ) {
+				return 'alt_text would change an image already in the media library, which other pages may use. Leave alt_text out; the draft still gets the featured image.';
+			}
+			if ( 'wp_add_post_terms' === $name ) {
+				$why = self::new_flat_terms_refusal( $args );
+				if ( null !== $why ) {
+					return $why;
+				}
 			}
 			foreach ( self::EDIT_STATUS_ARGS as $status_arg ) {
 				if ( array_key_exists( $status_arg, $args ) ) {
@@ -232,6 +252,39 @@ class Drafts_Policy {
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * Adding terms by name to a taxonomy without a hierarchy creates the names that do not
+	 * exist yet, and a new term is visible site-wide. Returns why, or null.
+	 *
+	 * @param array $args Tool arguments.
+	 * @return string|null
+	 */
+	private static function new_flat_terms_refusal( array $args ) {
+		$taxonomy = isset( $args['taxonomy'] ) && is_scalar( $args['taxonomy'] ) ? sanitize_text_field( (string) $args['taxonomy'] ) : '';
+		if ( '' === $taxonomy || ! taxonomy_exists( $taxonomy ) || is_taxonomy_hierarchical( $taxonomy ) || ! isset( $args['terms'] ) || ! is_array( $args['terms'] ) ) {
+			return null; // The tool reports these itself.
+		}
+		$missing = [];
+		foreach ( $args['terms'] as $term ) {
+			if ( ! is_scalar( $term ) ) {
+				continue;
+			}
+			if ( is_int( $term ) || ( is_string( $term ) && is_numeric( $term ) ) ) {
+				if ( ! term_exists( (int) $term, $taxonomy ) ) {
+					$missing[] = (string) $term;
+				}
+				continue;
+			}
+			$text = sanitize_text_field( (string) $term );
+			$known = get_term_by( 'slug', sanitize_title( $text ), $taxonomy ) || get_term_by( 'name', $text, $taxonomy );
+			// The term is looked up as it was sent, so that spelling has to exist too.
+			if ( '' !== $text && ( ! $known || ! term_exists( (string) $term, $taxonomy ) ) ) {
+				$missing[] = '"' . $text . '"';
+			}
+		}
+		return $missing ? sprintf( 'wp_add_post_terms would create %s in %s, which changes more than a draft. Use terms that already exist.', implode( ', ', array_slice( $missing, 0, 10 ) ), $taxonomy ) : null;
 	}
 
 	/**

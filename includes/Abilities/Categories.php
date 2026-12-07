@@ -204,6 +204,22 @@ class Categories {
 				'label'       => __( 'Royal MCP: Mailchimp for WP', 'royal-mcp' ),
 				'description' => __( 'Mailchimp for WP connection status, audiences with member counts, sign-up forms and the audiences each form uses, with undo.', 'royal-mcp' ),
 			),
+			'limit-login-attempts' => array(
+				'label'       => __( 'Royal MCP: Limit Login Attempts Reloaded', 'royal-mcp' ),
+				'description' => __( 'Limit Login Attempts Reloaded status, current lockouts, the lockout log and the access lists; unlock an address.', 'royal-mcp' ),
+			),
+			'loginizer' => array(
+				'label'       => __( 'Royal MCP: Loginizer', 'royal-mcp' ),
+				'description' => __( 'Loginizer status, failed logins, lockouts and address ranges; blacklist an address or clear a lockout.', 'royal-mcp' ),
+			),
+			'all-in-one-security' => array(
+				'label'       => __( 'Royal MCP: All-In-One Security', 'royal-mcp' ),
+				'description' => __( 'All-In-One Security status and score, locked and blocked addresses, failed logins, the audit log and file changes; unlock, block or unblock an address.', 'royal-mcp' ),
+			),
+			'forminator' => array(
+				'label'       => __( 'Royal MCP: Forminator', 'royal-mcp' ),
+				'description' => __( 'Forminator forms, polls and quizzes, and their entries with personal details masked.', 'royal-mcp' ),
+			),
 			'akismet'       => array(
 				'label'       => __( 'Royal MCP: Akismet', 'royal-mcp' ),
 				'description' => __( 'Akismet status and settings, the Check for Spam recheck of pending comments, and spam statistics.', 'royal-mcp' ),

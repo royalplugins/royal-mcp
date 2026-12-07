@@ -60,7 +60,7 @@ class MailPoet {
 	const SUBSCRIBER_FIELDS = [ 'email', 'name', 'status', 'lists', 'custom_fields', 'tags', 'dates' ];
 
 	/** Field groups returned when none are asked for. */
-	const DEFAULT_SUBSCRIBER_FIELDS = [ 'email', 'name', 'status', 'lists' ];
+	const DEFAULT_SUBSCRIBER_FIELDS = [ 'name', 'status', 'lists' ];
 
 	/** Newsletter types the listing accepts. */
 	const NEWSLETTER_TYPES = [ 'standard', 'welcome', 'notification', 'notification_history', 'automatic', 'automation', 're_engagement' ];
@@ -141,7 +141,7 @@ class MailPoet {
 
 	public static function get_tools() {
 		$window  = Undo_Store::window_label();
-		$fields  = [ 'type' => 'array', 'items' => [ 'type' => 'string', 'enum' => self::SUBSCRIBER_FIELDS ], 'description' => 'Field groups to return: email, name (first_name, last_name), status, lists, custom_fields, tags, dates (created, updated, confirmed, last subscribed, last engagement). Default: email, name, status, lists. IP addresses and subscription tokens are never returned.' ];
+		$fields  = [ 'type' => 'array', 'items' => [ 'type' => 'string', 'enum' => self::SUBSCRIBER_FIELDS ], 'description' => 'Field groups to return: email, name (first_name, last_name), status, lists, custom_fields, tags, dates (created, updated, confirmed, last subscribed, last engagement). Default: name, status, lists; ask for email only when the task needs the addresses. IP addresses and subscription tokens are never returned.' ];
 		$admins  = ' Administrators who can manage MailPoet only.';
 		return [
 			[

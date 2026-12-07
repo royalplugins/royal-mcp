@@ -23,7 +23,7 @@ class Legacy_Key_Header_Notice {
 		if ( ! current_user_can( Settings_Page::admin_capability() ) ) {
 			return;
 		}
-		$seen = (int) get_transient( \Royal_MCP\MCP\Server::LEGACY_KEY_HEADER_SEEN );
+		$seen = (int) \Royal_MCP\MCP\Support\Durable::get( \Royal_MCP\MCP\Server::LEGACY_KEY_HEADER_SEEN );
 		if ( $seen <= 0 ) {
 			return;
 		}

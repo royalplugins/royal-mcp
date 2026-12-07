@@ -846,6 +846,10 @@ class Coexistence_Check {
 		'jetpack-stats/' => [ 'plugin' => 'Jetpack', 'royal_mcp_tools' => 'jetpack_get_stats' ],
 		'wp-mail-smtp/' => [ 'plugin' => 'WP Mail SMTP', 'royal_mcp_tools' => 'wpmailsmtp_*' ],
 		'akismet/'     => [ 'plugin' => 'Akismet', 'royal_mcp_tools' => 'akismet_*' ],
+		'limit-login-attempts-reloaded/' => [ 'plugin' => 'Limit Login Attempts Reloaded', 'royal_mcp_tools' => 'llar_*' ],
+		'loginizer/' => [ 'plugin' => 'Loginizer', 'royal_mcp_tools' => 'loginizer_*' ],
+		'all-in-one-wp-security-and-firewall/' => [ 'plugin' => 'All-In-One Security', 'royal_mcp_tools' => 'aios_*' ],
+		'forminator/' => [ 'plugin' => 'Forminator', 'royal_mcp_tools' => 'forminator_*' ],
 		'woocommerce/' => [ 'plugin' => 'WooCommerce', 'royal_mcp_tools' => 'wc_*' ],
 	];
 
@@ -890,15 +894,8 @@ class Coexistence_Check {
 
 	/** Whether Royal MCP tools can be reached through other servers, and whether those calls are logged. */
 	private static function ability_exposure( array $servers ) {
-		$registered = 0;
-		if ( function_exists( 'wp_get_abilities' ) ) {
-			foreach ( (array) wp_get_abilities() as $ability ) {
-				if ( is_object( $ability ) && method_exists( $ability, 'get_name' ) && 0 === strpos( (string) $ability->get_name(), 'royal-mcp/' ) ) {
-					$registered++;
-				}
-			}
-		}
-		$via = [];
+		$registered = \Royal_MCP\Abilities\Registrar::registered_count();
+		$via        = [];
 		foreach ( $servers as $s ) {
 			if ( ! empty( $s['active'] ) && in_array( $s['id'], [ 'mcp-adapter', 'elementor-mcp' ], true ) ) {
 				$via[] = $s['id'];

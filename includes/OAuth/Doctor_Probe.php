@@ -36,11 +36,11 @@ class Doctor_Probe {
 			return true;
 		}
 		$key  = self::KEY . '_' . md5( $sent );
-		$want = (string) get_transient( $key );
+		$want = (string) \Royal_MCP\MCP\Support\Durable::get( $key );
 		if ( '' === $want || ! hash_equals( $want, $sent ) ) {
 			return false;
 		}
-		delete_transient( $key );
+		\Royal_MCP\MCP\Support\Durable::delete( $key );
 		self::$used[ $sent ] = true;
 		return true;
 	}
@@ -48,12 +48,12 @@ class Doctor_Probe {
 	/** A new one-time value, live for a minute. */
 	public static function issue() {
 		$value = wp_generate_password( 32, false, false );
-		set_transient( self::KEY . '_' . md5( $value ), $value, MINUTE_IN_SECONDS ); // audit:transient-ttl-only -- one-time probe value
+		\Royal_MCP\MCP\Support\Durable::set( self::KEY . '_' . md5( $value ), $value, MINUTE_IN_SECONDS ); // one-time probe value
 		return $value;
 	}
 
 	/** Remove a value that was not used. */
 	public static function forget( $value ) {
-		delete_transient( self::KEY . '_' . md5( (string) $value ) );
+		\Royal_MCP\MCP\Support\Durable::delete( self::KEY . '_' . md5( (string) $value ) );
 	}
 }

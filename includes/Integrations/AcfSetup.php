@@ -740,6 +740,39 @@ class AcfSetup {
 		];
 	}
 
+	/**
+	 * Path of the first field (sub fields and layouts included) whose key is not in ACF's own form, or ''.
+	 *
+	 * @param mixed  $fields Field list from the JSON.
+	 * @param string $path   Path of that list, for the message.
+	 * @param int    $depth  Nesting level.
+	 */
+	private static function first_bad_field_key( $fields, $path, $depth = 0 ) {
+		if ( ! is_array( $fields ) || $depth > 10 ) {
+			return '';
+		}
+		foreach ( $fields as $i => $field ) {
+			if ( ! is_array( $field ) ) {
+				continue;
+			}
+			$here = $path . '[' . ( is_int( $i ) ? $i : sanitize_key( (string) $i ) ) . ']';
+			if ( array_key_exists( 'key', $field ) && ( ! is_string( $field['key'] ) || 1 !== preg_match( '/^field_[A-Za-z0-9_]{1,60}$/', $field['key'] ) ) ) {
+				return $here;
+			}
+			$bad = self::first_bad_field_key( $field['sub_fields'] ?? null, $here . '.sub_fields', $depth + 1 );
+			if ( '' !== $bad ) {
+				return $bad;
+			}
+			foreach ( is_array( $field['layouts'] ?? null ) ? $field['layouts'] : [] as $l => $layout ) {
+				$bad = is_array( $layout ) ? self::first_bad_field_key( $layout['sub_fields'] ?? null, $here . '.layouts[' . ( is_int( $l ) ? $l : sanitize_key( (string) $l ) ) . '].sub_fields', $depth + 1 ) : '';
+				if ( '' !== $bad ) {
+					return $bad;
+				}
+			}
+		}
+		return '';
+	}
+
 	private static function handle_import_field_group_json( array $args ) {
 		if ( ! self::has_admin_caps() ) {
 			return self::error( 'insufficient_caps', 'manage_options capability required.' );
@@ -807,6 +840,23 @@ class AcfSetup {
 				return self::error(
 					'invalid_json',
 					sprintf( 'groups[%d].fields must be an array.', (int) $g_idx ),
+					[ 'group_key' => (string) $group['key'] ]
+				);
+			}
+
+			// Keys in the form ACF itself writes; a key is used to look up and overwrite stored groups and fields.
+			if ( ! is_string( $group['key'] ) || 1 !== preg_match( '/^group_[A-Za-z0-9_]{1,60}$/', $group['key'] ) ) {
+				return self::error(
+					'invalid_json',
+					sprintf( 'groups[%d].key must look like group_ followed by letters, digits or underscores.', (int) $g_idx ),
+					[ 'group_index' => (int) $g_idx ]
+				);
+			}
+			$bad_key = self::first_bad_field_key( $group['fields'], sprintf( 'groups[%d].fields', (int) $g_idx ) );
+			if ( '' !== $bad_key ) {
+				return self::error(
+					'invalid_json',
+					sprintf( '%s.key must look like field_ followed by letters, digits or underscores.', $bad_key ),
 					[ 'group_key' => (string) $group['key'] ]
 				);
 			}

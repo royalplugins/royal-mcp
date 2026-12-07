@@ -21,6 +21,9 @@ class Access_Levels {
 	/** Per-client levels, keyed by OAuth client_id. Full is not stored. */
 	const CLIENTS_OPTION = 'royal_mcp_client_access';
 
+	/** The level a connection starts with when none is set for it. Full unless an administrator chose another. */
+	const NEW_CLIENT_OPTION = 'royal_mcp_new_client_access';
+
 	/**
 	 * A level name in its stored form, or '' when it isn't one.
 	 *
@@ -116,13 +119,51 @@ class Access_Levels {
 		if ( isset( $stored[ $client_id ] ) ) {
 			return $stored[ $client_id ];
 		}
-		return self::inherited_level( $client_id, $stored );
+		// A client with no level of its own never gets more than new connections start with.
+		return self::stricter( self::starting_level(), self::inherited_level( $client_id, $stored ) );
+	}
+
+	/** The level new connections start with. */
+	public static function starting_level() {
+		$level = self::normalize( get_option( self::NEW_CLIENT_OPTION, 'full' ) );
+		return '' === $level ? 'full' : $level;
+	}
+
+	/**
+	 * Choose the level new connections start with. Connections registered so far
+	 * that have no level of their own keep the access they have now: their
+	 * current level is stored for each before the starting level changes.
+	 *
+	 * @param string $level Level.
+	 * @return string The stored starting level.
+	 * @throws \InvalidArgumentException On an unknown level.
+	 */
+	public static function set_starting_level( $level ) {
+		$level = self::normalize( $level );
+		if ( '' === $level ) {
+			throw new \InvalidArgumentException( 'Level must be full, read-only or drafts-only.' );
+		}
+		global $wpdb;
+		$table  = \Royal_MCP\OAuth\Token_Store::clients_table();
+		$stored = get_option( self::CLIENTS_OPTION, [] );
+		$stored = is_array( $stored ) ? $stored : [];
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- the plugin's own table, no caller input
+		$ids = (array) $wpdb->get_col( "SELECT client_id FROM {$table}" );
+		foreach ( $ids as $id ) {
+			$id = (string) $id;
+			if ( '' !== $id && ! isset( $stored[ $id ] ) ) {
+				$stored[ $id ] = self::for_client( $id );
+			}
+		}
+		update_option( self::CLIENTS_OPTION, $stored, false );
+		update_option( self::NEW_CLIENT_OPTION, $level, false );
+		return $level;
 	}
 
 	/** Whether a client's level comes from an earlier registration of the same client. */
 	public static function is_inherited( $client_id ) {
 		$stored = self::stored();
-		return ! isset( $stored[ (string) $client_id ] ) && 'full' !== self::inherited_level( (string) $client_id, $stored );
+		return ! isset( $stored[ (string) $client_id ] ) && 'full' !== self::stricter( self::starting_level(), self::inherited_level( (string) $client_id, $stored ) );
 	}
 
 	private static function inherited_level( $client_id, array $stored ) {

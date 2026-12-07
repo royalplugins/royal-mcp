@@ -147,7 +147,7 @@ Write for someone who uses Divi through its visual builder.
 
 13. **Third-party Divi modules.** Modules from add-on plugins are carried along untouched by clone and import. Text and image replace may not reach their settings. Say so when a page uses them.
 
-14. **Library tools need an administrator.** `divi_list_local_templates` and `divi_library_get` return `insufficient_caps` for other roles. The page tools need the right to edit the page in question.
+14. **Library tools need an administrator.** `divi_list_local_templates`, `divi_library_get` and `divi_import_template` return `insufficient_caps` for other roles. The page tools need the right to edit the page in question.
 
 15. **Rewrite, do not replace, local copy.** Neighbourhoods, local rules, culture and climate do not map from one place to another by swapping words. Stop and ask for new copy.
 
@@ -215,7 +215,7 @@ ROYAL_MCP_SKILL_TEXT
 			'text'    => <<<'ROYAL_MCP_SKILL_TEXT'
 ## Workflow: Apply a library item to a page
 
-The two library tools below need an administrator connection. If they return `insufficient_caps`, tell the user.
+The library tools below, and `divi_import_template` in step 5, need an administrator connection. If they return `insufficient_caps`, tell the user.
 
 1. `divi_list_local_templates` to find the item. `scope` is `all` (default), `global`, `layout`, `section`, `row` or `module`. `limit` defaults to 50 and stops at 500. Each row has `template_id`, `title`, `layout_type`, `format`, `is_global`, `size_bytes` and `created_at`. Only published items are listed. Show the user titles and types and let them pick when more than one fits.
 2. `divi_library_get` with the `template_id`. It returns the item's tree in the same shape as a page outline, plus `status`, `format` and `is_global`. Confirm it is the one the user meant.
@@ -252,7 +252,7 @@ Royal MCP's tools read the library and apply items to pages. They do not create,
 
 5. Saving: the user saves it from the Divi Builder (the save-to-library action on a section, row or module). Afterwards find it with `divi_list_local_templates` and carry on. Do not create library items by writing posts yourself.
 6. Changing or removing: the user does this in the Divi Library screen in WordPress. Before they change or delete a global item, remind them that pages using it change too.
-7. If the aim is to reuse a design on other pages, you can do that now without touching the library: apply an existing item with `divi_import_template`, or copy a whole page with `divi_clone_page`.
+7. If the aim is to reuse a design on other pages, you can do that now without touching the library: apply an existing item with `divi_import_template` (administrator connection), or copy a whole page with `divi_clone_page`.
 ROYAL_MCP_SKILL_TEXT
 			,
 		],

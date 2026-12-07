@@ -93,6 +93,7 @@ class Elementor {
 						'dry_run'               => [ 'type' => 'boolean', 'description' => 'Default false. When true, walks the tree and reports match count + sample context without writing. Use to preview a replacement before executing.' ],
 						'expected_count'        => [ 'type' => 'integer', 'description' => 'Optional guard: abort the write unless the actual match count equals this value. Pair with a prior dry_run to lock in a safe count.' ],
 						'sync_attachment_meta'  => [ 'type' => 'boolean', 'description' => 'Default false. When true AND an image widget nested alt is replaced, also update the underlying WP media attachment _wp_attachment_image_alt postmeta so front-end renders match immediately. Sitewide blast radius (attachment used on multiple pages will change everywhere).' ],
+						'force'                 => [ 'type' => 'boolean', 'description' => 'Write even though the page is open in an editor right now. Default false.' ],
 					],
 					'required'   => [ 'post_id', 'find', 'replace' ],
 				],
@@ -108,6 +109,7 @@ class Elementor {
 						'new_url' => [ 'type' => 'string', 'description' => 'URL to replace with' ],
 						'old_id'  => [ 'type' => 'integer', 'description' => 'Optional: old WP attachment ID' ],
 						'new_id'  => [ 'type' => 'integer', 'description' => 'Optional: new WP attachment ID' ],
+						'force'                 => [ 'type' => 'boolean', 'description' => 'Write even though the page is open in an editor right now. Default false.' ],
 					],
 					'required'   => [ 'post_id', 'old_url', 'new_url' ],
 				],
@@ -209,6 +211,7 @@ class Elementor {
 						'weight'           => [ 'type' => 'integer', 'description' => 'Curated divider: border thickness in pixels. Default 1.' ],
 						'color'            => [ 'type' => 'string', 'description' => 'Curated divider: border color hex (e.g. #000000).' ],
 						'space'            => [ 'type' => 'integer', 'description' => 'Curated spacer: height in pixels. Default 50.' ],
+						'force'                 => [ 'type' => 'boolean', 'description' => 'Write even though the page is open in an editor right now. Default false.' ],
 					],
 					'required'   => [ 'post_id', 'widget_type' ],
 				],
@@ -224,6 +227,7 @@ class Elementor {
 						'position'         => [ 'type' => 'string', 'enum' => [ 'top', 'bottom', 'after_element' ], 'description' => 'Where to insert. Default bottom.' ],
 						'after_element_id' => [ 'type' => 'string', 'description' => 'Required when position="after_element". Element id (from elementor_get_page_outline) to insert immediately after.' ],
 						'include_unpublished' => [ 'type' => 'boolean', 'description' => 'Default false: only published or private templates are applied. true also applies a draft, pending or scheduled template (never one in the trash).' ],
+						'force'                 => [ 'type' => 'boolean', 'description' => 'Write even though the page is open in an editor right now. Default false.' ],
 					],
 					'required'   => [ 'template_id', 'target_post_id' ],
 				],
@@ -603,6 +607,17 @@ class Elementor {
 	 * are seeded with _elementor_edit_mode = builder so the editor opens
 	 * cleanly after the insert.
 	 */
+	/** Refuses a write to a page that is open in an editor right now, unless force is passed; previews are not refused. */
+	private static function assert_no_open_editor( $post_id, $args ) {
+		if ( ! is_array( $args ) || true === ( $args['force'] ?? null ) || \Royal_MCP\MCP\Server::wants_dry_run( $args ) ) {
+			return;
+		}
+		$session = \Royal_MCP\MCP\Support\Builder_Safety::detect_active_editor_session( (int) $post_id );
+		if ( ! empty( $session['active'] ) ) {
+			throw new \Royal_MCP\MCP\Support\Tool_Refusal( 'builder_session_active', 'This page is open in an editor right now, so a change made here could be overwritten when that person saves. Close the editor, or pass force: true if the user asked to go ahead.', [ 'post_id' => (int) $post_id ] );
+		}
+	}
+
 	private static function apply_template_to_page( $args ) {
 		$template_id       = (int) ( $args['template_id'] ?? 0 );
 		$target_post_id    = (int) ( $args['target_post_id'] ?? 0 );
@@ -645,6 +660,7 @@ class Elementor {
 		if ( ! current_user_can( 'edit_post', $target_post_id ) ) {
 			throw new \Exception( 'edit_post capability required on target post.' );
 		}
+		self::assert_no_open_editor( $target_post_id, $args );
 		self::assert_builder_post( $target_post_id );
 		if ( ! \Royal_MCP\MCP\Support\Post_Access::can_read_content( $template_id ) ) {
 			throw new \Exception( 'read_post capability required on template.' );
@@ -1481,6 +1497,7 @@ class Elementor {
 		if ( ! current_user_can( 'edit_post', $post_id ) ) {
 			throw new \Exception( 'edit_post capability required on target post.' );
 		}
+		self::assert_no_open_editor( $post_id, $args );
 		self::assert_builder_post( $post_id );
 		$elementor_data = get_post_meta( $post_id, '_elementor_data', true );
 		if ( empty( $elementor_data ) ) {
@@ -1867,6 +1884,7 @@ class Elementor {
 		if ( ! current_user_can( 'edit_post', $post_id ) ) {
 			throw new \Exception( 'edit_post capability required on target post.' );
 		}
+		self::assert_no_open_editor( $post_id, $args );
 		self::assert_builder_post( $post_id );
 		$elementor_data = get_post_meta( $post_id, '_elementor_data', true );
 		if ( empty( $elementor_data ) ) {
@@ -2484,6 +2502,7 @@ class Elementor {
 		if ( ! current_user_can( 'edit_post', $post_id ) ) {
 			throw new \Exception( 'edit_post capability required on target post.' );
 		}
+		self::assert_no_open_editor( $post_id, $args );
 		self::assert_builder_post( $post_id );
 		$elementor_data = get_post_meta( $post_id, '_elementor_data', true );
 		if ( empty( $elementor_data ) ) {

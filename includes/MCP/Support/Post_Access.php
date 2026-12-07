@@ -438,6 +438,10 @@ class Post_Access {
 		if ( self::is_code_type( $type->name ) || self::is_form_data_type( $type->name ) ) {
 			return false;
 		}
+		// Builder library items follow the library tools, which need an administrator.
+		if ( 'et_pb_layout' === $type->name && ! current_user_can( 'manage_options' ) ) {
+			return false;
+		}
 		if ( is_post_type_viewable( $type ) ) {
 			return true;
 		}

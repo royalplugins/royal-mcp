@@ -55,7 +55,7 @@ class Preview_Link {
 		return $vars;
 	}
 
-	/** Transient name for a token: only a hash of the token is ever stored. */
+	/** Storage name for a token: only a hash of the token is ever stored. */
 	private static function key( $token ) {
 		return self::HASHED_PREFIX . hash( 'sha256', (string) $token );
 	}
@@ -65,7 +65,7 @@ class Preview_Link {
 	 *
 	 * @param int   $post_id     Post to preview.
 	 * @param int   $user_id     User who made the link; it works while they can edit the post.
-	 * @param int   $ttl_seconds Transient lifetime in seconds.
+	 * @param int   $ttl_seconds Lifetime in seconds.
 	 * @param array $binding     Connection that made the link: auth (api-key, oauth-bearer, ...) and client_id.
 	 *                           An Application Password that signed in the request is bound as well.
 	 *                           An Application Password that signed in the request is bound as well.
@@ -90,7 +90,7 @@ class Preview_Link {
 		if ( '' !== $app_password ) {
 			$data['app_password'] = $app_password;
 		}
-		set_transient( self::key( $token ), $data, (int) $ttl_seconds ); // audit:transient-ttl-only -- a token lives until it expires; revoke_all() ends it early
+		Durable::set( self::key( $token ), $data, (int) $ttl_seconds );
 		return $token;
 	}
 
@@ -125,7 +125,7 @@ class Preview_Link {
 		if ( ! is_string( $token ) || strlen( $token ) < 16 || strlen( $token ) > 128 ) {
 			return null;
 		}
-		$data = get_transient( self::key( $token ) );
+		$data = Durable::get( self::key( $token ) );
 		if ( ! is_array( $data ) && 32 === strlen( $token ) && preg_match( '/^[A-Za-z0-9]{32}$/', $token ) ) {
 			// A token stored under its own plain name is honored until it expires;
 			// only records in that form (no connection binding) are read this way.

@@ -42,11 +42,11 @@ class Connection_Doctor {
 			return true;
 		}
 		$key  = self::PROBE_KEY . '_' . md5( $sent );
-		$want = (string) get_transient( $key );
+		$want = (string) \Royal_MCP\MCP\Support\Durable::get( $key );
 		if ( '' === $want || ! hash_equals( $want, $sent ) ) {
 			return false;
 		}
-		delete_transient( $key );
+		\Royal_MCP\MCP\Support\Durable::delete( $key );
 		$used[ $sent ] = true;
 		return true;
 	}
@@ -128,8 +128,18 @@ class Connection_Doctor {
 			}
 			$steps[] = self::registration_step( OAuth_Server::build_authorization_server_metadata( '' !== OAuth_Server::namespace_issuer() ) );
 			$steps[] = self::pkce_step();
+			$steps[] = self::speed_step();
+			$steps[] = self::parallel_step();
 		} else {
 			$steps[] = self::step( 'discovery', __( 'Discovery and sign-in', 'royal-mcp' ), 'skipped', __( 'Not checked until the steps above are fixed.', 'royal-mcp' ) );
+		}
+		$security = self::security_plugin_step();
+		if ( null !== $security ) {
+			$steps[] = $security;
+		}
+		$files = self::well_known_files_step();
+		if ( null !== $files ) {
+			$steps[] = $files;
 		}
 
 		$steps[] = self::from_health( 'authorization_header', $health->test_authorization_header() );
@@ -181,9 +191,9 @@ class Connection_Doctor {
 		}
 		$probe = wp_generate_password( 32, false );
 		$probe_key = self::PROBE_KEY . '_' . md5( $probe );
-		set_transient( $probe_key, $probe, MINUTE_IN_SECONDS );
+		\Royal_MCP\MCP\Support\Durable::set( $probe_key, $probe, MINUTE_IN_SECONDS );
 		$res = wp_remote_post( $url, [ 'timeout' => 5, 'redirection' => 0, 'sslverify' => false, 'headers' => [ 'Content-Type' => 'application/json', self::PROBE_HEADER => $probe ], 'body' => '' ] );
-		delete_transient( $probe_key );
+		\Royal_MCP\MCP\Support\Durable::delete( $probe_key );
 		if ( is_wp_error( $res ) ) {
 			return self::step( 'registration', $label, 'warn', __( 'The site could not reach its own registration address to check it (loopback blocked or timed out).', 'royal-mcp' ) );
 		}
@@ -194,6 +204,184 @@ class Connection_Doctor {
 		}
 		/* translators: %d: HTTP status code */
 		return self::step( 'registration', $label, 'problem', sprintf( __( 'The registration address answered HTTP %d without an OAuth error. A security plugin, a firewall rule or a cache may be answering it instead of Royal MCP; AI apps cannot register there.', 'royal-mcp' ), $code ) );
+	}
+
+	/** Seconds per request above which a client that sends several requests at once may time out. */
+	const SLOW_SECONDS = 1.0;
+
+	/**
+	 * How fast the site answers a Royal MCP address: the median of three requests to a
+	 * public discovery document, sent one after another. A slow site is pointed at the
+	 * compact tool list, which is far smaller to build and send.
+	 */
+	/** Requests sent at once by the parallel step (AI clients send up to about this many when they connect). */
+	const PARALLEL_REQUESTS = 6;
+
+	/** Median seconds per request from the last speed step, or null when it could not time the site. */
+	private static $last_median = null;
+
+	/**
+	 * How the site handles several requests at once: a few plain GETs of the discovery document
+	 * sent together. Failures (5xx, timeouts) or a total time far above one request point at a
+	 * low limit on PHP requests running at the same time on the hosting plan.
+	 */
+	private static function parallel_step() {
+		$label = __( 'Several requests at once', 'royal-mcp' );
+		if ( null === self::$last_median ) {
+			return self::step( 'parallel', $label, 'skipped', __( 'Not checked: the site could not be timed above.', 'royal-mcp' ) );
+		}
+		$class = class_exists( '\WpOrg\Requests\Requests' ) ? '\WpOrg\Requests\Requests' : ( class_exists( '\Requests' ) ? '\Requests' : '' );
+		if ( '' === $class ) {
+			return self::step( 'parallel', $label, 'skipped', __( 'Not checked: this WordPress version cannot send requests at the same time.', 'royal-mcp' ) );
+		}
+		$base     = add_query_arg( 'rest_route', '/royal-mcp/v1/.well-known/oauth-protected-resource', home_url( '/' ) );
+		$requests = [];
+		for ( $i = 0; $i < self::PARALLEL_REQUESTS; $i++ ) {
+			// A different query string per request, so a page cache cannot answer all of them.
+			$requests[] = [ 'url' => add_query_arg( 'rmcp_doctor_n', wp_generate_password( 8, false, false ), $base ), 'type' => 'GET', 'headers' => [], 'data' => [] ];
+		}
+		$start = microtime( true );
+		try {
+			$responses = call_user_func( [ $class, 'request_multiple' ], $requests, [ 'timeout' => 15, 'connect_timeout' => 10, 'verify' => false, 'follow_redirects' => false ] );
+		} catch ( \Throwable $e ) {
+			return self::step( 'parallel', $label, 'skipped', __( 'Not checked: the requests could not be sent.', 'royal-mcp' ) );
+		}
+		$wall     = microtime( true ) - $start;
+		$statuses = [];
+		foreach ( (array) $responses as $res ) {
+			$statuses[] = is_object( $res ) && isset( $res->status_code ) ? (int) $res->status_code : 0;
+		}
+		return self::classify_parallel( (float) self::$last_median, $wall, $statuses );
+	}
+
+	/**
+	 * Result of the parallel step from what came back.
+	 *
+	 * @param float $median   Seconds one request takes on its own.
+	 * @param float $wall     Seconds until every parallel request had answered.
+	 * @param int[] $statuses HTTP status per request; 0 when it failed or timed out.
+	 * @return array Step.
+	 */
+	public static function classify_parallel( $median, $wall, array $statuses ) {
+		$label  = __( 'Several requests at once', 'royal-mcp' );
+		$sent   = count( $statuses );
+		$failed = count( array_filter( $statuses, static function ( $s ) { return 200 !== (int) $s; } ) );
+		if ( $sent > 0 && $failed > 0 ) {
+			$codes = array_unique( array_map( static function ( $s ) { return (int) $s > 0 ? (string) (int) $s : __( 'no answer', 'royal-mcp' ); }, array_filter( $statuses, static function ( $s ) { return 200 !== (int) $s; } ) ) );
+			return self::step(
+				'parallel',
+				$label,
+				'problem',
+				sprintf(
+					/* translators: 1: requests that failed, 2: requests sent, 3: HTTP status codes */
+					__( '%1$d of %2$d requests sent at the same time failed (%3$s). AI clients send several requests at once when they connect, so some of their calls will fail the same way. This usually means the hosting plan allows only a few PHP requests at a time: ask the host to raise that limit (PHP workers, PHP processes or entry processes), and connect AI clients to the compact address meanwhile.', 'royal-mcp' ),
+					$failed,
+					$sent,
+					implode( ', ', $codes )
+				)
+			);
+		}
+		$median = max( 0.05, (float) $median );
+		$queued = (float) $wall > 2.0 && (float) $wall > 2.5 * $median;
+		if ( $sent > 0 && $queued ) {
+			$at_once = max( 1, (int) round( $sent * $median / (float) $wall ) );
+			return self::step(
+				'parallel',
+				$label,
+				'warn',
+				sprintf(
+					/* translators: 1: requests sent, 2: seconds for all of them, 3: seconds for one, 4: requests the site seems to run at once */
+					__( '%1$d requests sent at the same time took %2$s s together, against %3$s s for one, so they waited for each other: the site seems to run about %4$d at a time. AI clients send several requests at once when they connect and may time out on a busy moment. Ask the host whether the plan limits PHP requests running at the same time.', 'royal-mcp' ),
+					$sent,
+					number_format_i18n( (float) $wall, 1 ),
+					number_format_i18n( $median, 1 ),
+					$at_once
+				)
+			);
+		}
+		/* translators: 1: requests sent, 2: seconds */
+		return self::step( 'parallel', $label, 'ok', sprintf( __( '%1$d requests at the same time all answered, in %2$s s together.', 'royal-mcp' ), $sent, number_format_i18n( (float) $wall, 1 ) ) );
+	}
+
+	/**
+	 * Files left on disk where the sign-in documents live. A file at
+	 * /.well-known/oauth-authorization-server stops the server from reaching WordPress for any
+	 * address under it, so the namespaced document AI clients ask for gets the web server's 404.
+	 *
+	 * @param string[]|null $roots Folders to look in; the site's web root folders when null.
+	 * @return array|null Step, or null when nothing is there.
+	 */
+	public static function well_known_files_step( $roots = null ) {
+		if ( null === $roots ) {
+			$roots = [ ABSPATH ];
+			$doc   = isset( $_SERVER['DOCUMENT_ROOT'] ) ? (string) wp_unslash( $_SERVER['DOCUMENT_ROOT'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- a folder path compared on disk only.
+			if ( '' !== $doc ) {
+				$roots[] = $doc;
+			}
+		}
+		$found = [];
+		foreach ( array_unique( array_map( static function ( $r ) { return rtrim( str_replace( '\\', '/', (string) $r ), '/' ); }, (array) $roots ) ) as $root ) {
+			if ( '' === $root ) {
+				continue;
+			}
+			foreach ( [ 'oauth-authorization-server', 'oauth-protected-resource', 'openid-configuration' ] as $name ) {
+				if ( is_file( $root . '/.well-known/' . $name ) ) {
+					$found[ $name ] = '/.well-known/' . $name;
+				}
+			}
+		}
+		if ( ! $found ) {
+			return null;
+		}
+		$label     = __( 'Old sign-in files in /.well-known/', 'royal-mcp' );
+		$list      = implode( ', ', array_values( $found ) );
+		$namespace = '' !== OAuth_Server::namespace_issuer_path();
+		return self::step(
+			'well_known_files',
+			$label,
+			$namespace ? 'problem' : 'warn',
+			$namespace
+				/* translators: %s: file paths */
+				? sprintf( __( 'These files are on the server: %s. While they are there, the sign-in addresses under them never reach WordPress and AI clients get a 404 on their next fresh sign-in, even if connections made earlier still work. Delete them (or rename them) unless another app on this domain needs them.', 'royal-mcp' ), $list )
+				/* translators: %s: file paths */
+				: sprintf( __( 'These files are on the server: %s. The web server sends them instead of the documents Royal MCP builds, so AI clients read whatever they say. Delete them (or rename them) unless another app on this domain needs them.', 'royal-mcp' ), $list ),
+			Well_Known_Notice::STALE_SUPPORT_URL,
+			__( 'Read the support article', 'royal-mcp' )
+		);
+	}
+
+	private static function speed_step() {
+		$label = __( 'Response time', 'royal-mcp' );
+		$url   = add_query_arg( 'rest_route', '/royal-mcp/v1/.well-known/oauth-protected-resource', home_url( '/' ) );
+		$times = [];
+		self::$last_median = null;
+		for ( $i = 0; $i < 3; $i++ ) {
+			$start = microtime( true );
+			$res   = wp_remote_get( $url, [ 'timeout' => 8, 'redirection' => 0, 'sslverify' => false ] );
+			if ( is_wp_error( $res ) || 200 !== (int) wp_remote_retrieve_response_code( $res ) ) {
+				return self::step( 'speed', $label, 'warn', __( 'The site could not reach its own address to time it (a loopback request was blocked or timed out), so there is no result for this step.', 'royal-mcp' ) );
+			}
+			$times[] = microtime( true ) - $start;
+		}
+		sort( $times );
+		$median  = (float) $times[1];
+		self::$last_median = $median;
+		$compact = add_query_arg( 'tools', 'compact', rest_url( 'royal-mcp/v1/mcp' ) );
+		if ( $median <= self::SLOW_SECONDS ) {
+			/* translators: %s: seconds, one decimal */
+			return self::step( 'speed', $label, 'ok', sprintf( __( 'About %s s per request.', 'royal-mcp' ), number_format_i18n( $median, 1 ) ) );
+		}
+		return self::step(
+			'speed',
+			$label,
+			'warn',
+			sprintf(
+				/* translators: 1: seconds, one decimal, 2: MCP address with the compact tool list */
+				__( 'About %1$s s per request. AI clients send several requests at once when they connect, and on a site this slow some of them can time out. If a client reports that it could not reach the site, connect it to the compact address instead, which sends a much smaller tool list: %2$s', 'royal-mcp' ),
+				number_format_i18n( $median, 1 ),
+				$compact
+			)
+		);
 	}
 
 	/**
@@ -217,9 +405,9 @@ class Connection_Doctor {
 		);
 		$probe     = wp_generate_password( 32, false );
 		$probe_key = self::PROBE_KEY . '_' . md5( $probe );
-		set_transient( $probe_key, $probe, MINUTE_IN_SECONDS );
+		\Royal_MCP\MCP\Support\Durable::set( $probe_key, $probe, MINUTE_IN_SECONDS );
 		$res = wp_remote_get( $url, [ 'timeout' => 5, 'redirection' => 0, 'sslverify' => false, 'headers' => [ self::PROBE_HEADER => $probe ] ] );
-		delete_transient( $probe_key );
+		\Royal_MCP\MCP\Support\Durable::delete( $probe_key );
 		if ( is_wp_error( $res ) ) {
 			return self::step( 'pkce', $label, 'warn', __( 'The site could not reach its own sign-in address to check this (loopback blocked or timed out). AI apps outside may still sign in.', 'royal-mcp' ) );
 		}
@@ -313,7 +501,8 @@ class Connection_Doctor {
 		global $wpdb;
 		$table = $wpdb->prefix . 'royal_mcp_logs';
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from $wpdb->prefix
-		$since = gmdate( 'Y-m-d H:i:s', time() - 30 * DAY_IN_SECONDS - DAY_IN_SECONDS );
+		// The log is stamped by the database clock, so the window is expressed on that clock.
+		$since = gmdate( 'Y-m-d H:i:s', time() + \Royal_MCP\Admin\Settings_Page::db_clock_offset() - 30 * DAY_IN_SECONDS - DAY_IN_SECONDS );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from $wpdb->prefix
 		$call = $wpdb->get_var( $wpdb->prepare( "SELECT timestamp FROM `{$table}` WHERE timestamp >= %s AND action LIKE 'tools/call:%%' AND status = 'success' ORDER BY id DESC LIMIT 1", $since ) );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from $wpdb->prefix
@@ -347,6 +536,48 @@ class Connection_Doctor {
 			$text = html_entity_decode( $m[2] );
 		}
 		return self::step( $key, wp_strip_all_tags( (string) $r['label'] ), $map[ $r['status'] ?? 'good' ] ?? 'warn', trim( wp_strip_all_tags( (string) ( $r['description'] ?? '' ) ) ), $link, $text );
+	}
+
+	/**
+	 * Settings of All-In-One Security that stop an AI app before it reaches Royal MCP. Read from
+	 * that plugin's saved settings; nothing is changed. Null when the plugin is not active.
+	 */
+	private static function security_plugin_step() {
+		if ( ! class_exists( 'AIO_WP_Security' ) && ! defined( 'AIO_WP_SECURITY_VERSION' ) ) {
+			return null;
+		}
+		$label = __( 'All-In-One Security settings', 'royal-mcp' );
+		$conf  = get_option( 'aio_wp_security_configs', [] );
+		$conf  = is_array( $conf ) ? $conf : [];
+		$on    = static function ( $key ) use ( $conf ) {
+			return isset( $conf[ $key ] ) && '1' === (string) $conf[ $key ];
+		};
+		$found = [];
+		if ( $on( 'aiowps_disallow_unauthorized_rest_requests' ) ) {
+			$allowed = isset( $conf['aios_whitelisted_rest_routes'] ) && is_array( $conf['aios_whitelisted_rest_routes'] ) ? array_map( 'strval', $conf['aios_whitelisted_rest_routes'] ) : [];
+			if ( ! in_array( 'royal-mcp', $allowed, true ) ) {
+				$found[] = __( '"Disallow unauthorized REST requests" is on and the royal-mcp route is not on its allowed list, so every request from an AI app is refused before it can sign in. Add royal-mcp to the allowed REST routes.', 'royal-mcp' );
+			}
+		}
+		if ( $on( 'aiowps_enable_6g_firewall' ) && $on( 'aiowps_6g_block_agents' ) ) {
+			$found[] = __( 'The 6G rule that blocks user agents is on. It refuses the programs some AI apps sign in with, so connecting can fail with a 403.', 'royal-mcp' );
+		}
+		if ( $on( 'aiowps_enable_6g_firewall' ) && $on( 'aiowps_6g_block_query' ) ) {
+			$found[] = __( 'The 6G rule that blocks query strings is on. It refuses a sign-in that returns to an app on the same computer (an address with 127.0.0.1 in it).', 'royal-mcp' );
+		}
+		if ( $on( 'aiowps_ban_post_blank_headers' ) ) {
+			$found[] = __( '"Ban POST requests that have a blank user-agent and referer" is on. An AI app that sends neither gets its address blocked.', 'royal-mcp' );
+		}
+		if ( $on( 'aiowps_http_authentication_frontend' ) ) {
+			$found[] = __( 'HTTP authentication for the front of the site is on. An AI app cannot send that password together with its own sign-in, so it cannot connect.', 'royal-mcp' );
+		}
+		if ( $on( 'aiowps_enable_rename_login_page' ) || $on( 'aiowps_enable_brute_force_attack_prevention' ) ) {
+			$found[] = __( 'The login page is renamed or protected by a cookie. The approval step of connecting an AI app goes through the login page, so approve while already signed in to WordPress in the same browser.', 'royal-mcp' );
+		}
+		if ( ! $found ) {
+			return self::step( 'security_plugin', $label, 'ok', __( 'None of the settings that block AI apps are on.', 'royal-mcp' ) );
+		}
+		return self::step( 'security_plugin', $label, 'warn', implode( ' ', $found ) );
 	}
 
 	private static function step( $key, $label, $status, $detail = '', $link = '', $link_text = '' ) {

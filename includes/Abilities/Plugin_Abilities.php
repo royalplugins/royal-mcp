@@ -618,7 +618,7 @@ class Plugin_Abilities {
 		if ( null === $given || '' === $given ) {
 			$token        = bin2hex( random_bytes( 32 ) );
 			self::$issued = [ $name, $token ];
-			set_transient( self::GRANT_PREFIX . hash( 'sha256', $token ), [ 'bind' => $bind, 'user_id' => get_current_user_id() ], self::GRANT_TTL ); // audit:transient-ttl-only -- one-use confirm token, deleted when used
+			\Royal_MCP\MCP\Support\Durable::set( self::GRANT_PREFIX . hash( 'sha256', $token ), [ 'bind' => $bind, 'user_id' => get_current_user_id() ], self::GRANT_TTL );
 			// The token is in the text too, for clients that show the model only the text.
 			return \Royal_MCP\MCP\Support\Envelope::error(
 				'confirm_required',
@@ -630,11 +630,11 @@ class Plugin_Abilities {
 			return \Royal_MCP\MCP\Support\Envelope::error( 'confirm_token_invalid', 'confirm_token is not one this site issued. Call again without it to get a new one.', $facts );
 		}
 		$key  = self::GRANT_PREFIX . hash( 'sha256', $given );
-		$data = get_transient( $key );
+		$data = \Royal_MCP\MCP\Support\Durable::get( $key );
 		if ( ! is_array( $data ) || (int) ( $data['user_id'] ?? -1 ) !== get_current_user_id() || ! hash_equals( (string) ( $data['bind'] ?? '' ), $bind ) ) {
 			return \Royal_MCP\MCP\Support\Envelope::error( 'confirm_token_invalid', 'confirm_token has expired, was used, or was issued for another account, tool or set of arguments. Call again without it to get a new one.', $facts );
 		}
-		if ( ! delete_transient( $key ) ) {
+		if ( false === \Royal_MCP\MCP\Support\Durable::take( $key ) ) {
 			return \Royal_MCP\MCP\Support\Envelope::error( 'confirm_token_invalid', 'confirm_token was already used. Call again without it to get a new one.', $facts );
 		}
 		$args = array_diff_key( $args, $tokens );

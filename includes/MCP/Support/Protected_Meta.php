@@ -248,8 +248,19 @@ final class Protected_Meta {
 		if ( '' !== (string) $wpdb->last_error ) {
 			return true;
 		}
+		$cap = 'term' === $type ? 'edit_term_meta' : 'edit_post_meta';
 		foreach ( (array) $stored as $spelling ) {
-			if ( (string) $spelling !== (string) $key && is_protected_meta( (string) $spelling, $type ) ) {
+			// Also a key the caller may not change under its own spelling.
+			if ( (string) $spelling !== (string) $key && ( is_protected_meta( (string) $spelling, $type ) || ! current_user_can( $cap, (int) $object_id, (string) $spelling ) ) ) {
+				return true;
+			}
+		}
+		// A registered key that differs only in letter case or accents and that the caller may not change: the
+		// database would treat both spellings as one key.
+		$subtype    = (string) get_object_subtype( $type, (int) $object_id );
+		$registered = array_merge( array_keys( (array) get_registered_meta_keys( $type, '' ) ), '' !== $subtype ? array_keys( (array) get_registered_meta_keys( $type, $subtype ) ) : [] );
+		foreach ( $registered as $known ) {
+			if ( (string) $known !== (string) $key && 0 === strcasecmp( remove_accents( (string) $known ), remove_accents( (string) $key ) ) && ! current_user_can( $cap, (int) $object_id, (string) $known ) ) {
 				return true;
 			}
 		}
@@ -268,8 +279,10 @@ final class Protected_Meta {
 		if ( self::is_disguised( $key, $type ) || self::has_spelling_clash( $key, $object_id, $type ) ) {
 			return false;
 		}
-		return ! is_protected_meta( (string) $key, $type )
-			|| current_user_can( 'edit_' . $type . '_meta', $object_id, $key )
+		if ( ! is_protected_meta( (string) $key, $type ) ) {
+			return current_user_can( 'edit_' . $type . '_meta', $object_id, $key );
+		}
+		return current_user_can( 'edit_' . $type . '_meta', $object_id, $key )
 			|| ( 'term' === $type && self::is_term_seo_key( $key ) )
 			|| self::is_listed( $key );
 	}
@@ -284,6 +297,10 @@ final class Protected_Meta {
 	 * @throws Tool_Refusal When the key stays closed.
 	 */
 	public static function assert_term_key( $key, $term_id ) {
+		// A key that is not protected can still carry its own rule for who may change it.
+		if ( ! is_protected_meta( (string) $key, 'term' ) && ! current_user_can( 'edit_term_meta', $term_id, $key ) ) {
+			throw new \Exception( 'This site does not let your account change this meta key.' );
+		}
 		if ( ! is_protected_meta( (string) $key, 'term' )
 			|| current_user_can( 'edit_term_meta', $term_id, $key )
 			|| self::is_term_seo_key( $key ) ) {

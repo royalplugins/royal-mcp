@@ -53,7 +53,7 @@ class Authorization_Header_Notice {
         if ( is_multisite() && ! is_main_site() ) {
             return;
         }
-        if ( false !== get_transient( self::TRANSIENT_KEY ) ) {
+        if ( false !== \Royal_MCP\MCP\Support\Durable::get( self::TRANSIENT_KEY ) ) {
             return;
         }
         if ( ! wp_next_scheduled( self::CRON_HOOK ) ) {
@@ -78,13 +78,13 @@ class Authorization_Header_Notice {
      * @return string One of 'ok', 'stripped', 'unreachable'.
      */
     public function status() {
-        $cached = get_transient( self::TRANSIENT_KEY );
+        $cached = \Royal_MCP\MCP\Support\Durable::get( self::TRANSIENT_KEY );
         if ( false !== $cached ) {
             return $cached; // Within TTL, use cached result.
         }
 
         $result = $this->probe_authorization_header();
-        set_transient( self::TRANSIENT_KEY, $result, self::TRANSIENT_TTL ); // audit:transient-ttl-only -- probe result, probed again once it expires
+        \Royal_MCP\MCP\Support\Durable::set( self::TRANSIENT_KEY, $result, self::TRANSIENT_TTL ); // probe result, probed again once it expires
         return $result;
     }
 
@@ -102,7 +102,7 @@ class Authorization_Header_Notice {
         // diagnostic endpoint. Single-use: consumed by the route callback.
         $probe_id      = bin2hex( random_bytes( 16 ) );
         $probe_token   = 'royal-mcp-canary-' . $probe_id;
-        set_transient( self::PROBE_TRANSIENT_KEY . $probe_id, 1, self::PROBE_TTL );
+        \Royal_MCP\MCP\Support\Durable::set( self::PROBE_TRANSIENT_KEY . $probe_id, 1, self::PROBE_TTL );
 
         $url      = add_query_arg(
             'probe_id',
@@ -124,7 +124,7 @@ class Authorization_Header_Notice {
 
         // Always clear the probe transient — belt-and-suspenders on top of
         // the single-use consume inside the route callback.
-        delete_transient( self::PROBE_TRANSIENT_KEY . $probe_id );
+        \Royal_MCP\MCP\Support\Durable::delete( self::PROBE_TRANSIENT_KEY . $probe_id );
 
         if ( is_wp_error( $response ) ) {
             return 'unreachable';
@@ -158,11 +158,11 @@ class Authorization_Header_Notice {
             return new \WP_REST_Response( [ 'error' => 'invalid_probe_id' ], 400 );
         }
         $transient_key = self::PROBE_TRANSIENT_KEY . $probe_id;
-        if ( ! get_transient( $transient_key ) ) {
+        if ( ! \Royal_MCP\MCP\Support\Durable::get( $transient_key ) ) {
             return new \WP_REST_Response( [ 'error' => 'unknown_or_expired_probe_id' ], 404 );
         }
         // Consume single-use so the same probe_id can't be replayed.
-        delete_transient( $transient_key );
+        \Royal_MCP\MCP\Support\Durable::delete( $transient_key );
 
         $seen = $request->get_header( 'Authorization' );
         return new \WP_REST_Response(
@@ -188,7 +188,7 @@ class Authorization_Header_Notice {
         if ( get_user_meta( $user_id, self::USER_DISMISS_KEY, true ) ) {
             return;
         }
-        if ( 'stripped' !== get_transient( self::TRANSIENT_KEY ) ) {
+        if ( 'stripped' !== \Royal_MCP\MCP\Support\Durable::get( self::TRANSIENT_KEY ) ) {
             return;
         }
         $screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;

@@ -74,6 +74,10 @@ class Registrar {
 			'fluentsmtp_'  => 'fluentsmtp',
 			'mc4wp_'       => 'mc4wp',
 			'akismet_'     => 'akismet',
+			'llar_' => 'limit-login-attempts',
+			'loginizer_' => 'loginizer',
+			'aios_' => 'all-in-one-security',
+			'forminator_' => 'forminator',
 			'wprocket_'    => 'cache-plugins',
 			'wpfc_'        => 'cache-plugins',
 			'sgo_'         => 'cache-plugins',
@@ -91,9 +95,20 @@ class Registrar {
 		if ( ! function_exists( 'wp_register_ability' ) ) {
 			return;
 		}
+		// Royal MCP's own REST routes serve tools from the server's list and never read
+		// these abilities, so a request to one of them does not register them.
+		if ( self::is_own_route_request() ) {
+			self::$skipped = true;
+			return;
+		}
 		add_filter( 'wp_ability_normalize_input', array( self::class, 'empty_input_for_no_argument_tools' ), 10, 3 );
 		$server = new Server();
-		$tools  = $server->get_all_tools();
+		// A tool filter that fails must not take the site down with it: abilities are then not registered in this request.
+		try {
+			$tools = $server->get_all_tools();
+		} catch ( \Throwable $e ) {
+			return;
+		}
 		foreach ( $tools as $tool ) {
 			if ( ! is_array( $tool ) || empty( $tool['name'] ) || empty( $tool['description'] ) ) {
 				continue;
@@ -106,6 +121,56 @@ class Registrar {
 				continue;
 			}
 		}
+	}
+
+	/** Whether this request left registration out because it is for one of Royal MCP's own REST routes. */
+	private static $skipped = false;
+
+	/**
+	 * True for a REST request whose route is under royal-mcp/v1. The route is read
+	 * from the parsed request, so it holds for every permalink setting and for the
+	 * short addresses that map to these routes. Anything else, WP-CLI included,
+	 * answers false and abilities are registered.
+	 *
+	 * @return bool
+	 */
+	private static function is_own_route_request(): bool {
+		if ( ( defined( 'WP_CLI' ) && WP_CLI ) || ! defined( 'REST_REQUEST' ) || ! REST_REQUEST ) {
+			return false;
+		}
+		$route = isset( $GLOBALS['wp']->query_vars['rest_route'] ) ? $GLOBALS['wp']->query_vars['rest_route'] : '';
+		return is_string( $route ) && 0 === strpos( strtolower( '/' . ltrim( $route, '/' ) ), '/royal-mcp/v1/' );
+	}
+
+	/**
+	 * How many abilities Royal MCP registers on this site: read from the registry,
+	 * or counted from the tool list when this request left registration out.
+	 *
+	 * @return int
+	 */
+	public static function registered_count(): int {
+		$count = 0;
+		// Reading the registry first lets it start, which is when this request decides to register or not.
+		$all = function_exists( 'wp_get_abilities' ) ? (array) wp_get_abilities() : array();
+		if ( self::$skipped ) {
+			try {
+				$tools = ( new Server() )->get_all_tools();
+			} catch ( \Throwable $e ) {
+				return 0;
+			}
+			foreach ( (array) $tools as $tool ) {
+				if ( is_array( $tool ) && ! empty( $tool['name'] ) && ! empty( $tool['description'] ) ) {
+					++$count;
+				}
+			}
+			return $count;
+		}
+		foreach ( $all as $ability ) {
+			if ( is_object( $ability ) && method_exists( $ability, 'get_name' ) && 0 === strpos( (string) $ability->get_name(), 'royal-mcp/' ) ) {
+				++$count;
+			}
+		}
+		return $count;
 	}
 
 	/**

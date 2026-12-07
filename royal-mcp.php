@@ -3,7 +3,7 @@
  * Plugin Name: Royal MCP – Secure AI Connector for Claude, ChatGPT & any LLM via MCP
  * Plugin URI: https://royalplugins.com/support/royal-mcp/
  * Description: Integrate Model Context Protocol (MCP) servers with WordPress to enable LLM interactions with your site
- * Version: 2.0.3
+ * Version: 2.0.4
  * Author: Royal Plugins
  * Author URI: https://www.royalplugins.com
  * License: GPL v2 or later
@@ -48,7 +48,7 @@ if ( class_exists( 'Royal_MCP_Plugin', false ) || $royal_mcp_pro_active ) {
 }
 
 // Define plugin constants.
-defined( 'ROYAL_MCP_VERSION' )          || define( 'ROYAL_MCP_VERSION', '2.0.3' );
+defined( 'ROYAL_MCP_VERSION' )          || define( 'ROYAL_MCP_VERSION', '2.0.4' );
 defined( 'ROYAL_MCP_PLUGIN_DIR' )       || define( 'ROYAL_MCP_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 defined( 'ROYAL_MCP_PLUGIN_URL' )       || define( 'ROYAL_MCP_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 defined( 'ROYAL_MCP_PLUGIN_FILE' )      || define( 'ROYAL_MCP_PLUGIN_FILE', __FILE__ );
@@ -156,6 +156,7 @@ class Royal_MCP_Plugin {
         add_action('royal_mcp_token_cleanup', [\Royal_MCP\OAuth\Token_Store::class, 'cleanup_expired']);
         add_action('royal_mcp_token_cleanup', [\Royal_MCP\Admin\Settings_Page::class, 'prune_activity_log']);
         add_action('royal_mcp_token_cleanup', [\Royal_MCP\MCP\Undo_Store::class, 'cleanup_expired']);
+        add_action('royal_mcp_token_cleanup', [\Royal_MCP\MCP\Support\Durable::class, 'purge_expired']);
         // A newsletter scheduled through Royal MCP is paused when MailPoet's recipient count at send time is clearly above the confirmed one.
         add_filter('mailpoet_sending_queue_subscribers_to_process', [\Royal_MCP\Integrations\MailPoet::class, 'guard_scheduled_send'], 10, 3);
         add_action('royal_mcp_token_cleanup', [\Royal_MCP\MCP\Protocol_Counter::class, 'cleanup_expired']);
@@ -386,11 +387,8 @@ class Royal_MCP_Plugin {
             \Royal_MCP\Admin\Settings_Page::log_api_key_event( 'settings:api_key_created', 'activation', $royal_mcp_activation_uid );
         }
         if ( $royal_mcp_key_created && $royal_mcp_activation_uid > 0 ) {
-            set_transient( // audit:transient-ttl-only -- one-time key reveal, deleted when the settings page shows it
-                'royal_mcp_reveal_api_key_' . $royal_mcp_activation_uid,
-                $royal_mcp_activation_plaintext,
-                15 * MINUTE_IN_SECONDS
-            );
+            // One-time key reveal, removed when the settings page shows it.
+            \Royal_MCP\MCP\Support\Durable::set( 'royal_mcp_reveal_api_key_' . $royal_mcp_activation_uid, $royal_mcp_activation_plaintext, 15 * MINUTE_IN_SECONDS );
         }
 
         // Register OAuth + /mcp alias rewrite rules before flushing.
@@ -1354,13 +1352,52 @@ class Royal_MCP_Plugin {
     }
 
     public function register_mcp_endpoint() {
-        $server = new Royal_MCP\MCP\Server();
+        // The server class is created when one of its routes runs or the tool list is built,
+        // not on every REST request of the site.
+        $server = static function () {
+            static $instance = null;
+            if ( null === $instance ) {
+                $instance = new Royal_MCP\MCP\Server();
+            }
+            return $instance;
+        };
+        $route = static function ( $method ) use ( $server ) {
+            return static function ( $request ) use ( $server, $method ) {
+                return $server()->$method( $request );
+            };
+        };
+        // The server adds its own, later callbacks to these filters when it is created.
+        add_filter(
+            'royal_mcp_tools',
+            static function ( $tools ) use ( $server ) {
+                $server();
+                return $tools;
+            },
+            PHP_INT_MAX - 2
+        );
+        foreach ( [ 'rest_allowed_cors_headers', 'rest_exposed_cors_headers' ] as $cors_filter ) {
+            add_filter(
+                $cors_filter,
+                static function ( $headers, $request = null ) use ( $server ) {
+                    // Older WordPress passes no request here; the route is then read from the query.
+                    $route_now = $request instanceof WP_REST_Request
+                        ? (string) $request->get_route()
+                        : (string) ( isset( $GLOBALS['wp']->query_vars['rest_route'] ) ? $GLOBALS['wp']->query_vars['rest_route'] : '' );
+                    if ( 0 === strpos( strtolower( $route_now ), '/royal-mcp/v1' ) ) {
+                        $server();
+                    }
+                    return $headers;
+                },
+                9,
+                2
+            );
+        }
 
         // Streamable HTTP endpoint. Auth enforced in Server::validate_auth() on every request.
         // @security-ignore WP-AUTH-001 — verified: auth on all code paths in Server.php
         register_rest_route('royal-mcp/v1', '/mcp', [
             'methods' => ['GET', 'POST', 'DELETE', 'OPTIONS'],
-            'callback' => [$server, 'handle_mcp'],
+            'callback' => $route( 'handle_mcp' ),
             'permission_callback' => '__return_true', // @security-ignore — auth in validate_auth()
         ]);
 
@@ -1368,7 +1405,7 @@ class Royal_MCP_Plugin {
         // @security-ignore WP-AUTH-001 — same handler as above
         register_rest_route('royal-mcp', '/v1', [
             'methods' => ['GET', 'POST', 'DELETE', 'OPTIONS'],
-            'callback' => [$server, 'handle_mcp'],
+            'callback' => $route( 'handle_mcp' ),
             'permission_callback' => '__return_true', // @security-ignore — auth in validate_auth()
         ]);
 
@@ -1376,7 +1413,7 @@ class Royal_MCP_Plugin {
         // @security-ignore WP-AUTH-001 — deprecated, returns error message only
         register_rest_route('royal-mcp/v1', '/sse', [
             'methods' => 'GET',
-            'callback' => [$server, 'handle_sse'],
+            'callback' => $route( 'handle_sse' ),
             'permission_callback' => '__return_true', // @security-ignore — deprecated endpoint
         ]);
 
@@ -1384,7 +1421,7 @@ class Royal_MCP_Plugin {
         // @security-ignore WP-AUTH-001 — forwards to handle_mcp() which has validate_auth()
         register_rest_route('royal-mcp/v1', '/messages', [
             'methods' => 'POST',
-            'callback' => [$server, 'handle_message'],
+            'callback' => $route( 'handle_message' ),
             'permission_callback' => '__return_true', // @security-ignore — auth in validate_auth()
         ]);
 

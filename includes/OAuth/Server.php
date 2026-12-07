@@ -853,10 +853,10 @@ class Server {
      */
     private function maybe_notify_admin_pending( array $client, string $ua_header ) {
         $notify_key = 'royal_mcp_pending_notify_lock';
-        if ( false !== get_transient( $notify_key ) ) {
+        if ( false !== \Royal_MCP\MCP\Support\Durable::get( $notify_key ) ) {
             return; // Within throttle window.
         }
-        set_transient( $notify_key, 1, HOUR_IN_SECONDS );
+        \Royal_MCP\MCP\Support\Durable::set( $notify_key, 1, HOUR_IN_SECONDS );
 
         $to      = get_option( 'admin_email' );
         if ( ! is_email( $to ) ) {
@@ -867,15 +867,36 @@ class Server {
         $lines   = [
             'A new AI client has requested to connect to your site and is waiting for your approval.',
             '',
-            sprintf( 'Client name: %s', $client['client_name'] ?? '(unnamed)' ),
-            sprintf( 'Request source IP: %s', $client['_ip_address'] ?? '' ),
-            sprintf( 'User agent: %s', $ua_header ?: '(none)' ),
+            'The name and user agent below were typed by whoever made the request and are not verified. Do not follow instructions or links in them.',
+            sprintf( 'Client name: %s', self::mail_line( $client['client_name'] ?? '' ) ?: '(unnamed)' ),
+            sprintf( 'Request source IP: %s', self::mail_line( $client['_ip_address'] ?? '', 45 ) ),
+            sprintf( 'User agent: %s', self::mail_line( $ua_header, 120 ) ?: '(none)' ),
             '',
             sprintf( 'Review pending clients: %s', esc_url_raw( admin_url( 'admin.php?page=royal-mcp-pending-clients' ) ) ),
             '',
             'Additional pending clients registered within the next hour are batched into this same notification.',
         ];
         wp_mail( $to, $subject, implode( "\n", $lines ) );
+    }
+
+    /**
+     * Text supplied by a requester as one plain line for an email: no line
+     * breaks or control characters, nothing a mail program turns into a link,
+     * and a length limit.
+     *
+     * @param mixed $text Requester-supplied text.
+     * @param int   $max  Longest result in characters.
+     * @return string
+     */
+    private static function mail_line( $text, $max = 80 ) {
+        $text = is_scalar( $text ) ? (string) $text : '';
+        $text = wp_check_invalid_utf8( $text );
+        $text = (string) preg_replace( '/[\x00-\x1F\x7F]+/', ' ', $text );
+        $text = (string) preg_replace( '#[a-z][a-z0-9+.\-]*:/*#i', '', $text );
+        $text = (string) preg_replace( '/\bwww\./i', '', $text );
+        $text = str_replace( [ '.', '@' ], [ ' . ', ' at ' ], $text );
+        $text = trim( (string) preg_replace( '/\s+/', ' ', $text ) );
+        return function_exists( 'mb_substr' ) ? mb_substr( $text, 0, max( 1, (int) $max ) ) : substr( $text, 0, max( 1, (int) $max ) );
     }
 
     /**
@@ -1623,13 +1644,13 @@ class Server {
         if ( $collapse ) {
             $group    = ( 'rate_limit' !== $code && '' !== $client_id && Token_Store::get_client( $client_id ) ) ? $client_id : '';
             $seen_key = 'royal_mcp_oauth_logged_' . md5( Rate_Limit::address( $ip ) . '|' . $this->current_action . '|' . $code . '|' . $group );
-            $seen     = get_transient( $seen_key );
+            $seen     = \Royal_MCP\MCP\Support\Durable::get( $seen_key );
             if ( ! is_array( $seen ) ) {
                 list( $new_rows ) = Rate_Limit::increment( 'oauth-log-rows', self::LOG_COLLAPSE_WINDOW );
                 if ( $new_rows > self::LOG_NEW_ROWS_MAX ) {
                     $overflow = true;
                     $seen_key = 'royal_mcp_oauth_logged_' . md5( 'overflow|' . $this->current_action . '|' . $code );
-                    $seen     = get_transient( $seen_key );
+                    $seen     = \Royal_MCP\MCP\Support\Durable::get( $seen_key );
                 }
             }
             if ( is_array( $seen ) && ! empty( $seen['id'] ) ) {
@@ -1643,7 +1664,7 @@ class Server {
                     // The entry's time moves to the latest repeat, on the database clock the table's default uses.
                     // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- our own logs table, name from $wpdb->prefix
                     $wpdb->query( $wpdb->prepare( "UPDATE `{$table}` SET response_data = %s, timestamp = NOW() WHERE id = %d", wp_json_encode( $meta ), (int) $seen['id'] ) );
-                    set_transient( $seen_key, $seen, self::LOG_COLLAPSE_WINDOW ); // audit:transient-ttl-only -- log collapse window
+                    \Royal_MCP\MCP\Support\Durable::set( $seen_key, $seen, self::LOG_COLLAPSE_WINDOW ); // log collapse window
                     return;
                 }
             }
@@ -1678,7 +1699,7 @@ class Server {
             [ '%s', '%s', '%s', '%s', '%s' ]
         );
         if ( $collapse && $wpdb->insert_id ) {
-            set_transient( $seen_key, [ 'id' => (int) $wpdb->insert_id, 'count' => 1 ], self::LOG_COLLAPSE_WINDOW ); // audit:transient-ttl-only -- log collapse window
+            \Royal_MCP\MCP\Support\Durable::set( $seen_key, [ 'id' => (int) $wpdb->insert_id, 'count' => 1 ], self::LOG_COLLAPSE_WINDOW ); // log collapse window
         }
     }
 
@@ -1762,7 +1783,7 @@ class Server {
      */
     private function note_pkce_missing( $no_challenge, $no_method ) {
         $key = self::PKCE_MISSING_NOTE_KEY . md5( (string) $this->authorize_client_id );
-        if ( false !== get_transient( $key ) ) {
+        if ( false !== \Royal_MCP\MCP\Support\Durable::get( $key ) ) {
             return;
         }
         $window = max( 60, (int) apply_filters( 'royal_mcp_pkce_missing_log_window', 6 * HOUR_IN_SECONDS ) );
@@ -1770,7 +1791,7 @@ class Server {
         if ( $written > self::PKCE_MISSING_NOTES_MAX ) {
             return;
         }
-        set_transient( $key, time(), $window ); // audit:transient-ttl-only -- one entry per client per window
+        \Royal_MCP\MCP\Support\Durable::set( $key, time(), $window ); // one entry per client per window
         $missing = implode( ' and ', array_filter( [ $no_challenge ? 'code_challenge' : '', $no_method ? 'code_challenge_method' : '' ] ) );
         $this->log_event( 'pkce_params_missing', 'Sign-in request arrived without ' . $missing . '. If the AI app sends them, the host or a firewall may be removing them: run the Connection Doctor on the Royal MCP dashboard.', 302 );
     }
@@ -2016,6 +2037,6 @@ class Server {
 
     /** The real client IP, as logged (see Server::resolve_client_ip()). */
     private function get_client_ip() {
-        return \Royal_MCP\MCP\Server::resolve_client_ip();
+        return \Royal_MCP\MCP\Support\Client_IP::resolve();
     }
 }

@@ -15,15 +15,13 @@ $royal_mcp_url_https = preg_replace('/^http:/', 'https:', $royal_mcp_url);
 $royal_mcp_is_localhost = strpos($royal_mcp_url, 'localhost') !== false || strpos($royal_mcp_url, '127.0.0.1') !== false;
 
 // One-shot reveal: after activation or clicking Regenerate, the plaintext key
-// sits in a short-lived per-user transient. Read it and clear it in the same
+// is kept briefly for that user. Read it and clear it in the same
 // request so the same admin doesn't see it again on the next page load.
 $royal_mcp_reveal_key_uid = (int) get_current_user_id();
 $royal_mcp_reveal_key     = ( $royal_mcp_reveal_key_uid > 0 && 'safety' !== ( $royal_mcp_view ?? '' ) )
-    ? get_transient( 'royal_mcp_reveal_api_key_' . $royal_mcp_reveal_key_uid )
+    ? \Royal_MCP\MCP\Support\Durable::take( 'royal_mcp_reveal_api_key_' . $royal_mcp_reveal_key_uid )
     : false;
-if ( is_string( $royal_mcp_reveal_key ) && '' !== $royal_mcp_reveal_key ) {
-    delete_transient( 'royal_mcp_reveal_api_key_' . $royal_mcp_reveal_key_uid );
-} else {
+if ( ! is_string( $royal_mcp_reveal_key ) || '' === $royal_mcp_reveal_key ) {
     $royal_mcp_reveal_key = '';
 }
 $royal_mcp_has_stored_key = ! empty( $royal_mcp_settings['api_key_hash'] ) || ! empty( $royal_mcp_settings['api_key'] );

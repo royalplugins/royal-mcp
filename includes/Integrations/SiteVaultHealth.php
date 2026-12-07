@@ -410,6 +410,11 @@ class SiteVaultHealth {
 		if ( $out['encrypted'] && ! method_exists( $engine_class, 'validate_archive_file' ) ) {
 			return self::verify_reply( $out, 'unsupported_version', 'This SiteVault version cannot verify encrypted backups. Update SiteVault.' );
 		}
+		// A full check reads the whole archive, so a backup found intact is not checked again for ten minutes.
+		$recent = \Royal_MCP\MCP\Support\Durable::get( 'royal_mcp_sv_verified_' . $backup_id );
+		if ( is_array( $recent ) && ! empty( $recent['verified'] ) ) {
+			return Envelope::success( sprintf( 'Backup %d was checked in the last ten minutes and is intact.', $backup_id ), $recent + [ 'reused_recent_result' => true ] );
+		}
 		if ( function_exists( 'set_time_limit' ) ) {
 			@set_time_limit( 600 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- not allowed on some hosts
 		}
@@ -418,6 +423,7 @@ class SiteVaultHealth {
 			return self::verify_reply( $out, (string) $result->get_error_code(), (string) $result->get_error_message() );
 		}
 		$out['verified'] = true;
+		\Royal_MCP\MCP\Support\Durable::set( 'royal_mcp_sv_verified_' . $backup_id, $out, 10 * MINUTE_IN_SECONDS );
 		return Envelope::success( sprintf( 'Backup %d is intact%s.', $backup_id, $out['encrypted'] ? ' (decrypted and checked)' : '' ), $out );
 	}
 

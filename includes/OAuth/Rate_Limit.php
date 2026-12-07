@@ -10,7 +10,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * Each bucket is named by what it counts (an address, a client, a user) so
  * anonymous traffic, failed sign-ins and signed-in clients never share one
- * budget. Counting is atomic: with a persistent object cache it uses
+ * budget. Counting is atomic: with an object cache that keeps values between
+ * requests it uses
  * wp_cache_incr(), otherwise one options row per bucket updated by a single
  * INSERT ... ON DUPLICATE KEY UPDATE (value "window-start:count"). Rows of
  * buckets idle for an hour are swept. The Connection Doctor's own probe is
@@ -114,7 +115,7 @@ class Rate_Limit {
         $window = max( 1, (int) $window );
         $start  = self::window_start( $window );
         $retry  = max( 1, $start + $window - time() );
-        if ( wp_using_ext_object_cache() ) {
+        if ( \Royal_MCP\MCP\Support\Durable::cache_persists() ) {
             $key = md5( (string) $bucket ) . ':' . $start;
             wp_cache_add( $key, 0, self::GROUP, $window + 5 );
             $n = wp_cache_incr( $key, 1, self::GROUP );
@@ -161,7 +162,7 @@ class Rate_Limit {
         $window = max( 1, (int) $window );
         $start  = self::window_start( $window );
         $retry  = max( 1, $start + $window - time() );
-        if ( wp_using_ext_object_cache() ) {
+        if ( \Royal_MCP\MCP\Support\Durable::cache_persists() ) {
             return [ (int) wp_cache_get( md5( (string) $bucket ) . ':' . $start, self::GROUP ), $retry ];
         }
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- atomic counter row
@@ -178,7 +179,7 @@ class Rate_Limit {
      */
     public static function reset( $bucket, $window = self::WINDOW ) {
         global $wpdb;
-        if ( wp_using_ext_object_cache() ) {
+        if ( \Royal_MCP\MCP\Support\Durable::cache_persists() ) {
             wp_cache_delete( md5( (string) $bucket ) . ':' . self::window_start( max( 1, (int) $window ) ), self::GROUP );
             return;
         }

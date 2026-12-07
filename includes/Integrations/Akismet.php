@@ -62,7 +62,7 @@ class Akismet {
 			],
 			[
 				'name'        => 'akismet_get_stats',
-				'description' => 'Akismet\'s spam statistics for this site, fetched from Akismet\'s service the way its stats page does: spam blocked, legitimate comments, missed spam, false positives, accuracy (percent), estimated time saved (seconds) and a breakdown per period (up to ' . self::MAX_BREAKDOWN . ' periods). interval: 60-days, 6-months (default) or all. Makes one request to Akismet; when the service cannot be reached the reply says reachable: false. Needs an Akismet API key. Read-only. Users who can moderate comments.',
+				'description' => 'Akismet\'s spam statistics for this site, fetched from Akismet\'s service the way its stats page does: spam blocked, legitimate comments, missed spam, false positives, accuracy (percent), estimated time saved (seconds) and a breakdown per period (up to ' . self::MAX_BREAKDOWN . ' periods). interval: 60-days, 6-months (default) or all. Makes one request to Akismet; when the service cannot be reached the reply says reachable: false. Needs an Akismet API key. Read-only. Administrators only.',
 				'inputSchema' => [
 					'type'                 => 'object',
 					'properties'           => [
@@ -105,6 +105,9 @@ class Akismet {
 
 			case 'akismet_get_stats':
 				self::only_args( $args, [ 'interval' ] );
+				if ( ! current_user_can( 'manage_options' ) ) {
+					throw new Tool_Refusal( 'insufficient_caps', 'You do not have permission to view the Akismet statistics: it needs an administrator.' );
+				}
 				$interval = '6-months';
 				if ( array_key_exists( 'interval', $args ) ) {
 					if ( ! is_string( $args['interval'] ) || ! in_array( $args['interval'], self::INTERVALS, true ) ) {

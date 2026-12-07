@@ -127,6 +127,10 @@ function royal_mcp_uninstall_site() {
     // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
     $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE '_transient_royal_mcp_auth_header_probe_%' OR option_name LIKE '_transient_timeout_royal_mcp_auth_header_probe_%'");
 
+    // Short-lived values kept as option rows (one-use tokens, preview links, counters).
+    // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+    $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE 'royal\_mcp\_keep\_%'");
+
     // One-shot api_key reveal transients (per-user, 15 min TTL).
     // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
     $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE '_transient_royal_mcp_reveal_api_key_%' OR option_name LIKE '_transient_timeout_royal_mcp_reveal_api_key_%'");
@@ -231,6 +235,7 @@ function royal_mcp_uninstall_site() {
         delete_option( 'royal_mcp_site_context' );
         delete_option('royal_mcp_abilities_registration_enabled');
         delete_option('royal_mcp_client_access');
+        delete_option('royal_mcp_new_client_access');
         delete_option('royal_mcp_app_password_seen');
         delete_option('royal_mcp_app_password_blocked');
         delete_option('royal_mcp_php_errors');

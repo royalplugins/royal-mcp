@@ -524,7 +524,7 @@ class GuardPressControls {
 					$target['earlier_block_not_restored'] = true;
 				}
 			}
-			if ( ! $restored && ! self::lift_lockout( $ip ) ) {
+			if ( ! $restored && ! self::drop_lockout_row( (string) ( $now['ip'] ?? $ip ) ) && ! self::drop_lockout_row( $ip ) ) {
 				return $gone;
 			}
 		}
@@ -564,16 +564,15 @@ class GuardPressControls {
 		return is_int( $changed ) && $changed > 0;
 	}
 
-	/** Remove the lockout row for $ip through GuardPress's brute-force module. */
-	private static function lift_lockout( $ip ) {
-		if ( ! class_exists( 'GuardPress_Brute_Force_Protection' ) ) {
-			return false;
+	/** Remove only the lockout row of $ip; the address's failed-attempt history stays as it is. */
+	private static function drop_lockout_row( $ip ) {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- GuardPress's own block table, its cache flushed below
+		$gone = $wpdb->delete( $wpdb->prefix . 'gp_ip_blocklist', [ 'ip_address' => (string) $ip ], [ '%s' ] );
+		if ( is_callable( [ 'GuardPress_Utilities', 'flush_ip_block_cache' ] ) ) {
+			\GuardPress_Utilities::flush_ip_block_cache( (string) $ip );
 		}
-		$module = ( class_exists( 'GuardPress' ) && is_callable( [ 'GuardPress', 'get_instance' ] ) ) ? \GuardPress::get_instance()->get_module( 'brute-force' ) : null;
-		if ( ! is_object( $module ) || ! is_callable( [ $module, 'unblock_ip' ] ) ) {
-			$module = new \GuardPress_Brute_Force_Protection();
-		}
-		return (bool) $module->unblock_ip( $ip );
+		return is_int( $gone ) && $gone > 0;
 	}
 
 	// ==================== gp_get_hardening ====================

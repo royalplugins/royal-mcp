@@ -211,7 +211,7 @@ class Relevanssi {
 			}
 			$types = [];
 			foreach ( $args['post_types'] as $t ) {
-				if ( ! is_string( $t ) || ! post_type_exists( sanitize_key( $t ) ) ) {
+				if ( ! is_string( $t ) || ! post_type_exists( sanitize_key( $t ) ) || ! \Royal_MCP\MCP\Support\Post_Access::can_query_type( sanitize_key( $t ) ) ) {
 					throw new \Exception( 'Unknown post type in post_types. Use wp_get_post_types to list them.' );
 				}
 				$types[] = sanitize_key( $t );
@@ -239,7 +239,7 @@ class Relevanssi {
 		foreach ( (array) $posts as $hit ) {
 			$id = is_object( $hit ) && isset( $hit->ID ) ? (int) $hit->ID : ( is_numeric( $hit ) ? (int) $hit : 0 );
 			$post = $id > 0 ? get_post( $id ) : null;
-			if ( ! $post || ! current_user_can( 'read_post', $id ) || post_password_required( $post ) ) {
+			if ( ! $post || ! \Royal_MCP\MCP\Support\Post_Access::can_read_content( $post ) || post_password_required( $post ) ) {
 				$hidden++;
 				continue;
 			}

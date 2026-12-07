@@ -164,6 +164,7 @@ class WooCommerce {
 					'type'       => 'object',
 					'properties' => [
 						'customer_id'    => [ 'type' => 'integer', 'description' => 'Optional WP user ID for the customer. Omit to create a guest order.' ],
+						'allow_negative_fee' => [ 'type' => 'boolean', 'description' => 'Allow a fee line with a negative total (a discount). Default false.' ],
 						'billing'        => [ 'type' => 'object', 'additionalProperties' => true, 'description' => 'Billing address: first_name, last_name, address_1, address_2, city, state, postcode, country, email, phone.' ],
 						'shipping'       => [ 'type' => 'object', 'additionalProperties' => true, 'description' => 'Shipping address (same shape as billing, minus email/phone).' ],
 						'line_items'     => [
@@ -1304,10 +1305,36 @@ class WooCommerce {
 				if ( null !== $co_unpaid ) {
 					return $co_unpaid;
 				}
+				// Everything a caller can get wrong is checked before the order exists, so a refusal leaves nothing behind.
+				if ( ! empty( $args['customer_id'] ) ) {
+					$co_customer = \Royal_MCP\MCP\Support\Post_Access::id_value( $args['customer_id'] );
+					if ( null === $co_customer || ! get_userdata( $co_customer ) ) {
+						throw new \Exception( 'customer_id is not a user on this site. Omit it for a guest order.' );
+					}
+				}
+				foreach ( [ 'shipping_lines' => 'shipping line', 'fee_lines' => 'fee line' ] as $co_lines_key => $co_lines_name ) {
+					foreach ( ( ! empty( $args[ $co_lines_key ] ) && is_array( $args[ $co_lines_key ] ) ) ? $args[ $co_lines_key ] : [] as $co_line ) {
+						if ( ! is_array( $co_line ) || ! isset( $co_line['total'] ) ) {
+							continue;
+						}
+						if ( ! is_numeric( $co_line['total'] ) ) {
+							throw new \Exception( esc_html( 'The total of a ' . $co_lines_name . ' must be a number.' ) );
+						}
+						if ( (float) $co_line['total'] < 0 && ( 'fee_lines' !== $co_lines_key || true !== ( $args['allow_negative_fee'] ?? null ) ) ) {
+							throw new \Exception( esc_html( 'fee_lines' === $co_lines_key ? 'A fee line with a negative total lowers what the customer pays. Pass allow_negative_fee: true only if the user asked for that discount.' : 'The total of a shipping line cannot be negative.' ) );
+						}
+					}
+				}
+				foreach ( ( ! empty( $args['meta_data'] ) && is_array( $args['meta_data'] ) ) ? $args['meta_data'] : [] as $co_meta ) {
+					if ( is_array( $co_meta ) && isset( $co_meta['value'] ) && ! is_scalar( $co_meta['value'] ) ) {
+						throw new \Exception( 'An order meta value must be text, a number or true / false.' );
+					}
+				}
 				$new_order = wc_create_order();
 				if ( is_wp_error( $new_order ) ) {
 					throw new \Exception( 'wc_create_order failed: ' . esc_html( $new_order->get_error_message() ) );
 				}
+				try {
 				// Add line items with pre-validation on variation_id belonging to product_id.
 				foreach ( $line_items as $item ) {
 					$product_id   = isset( $item['product_id'] ) ? (int) $item['product_id'] : 0;
@@ -1364,7 +1391,8 @@ class WooCommerce {
 							if ( \Royal_MCP\MCP\Support\Protected_Meta::is_protected_key( $order_meta_key ) ) {
 								throw new \Exception( 'Order meta key ' . esc_html( $order_meta_key ) . ' is protected and cannot be written.' );
 							}
-							$new_order->update_meta_data( $order_meta_key, $meta['value'] ?? '' );
+							$co_meta_value = $meta['value'] ?? '';
+							$new_order->update_meta_data( $order_meta_key, is_string( $co_meta_value ) && ! current_user_can( 'unfiltered_html' ) ? wp_kses_post( $co_meta_value ) : $co_meta_value );
 						}
 					}
 				}
@@ -1381,6 +1409,11 @@ class WooCommerce {
 						$new_order->save();
 					}
 				);
+				} catch ( \Throwable $co_failed ) {
+					// An order that could not be completed is not left behind.
+					$new_order->delete( true );
+					throw $co_failed;
+				}
 				$co_email_sent = false;
 				if ( isset( $args['send_emails'] ) && true === self::bool_arg( $args['send_emails'] ) ) {
 					$mailer = \WC()->mailer();
@@ -1747,6 +1780,13 @@ class WooCommerce {
 					throw new \Exception( 'note is required.' );
 				}
 				$an_is_customer = ! empty( $args['customer_note'] );
+				// A note to the customer is emailed to them, so it goes out as plain text.
+				if ( $an_is_customer ) {
+					$an_text = trim( sanitize_textarea_field( wp_strip_all_tags( (string) $args['note'] ) ) );
+					if ( '' === $an_text ) {
+						throw new \Exception( 'note is required.' );
+					}
+				}
 				$an_note_id     = (int) $an_order->add_order_note( $an_text, $an_is_customer ? 1 : 0 );
 				if ( $an_note_id <= 0 ) {
 					throw new \Exception( 'add_order_note returned 0 — note was not persisted.' );
@@ -3593,11 +3633,10 @@ class WooCommerce {
 		$want = self::coupon_confirm_token( $tool, $args );
 		$key  = 'royal_mcp_wc_confirm_' . md5( $want );
 		$sent = isset( $args['confirm_token'] ) && is_string( $args['confirm_token'] ) ? $args['confirm_token'] : '';
-		if ( '' !== $sent && hash_equals( $want, $sent ) && false !== get_transient( $key ) ) {
-			delete_transient( $key );
+		if ( '' !== $sent && hash_equals( $want, $sent ) && false !== \Royal_MCP\MCP\Support\Durable::take( $key ) ) {
 			return null;
 		}
-		set_transient( $key, 1, self::COUPON_CONFIRM_TTL ); // audit:transient-ttl-only -- one confirm round trip
+		\Royal_MCP\MCP\Support\Durable::set( $key, 1, self::COUPON_CONFIRM_TTL );
 		return Envelope::error(
 			'confirm_required',
 			sprintf( 'This coupon carries a high liability (%s). Show the user exactly what it does, then call again with the same arguments plus confirm_token within %d minutes. Nothing was changed.', implode( '; ', $reasons ), (int) ( self::COUPON_CONFIRM_TTL / 60 ) ),
