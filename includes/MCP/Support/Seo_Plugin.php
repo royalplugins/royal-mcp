@@ -81,8 +81,8 @@ class Seo_Plugin {
 	 * Post meta key for each field wp_update_seo_meta routes, per plugin.
 	 * noindex and slug are handled separately (NOINDEX_KEYS, post_name).
 	 *
-	 * AIOSEO and SEObolt omit og_*: they store Open Graph data in different
-	 * shapes (AIOSEO in its own table, SEObolt reusing the core fields).
+	 * AIOSEO omits og_* (it keeps Open Graph data in its own table). SEObolt has
+	 * og_title and og_description only when its social output is loaded.
 	 * AIOSEO's authoritative storage is the wp_aioseo_posts table; the post
 	 * meta rows below are its import bridge and stay for callers that rely on
 	 * them, while its twitter_* fields are left out so they report as
@@ -91,7 +91,7 @@ class Seo_Plugin {
 	 * @return array<string, array<string, string>>
 	 */
 	public static function field_maps() {
-		return [
+		$maps = [
 			'yoast'    => [
 				'title'               => '_yoast_wpseo_title',
 				'description'         => '_yoast_wpseo_metadesc',
@@ -136,6 +136,11 @@ class Seo_Plugin {
 				'twitter_image'       => '_seobolt_twitter_image',
 			],
 		];
+		if ( class_exists( 'SEObolt_Social_Meta' ) ) {
+			$maps['seobolt']['og_title']       = '_seobolt_og_title';
+			$maps['seobolt']['og_description'] = '_seobolt_og_description';
+		}
+		return $maps;
 	}
 
 	/** Fields beyond the text map: social images by URL or media ID, canonical URL, nofollow and primary category. */

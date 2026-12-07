@@ -85,10 +85,10 @@ final class WriteVerifier {
             $before_val = $before[ $field ] ?? null;
             $actual_val = $actual[ $field ] ?? null;
 
-            if ( $actual_val === $intended ) {
+            if ( self::same( $actual_val, $intended ) ) {
                 // Write applied as requested.
                 $applied[ $field ] = $actual_val;
-            } elseif ( $actual_val === $before_val && $intended !== $before_val ) {
+            } elseif ( self::same( $actual_val, $before_val ) && ! self::same( $intended, $before_val ) ) {
                 // Value didn't move — write silently dropped.
                 $silent_drops[ $field ] = [
                     'requested' => $intended,
@@ -120,6 +120,91 @@ final class WriteVerifier {
             'input_mangled'   => $input_mangled,
             'applied'         => $applied,
         ];
+    }
+
+    /**
+     * Whether two values are the same: identical, or arrays holding the same
+     * entries in any key order (a sanitizer may rebuild an array it saves).
+     *
+     * @param mixed $a First value.
+     * @param mixed $b Second value.
+     * @return bool
+     */
+    public static function same( $a, $b ) {
+        if ( $a === $b ) {
+            return true;
+        }
+        if ( ! is_array( $a ) || ! is_array( $b ) || count( $a ) !== count( $b ) ) {
+            return false;
+        }
+        foreach ( $a as $k => $v ) {
+            if ( ! array_key_exists( $k, $b ) || ! self::same( $v, $b[ $k ] ) ) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * An option as its row holds it now, read from the database without the
+     * object cache and without read filters.
+     *
+     * @param string $name Option name.
+     * @return array{found:bool,value:mixed}
+     */
+    public static function stored_option( $name ) {
+        global $wpdb;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the stored row is the point: no cache, no filter
+        $raw = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s LIMIT 1", (string) $name ) );
+        return [
+            'found' => null !== $raw,
+            'value' => null !== $raw ? maybe_unserialize( $raw ) : null,
+        ];
+    }
+
+    /**
+     * One meta value as its row holds it now (the first row of the key), read
+     * from the database without the object cache and without read filters.
+     *
+     * @param string $type      post | term | user | comment.
+     * @param int    $object_id Object ID.
+     * @param string $meta_key  Meta key.
+     * @return array{found:bool,value:mixed}
+     */
+    public static function stored_meta( $type, $object_id, $meta_key ) {
+        global $wpdb;
+        $table  = _get_meta_table( (string) $type );
+        $column = sanitize_key( $type . '_id' );
+        $order  = 'user' === $type ? 'umeta_id' : 'meta_id';
+        if ( ! $table ) {
+            return [ 'found' => false, 'value' => null ];
+        }
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table and column names come from WordPress, values are prepared
+        $raw = $wpdb->get_var( $wpdb->prepare( "SELECT meta_value FROM {$table} WHERE {$column} = %d AND meta_key = %s ORDER BY {$order} ASC LIMIT 1", (int) $object_id, (string) $meta_key ) );
+        return [
+            'found' => null !== $raw,
+            'value' => null !== $raw ? maybe_unserialize( $raw ) : null,
+        ];
+    }
+
+    /**
+     * The value to judge a write by. A read made right after a write can come
+     * back unchanged when other code answers reads with a value it remembered.
+     * When the read still equals the value from before the write but the
+     * stored row has changed, the stored row is used.
+     *
+     * @param mixed $read          What the normal read returned after the write.
+     * @param mixed $before        What the normal read returned before the write.
+     * @param array $stored_before stored_option() / stored_meta() from before the write.
+     * @param array $stored_after  The same call made after the write.
+     * @return mixed
+     */
+    public static function read_back( $read, $before, array $stored_before, array $stored_after ) {
+        if ( ! self::same( $read, $before ) || empty( $stored_after['found'] ) ) {
+            return $read;
+        }
+        $changed = empty( $stored_before['found'] ) || ! self::same( $stored_before['value'], $stored_after['value'] );
+        return $changed ? $stored_after['value'] : $read;
     }
 
     /** Exception code of the "silently dropped" error, so callers can tell it apart. */

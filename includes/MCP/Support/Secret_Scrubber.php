@@ -258,6 +258,10 @@ final class Secret_Scrubber {
 		if ( self::is_slot_key_name( $key_lc ) ) {
 			return false;
 		}
+		// This plugin's own error codes that name a token; the text after them is a message, not a credential.
+		if ( 1 === preg_match( '/^(?:(?:commit|confirm)_token_(?:invalid|consumed|corrupt|arg_mismatch)|token_(?:not_found|expired|consumed))$/', $key_lc ) ) {
+			return false;
+		}
 		// Keys that are public by design: CAPTCHA site keys, publishable payment keys.
 		if ( self::is_public_key_name( $key_lc ) ) {
 			return false;
@@ -953,9 +957,18 @@ final class Secret_Scrubber {
 			&& preg_match( '/[A-Z]/', $value ) && preg_match( '/[a-z]/', $value ) && preg_match( '/\d/', $value );
 	}
 
-	/** Whether a string is a stored password hash: phpass, bcrypt (also WordPress's prefixed form), crypt or Argon2. */
+	/** Whether a string is a stored password hash: phpass, bcrypt (also WordPress's prefixed form), WordPress's generic hash, crypt or Argon2. */
 	private static function is_password_hash( $value ) {
-		return 1 === preg_match( '/^(?:\$[PHS]\$[.\/0-9A-Za-z]{30,}|(?:\$wp)?\$2[abxy]\$\d{2}\$[.\/0-9A-Za-z]{53}|\$argon2(?:i|d|id)\$\S+|\$[156]\$\S{8,})\z/', trim( (string) $value ) );
+		return 1 === preg_match( '/^(?:\$[PHS]\$[.\/0-9A-Za-z]{30,}|(?:\$wp)?\$2[abxy]\$\d{2}\$[.\/0-9A-Za-z]{53}|\$generic\$[A-Za-z0-9_\-]{20,}|\$argon2(?:i|d|id)\$\S+|\$[156]\$\S{8,})\z/', trim( (string) $value ) );
+	}
+
+	/**
+	 * Whether a value has the form of one of Royal MCP's own references (an undo token or a
+	 * change id): lowercase hex of exactly 20, 32 or 64 characters, or a placeholder word in
+	 * capitals that says no token was issued.
+	 */
+	public static function is_own_reference( $value ) {
+		return is_string( $value ) && 1 === preg_match( '/^(?:[a-f0-9]{20}|[a-f0-9]{32}|[a-f0-9]{64}|[A-Z]{2,12}(?:_[A-Z]{2,12}){0,4})\z/', $value );
 	}
 
 	/**
@@ -1113,7 +1126,18 @@ final class Secret_Scrubber {
 			return self::hidden();
 		}
 		if ( '' !== $key_hint && in_array( $key_hint, $opts['skip_keys'], true ) ) {
-			return $value;
+			if ( self::is_own_reference( $value ) ) {
+				return $value;
+			}
+			// An undo block keeps its token; its other fields are checked like any others.
+			if ( is_array( $value ) && isset( $value['token'] ) && self::is_own_reference( $value['token'] ) ) {
+				$rest = self::walk( array_diff_key( $value, [ 'token' => true ] ), $key_hint, $opts, $depth + 1 );
+				$kept = [];
+				foreach ( $value as $k => $v ) {
+					$kept[ $k ] = 'token' === $k ? $v : ( is_array( $rest ) && array_key_exists( $k, $rest ) ? $rest[ $k ] : self::hidden() );
+				}
+				return $kept;
+			}
 		}
 		if ( self::name_is_secret( $key_hint, $opts ) ) {
 			$opens = self::opens_blocks( $key_hint );
@@ -1311,6 +1335,18 @@ final class Secret_Scrubber {
 				continue;
 			}
 			$out[ $k ] = self::walk( $v, is_int( $k ) ? $item_hint : (string) $k, $opts, $depth + 1 );
+		}
+		// A key that is itself a credential (a list keyed by API key) is not returned as a key.
+		foreach ( array_keys( $out ) as $k ) {
+			if ( is_string( $k ) && strlen( $k ) >= 8 && self::is_strong_secret_value( $k ) ) {
+				$held = $out[ $k ];
+				unset( $out[ $k ] );
+				$name = self::hidden();
+				for ( $n = 2; array_key_exists( $name, $out ); $n++ ) {
+					$name = self::hidden() . ' ' . $n;
+				}
+				$out[ $name ] = $held;
+			}
 		}
 		return $out;
 	}

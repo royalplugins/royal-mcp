@@ -69,10 +69,10 @@ class Pro_Notice {
         ?>
         <div class="notice notice-info royal-mcp-pro-notice" style="padding: 14px 18px; background: #eff6ff; border-left-color: #1d4ed8;">
             <p style="margin: 0 0 6px; font-size: 14px;">
-                <strong><?php esc_html_e( '560+ MCP tools. One connection.', 'royal-mcp' ); ?></strong>
+                <strong><?php esc_html_e( '600+ MCP tools. One connection.', 'royal-mcp' ); ?></strong>
             </p>
             <p style="margin: 0 0 12px;">
-                <?php esc_html_e( 'Royal MCP Pro gives your AI more than 560 MCP tools: bulk work, site admin, Elementor Pro and WooCommerce depth, an audit log and a longer undo history. With Royally the same connection also reaches your other sites and the services you run them with, instead of a connector per app. The Royal MCP Pro plugin is included: Royally is a hybrid plugin and cloud solution.', 'royal-mcp' ); ?>
+                <?php esc_html_e( 'Royal MCP Pro gives your AI more than 600 MCP tools: bulk work, site admin, Elementor Pro and WooCommerce depth, an audit log and a longer undo history. With Royally the same connection also reaches your other sites and the services you run them with, instead of a connector per app. The Royal MCP Pro plugin is included: Royally is a hybrid plugin and cloud solution.', 'royal-mcp' ); ?>
             </p>
             <p style="margin: 0;">
                 <a href="<?php echo esc_url( $pro_url ); ?>" target="_blank" rel="noopener noreferrer" class="button button-primary" style="background:#1d4ed8;border-color:#1e40af;color:#fff;"><?php esc_html_e( 'See Royal MCP Pro', 'royal-mcp' ); ?></a>

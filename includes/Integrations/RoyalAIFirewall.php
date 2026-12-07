@@ -478,6 +478,16 @@ class RoyalAIFirewall {
 	}
 
 	/** Reply of raif_set_bot_policy, with an undo token that puts the bot's earlier policy back. */
+	/** A note for the reply when a paywall address is on another host than this site. */
+	private static function offsite_paywall_note( $url ) {
+		$host = strtolower( (string) wp_parse_url( (string) $url, PHP_URL_HOST ) );
+		$own  = strtolower( (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
+		if ( '' === $host || $host === $own ) {
+			return '';
+		}
+		return sprintf( 'The paywall address is on another site (%s): bots under this policy are sent there. Confirm with the user that this is the address they meant.', $host );
+	}
+
 	private static function single_policy_reply( $bot_id, $policy, $previous_action, $prior_row ) {
 		$after_row = self::policy_row( $bot_id );
 		$struct    = [
@@ -486,6 +496,10 @@ class RoyalAIFirewall {
 			'policy'          => $policy,
 			'previous_policy' => $previous_action,
 		];
+		$offsite = self::offsite_paywall_note( is_array( $after_row ) ? (string) ( $after_row['paywall_url'] ?? '' ) : '' );
+		if ( '' !== $offsite ) {
+			$struct['warnings'] = [ $offsite ];
+		}
 		$undo = null;
 		if ( $prior_row !== $after_row ) {
 			$undo = \Royal_MCP\MCP\Undo_Store::store( [
@@ -773,6 +787,18 @@ class RoyalAIFirewall {
 	}
 
 	private static function policies_reply( $text, array $struct, array $undo_items ) {
+		$offsite = [];
+		foreach ( (array) ( $struct['results'] ?? [] ) as $one ) {
+			if ( is_array( $one ) && in_array( (string) ( $one['status'] ?? '' ), [ 'changed', 'would_change' ], true ) && is_array( $one['after'] ?? null ) ) {
+				$note = self::offsite_paywall_note( (string) ( $one['after']['paywall_url'] ?? '' ) );
+				if ( '' !== $note ) {
+					$offsite[ $note ] = $note;
+				}
+			}
+		}
+		if ( $offsite ) {
+			$struct['warnings'] = array_values( array_merge( (array) ( $struct['warnings'] ?? [] ), $offsite ) );
+		}
 		$undo = null;
 		if ( ! $struct['dry_run'] && $undo_items ) {
 			$undo = \Royal_MCP\MCP\Undo_Store::store( [

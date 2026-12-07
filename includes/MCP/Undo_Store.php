@@ -41,6 +41,10 @@ class Undo_Store {
      * (owner, expiry, summary), so listings stay small.
      */
     private static function encode( array $data, string $token ): string {
+        // Stored only when it can be kept exactly: no undo rather than one that restores something else.
+        if ( false === json_encode( $data ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.json_encode_json_encode -- the fallback of wp_json_encode would rewrite the data
+            return '';
+        }
         $whole = base64_encode( gzcompress( (string) wp_json_encode( $data ), 9 ) );
         self::delete_parts( $token );
         if ( strlen( $whole ) <= self::PART_BYTES || ! isset( $data['pre_op_state'] ) ) {
@@ -525,7 +529,11 @@ class Undo_Store {
         }
         $data['undone_at'] = time();
         $data['undone_by'] = (int) get_current_user_id();
-        return update_option( self::OPTION_PREFIX . $token, self::encode( $data, $token ), false );
+        $next = self::encode( $data, $token );
+        if ( '' === $next ) {
+            return self::delete( $token );
+        }
+        return update_option( self::OPTION_PREFIX . $token, $next, false );
     }
 
     /**

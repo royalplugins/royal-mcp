@@ -111,7 +111,7 @@ class Site_Context {
 
 	/** The text as a client receives it. */
 	public static function for_client() {
-		return self::mask( self::get() );
+		return (string) Secret_Scrubber::scrub_text( self::mask( self::get() ), 'content' );
 	}
 
 	/** How many parts of the saved text a client receives masked. */

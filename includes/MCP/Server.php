@@ -65,6 +65,10 @@ use Royal_MCP\Integrations\JetEngine as JetEngineIntegration;
 use Royal_MCP\Integrations\FluentSMTP as FluentSMTPIntegration;
 use Royal_MCP\Integrations\MC4WP as MC4WPIntegration;
 use Royal_MCP\Integrations\Akismet as AkismetIntegration;
+use Royal_MCP\Integrations\LimitLoginAttempts as LimitLoginAttemptsIntegration;
+use Royal_MCP\Integrations\Loginizer as LoginizerIntegration;
+use Royal_MCP\Integrations\AllInOneSecurity as AllInOneSecurityIntegration;
+use Royal_MCP\Integrations\Forminator as ForminatorIntegration;
 use Royal_MCP\Integrations\FluentForms as FluentFormsIntegration;
 use Royal_MCP\Integrations\Elementor_Coexistence;
 
@@ -476,6 +480,7 @@ class Server {
 
     /** Reads whose names don't start with a read verb. */
     const READ_ONLY_TOOLS = [
+        'llar_check_ip', 'loginizer_check_ip',
         'royal_mcp_connection_health',
         'royal_mcp_pro_diagnostics',
         'divi_library_get',
@@ -988,7 +993,7 @@ class Server {
         'tablepress_' => 'TablePress', 'snippets_' => 'Code Snippets', 'complianz_' => 'Complianz', 'wpcode_' => 'WPCode',
         'relevanssi_' => 'Relevanssi', 'ninjaforms_' => 'Ninja Forms', 'fluentform_' => 'Fluent Forms', 'formforge_' => 'FormForge',
         'rafp_' => 'Royal Affiliate', 'mailpoet_' => 'MailPoet', 'image_optimisation_' => 'Image optimisation', 'rsssl_' => 'Really Simple Security',
-        'wpo_' => 'WP-Optimize', 'wpmailsmtp_' => 'WP Mail SMTP', 'akismet_' => 'Akismet', 'spectra_' => 'Spectra',
+        'wpo_' => 'WP-Optimize', 'wpmailsmtp_' => 'WP Mail SMTP', 'akismet_' => 'Akismet', 'llar_' => 'Limit Login Attempts Reloaded', 'loginizer_' => 'Loginizer', 'aios_' => 'All-In-One Security', 'forminator_' => 'Forminator', 'spectra_' => 'Spectra',
         'jetengine_' => 'JetEngine', 'fluentsmtp_' => 'FluentSMTP', 'mc4wp_' => 'Mailchimp for WP',
         'wprocket_' => 'WP Rocket', 'wpfc_' => 'WP Fastest Cache', 'sgo_' => 'SiteGround Speed Optimizer', 'autoptimize_' => 'Autoptimize',
         'redis_' => 'Redis Object Cache', 'breeze_' => 'Breeze',
@@ -1383,7 +1388,10 @@ class Server {
         }
 
         if ( '' !== (string) $request->get_header('X-Royal-MCP-API-Key') ) {
-            self::note_legacy_api_key_header();
+            // Only a real key in the old header means one of the site's own connections needs updating.
+            if ( true === $this->validate_api_key_value( (string) $request->get_header('X-Royal-MCP-API-Key') ) ) {
+                self::note_legacy_api_key_header();
+            }
             return new \WP_REST_Response( [
                 'error'             => 'invalid_request',
                 'error_description' => 'The X-Royal-MCP-API-Key header is no longer accepted. Send the API key as Authorization: Bearer <your API key>.',
@@ -1402,9 +1410,9 @@ class Server {
      * the last use), and marks the reply with a Deprecation header.
      */
     private static function note_legacy_api_key_header() {
-        $seen = (int) get_transient( self::LEGACY_KEY_HEADER_SEEN );
+        $seen = (int) \Royal_MCP\MCP\Support\Durable::get( self::LEGACY_KEY_HEADER_SEEN );
         if ( $seen < time() - HOUR_IN_SECONDS ) {
-            set_transient( self::LEGACY_KEY_HEADER_SEEN, time(), 14 * DAY_IN_SECONDS ); // audit:transient-ttl-only -- last-use signal, meant to expire 14 days after the header stops being sent
+            \Royal_MCP\MCP\Support\Durable::set( self::LEGACY_KEY_HEADER_SEEN, time(), 14 * DAY_IN_SECONDS ); // audit:transient-ttl-only -- last-use signal, meant to expire 14 days after the header stops being sent
         }
         add_filter( 'rest_post_dispatch', static function ( $response ) {
             if ( $response instanceof \WP_HTTP_Response ) {
@@ -1691,88 +1699,15 @@ class Server {
      * @return string Real client IP, or 127.0.0.1 if nothing usable.
      */
     public static function resolve_client_ip() {
-        return self::resolve_client_ip_now();
+        return \Royal_MCP\MCP\Support\Client_IP::resolve();
     }
 
-    /** Cloudflare's published edge ranges (cloudflare.com/ips); a site can update them with royal_mcp_cloudflare_ranges. */
-    const CLOUDFLARE_RANGES = [
-        '173.245.48.0/20', '103.21.244.0/22', '103.22.200.0/22', '103.31.4.0/22', '141.101.64.0/18', '108.162.192.0/18',
-        '190.93.240.0/20', '188.114.96.0/20', '197.234.240.0/22', '198.41.128.0/17', '162.158.0.0/15', '104.16.0.0/13',
-        '104.24.0.0/14', '172.64.0.0/13', '131.0.72.0/22',
-        '2400:cb00::/32', '2606:4700::/32', '2803:f800::/32', '2405:b500::/32', '2405:8100::/32', '2a06:98c0::/29', '2c0f:f248::/32',
-    ];
+    /** Cloudflare's published edge ranges; see Client_IP. */
+    const CLOUDFLARE_RANGES = \Royal_MCP\MCP\Support\Client_IP::CLOUDFLARE_RANGES;
 
     /** Whether an address is inside one of Cloudflare's edge ranges. */
     public static function is_cloudflare_ip( $ip ) {
-        $bin = @inet_pton( (string) $ip ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- an unparsable address is simply not Cloudflare's
-        if ( false === $bin ) {
-            return false;
-        }
-        if ( 16 === strlen( $bin ) && str_repeat( "\0", 10 ) . "\xff\xff" === substr( $bin, 0, 12 ) ) {
-            $bin = substr( $bin, 12 ); // IPv4-mapped address (::ffff:a.b.c.d) as some dual-stack servers report it
-        }
-        foreach ( (array) apply_filters( 'royal_mcp_cloudflare_ranges', self::CLOUDFLARE_RANGES ) as $cidr ) {
-            $parts = explode( '/', (string) $cidr, 2 );
-            $net   = @inet_pton( $parts[0] ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
-            if ( false === $net || strlen( $net ) !== strlen( $bin ) ) {
-                continue;
-            }
-            $bits  = isset( $parts[1] ) ? (int) $parts[1] : strlen( $bin ) * 8;
-            $bytes = intdiv( $bits, 8 );
-            if ( substr( $bin, 0, $bytes ) !== substr( $net, 0, $bytes ) ) {
-                continue;
-            }
-            $rest = $bits % 8;
-            if ( 0 === $rest || ( ( ord( $bin[ $bytes ] ) ^ ord( $net[ $bytes ] ) ) & ( 0xFF << ( 8 - $rest ) ) & 0xFF ) === 0 ) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static function resolve_client_ip_now() {
-        // CF-Connecting-IP is only meaningful when Cloudflare's edge is the
-        // last hop before origin. Any request path that reaches origin
-        // directly can spoof both CF-Connecting-IP and CF-Ray, so header
-        // presence alone is not proof that CF is actually fronting the
-        // request. It is trusted when the connection itself comes from one of
-        // Cloudflare's edge ranges (is_cloudflare_ip), or when a site says so
-        // with royal_mcp_trust_cloudflare_ip or lists the address in the
-        // trusted-proxies list also used by X-Forwarded-For below.
-        $cf_ip           = isset($_SERVER['HTTP_CF_CONNECTING_IP']) ? sanitize_text_field(wp_unslash($_SERVER['HTTP_CF_CONNECTING_IP'])) : '';
-        $trusted_proxies = (array) apply_filters('royal_mcp_trusted_proxies', []);
-        $remote_addr     = isset($_SERVER['REMOTE_ADDR']) ? sanitize_text_field(wp_unslash($_SERVER['REMOTE_ADDR'])) : '';
-        // A request that reaches the site from Cloudflare's own published addresses is
-        // Cloudflare's: its CF-Connecting-IP is trusted with no setting. Anyone else who
-        // sends the header directly is not trusted.
-        $trust_cf        = apply_filters('royal_mcp_trust_cloudflare_ip', self::is_cloudflare_ip( $remote_addr ))
-                           || ( ! empty( $trusted_proxies ) && in_array( $remote_addr, $trusted_proxies, true ) );
-        if ('' !== $cf_ip && $trust_cf && filter_var($cf_ip, FILTER_VALIDATE_IP)) {
-            return $cf_ip;
-        }
-
-        // X-Forwarded-For: only trust when caller opts in via the trusted-proxies
-        // filter (list of upstream proxy IPs whose XFF header we accept).
-        // Variables declared above so no redeclaration.
-        // Each proxy appends the address it received the request from, so the
-        // header is read from the right: the first hop that is not one of the
-        // trusted proxies is the client. Hops further left were written by the
-        // client itself and are not trusted.
-        if (!empty($trusted_proxies) && in_array($remote_addr, $trusted_proxies, true)) {
-            $xff = isset($_SERVER['HTTP_X_FORWARDED_FOR']) ? sanitize_text_field(wp_unslash($_SERVER['HTTP_X_FORWARDED_FOR'])) : '';
-            $hops = '' !== $xff ? array_reverse(array_map('trim', explode(',', $xff))) : [];
-            foreach ($hops as $hop) {
-                if (in_array($hop, $trusted_proxies, true)) {
-                    continue;
-                }
-                if (filter_var($hop, FILTER_VALIDATE_IP)) {
-                    return $hop;
-                }
-                break;
-            }
-        }
-
-        return '' !== $remote_addr ? $remote_addr : '127.0.0.1';
+        return \Royal_MCP\MCP\Support\Client_IP::is_cloudflare_ip( $ip );
     }
 
     /** The budget of the last rate-limit check this request; sent back as RateLimit-* headers. */
@@ -3232,6 +3167,10 @@ class Server {
         $tools = array_merge( $tools, FluentSMTPIntegration::get_tools() );
         $tools = array_merge( $tools, MC4WPIntegration::get_tools() );
         $tools = array_merge( $tools, AkismetIntegration::get_tools() );
+        $tools = array_merge( $tools, LimitLoginAttemptsIntegration::get_tools() );
+        $tools = array_merge( $tools, LoginizerIntegration::get_tools() );
+        $tools = array_merge( $tools, AllInOneSecurityIntegration::get_tools() );
+        $tools = array_merge( $tools, ForminatorIntegration::get_tools() );
         $tools = array_merge( $tools, W3TCIntegration::get_tools() );
         $tools = array_merge( $tools, WPRocketIntegration::get_tools() );
         $tools = array_merge( $tools, WPFastestCacheIntegration::get_tools() );
@@ -4908,6 +4847,10 @@ class Server {
             'fluentsmtp_'          => [ 'FluentSMTP', [ FluentSMTPIntegration::class, 'is_available' ] ],
             'mc4wp_'               => [ 'Mailchimp for WP', [ MC4WPIntegration::class, 'is_available' ] ],
             'akismet_'             => [ 'Akismet', [ AkismetIntegration::class, 'is_available' ] ],
+            'llar_' => [ 'Limit Login Attempts Reloaded', [ LimitLoginAttemptsIntegration::class, 'is_available' ] ],
+            'loginizer_' => [ 'Loginizer', [ LoginizerIntegration::class, 'is_available' ] ],
+            'aios_' => [ 'All-In-One Security', [ AllInOneSecurityIntegration::class, 'is_available' ] ],
+            'forminator_' => [ 'Forminator', [ ForminatorIntegration::class, 'is_available' ] ],
             'sv_get_restore_status' => [ 'SiteVault Pro', [ \Royal_MCP\Integrations\SiteVaultHealth::class, 'has_background_restores' ] ],
             'spectra_get_global_styles' => [ 'Spectra', [ \Royal_MCP\MCP\Support\Theme_Design::class, 'spectra_active' ] ],
             'wp_get_theme_design'       => [ 'Astra, GeneratePress, Kadence or Blocksy theme', [ \Royal_MCP\MCP\Support\Theme_Design::class, 'theme_supported' ] ],
@@ -5362,14 +5305,14 @@ class Server {
             } else {
                 $dp_undo_envelope = \Royal_MCP\MCP\Undo_Store::store([
                     'op'      => 'wp_delete_post_force',
-                    'summary' => sprintf('Recreate the force-deleted %s (post_id was %d, %d meta key(s), %d taxonomy relationships). Note: the new post ID will differ from the original — downstream references to the old ID (Elementor data, ACF post refs, permalinks) will not repoint.',
+                    'summary' => sprintf('Recreate the force-deleted %s (post_id was %d, %d meta key(s), %d taxonomy relationships). Comments, revisions and links to it from child pages, menu items and featured-image use are not restored.',
                         $dp_full['post_type'], $dp_pid, count($dp_full['meta']), count($dp_full['terms'])),
                     'target'  => [ 'original_post_id' => $dp_pid, 'post_type' => $dp_full['post_type'] ],
                     'pre_op_state' => [
                         'row' => $dp_full,
                     ],
                 ]);
-                $dp_summary = sprintf('Force-deleted post %d (%s), undo available (recreates with new ID).', $dp_pid, $dp_full['post_type']);
+                $dp_summary = sprintf('Force-deleted post %d (%s), undo available (recreates the post without its comments and revisions).', $dp_pid, $dp_full['post_type']);
             }
         } else {
             // Soft trash — undo via wp_untrash_post
@@ -5545,6 +5488,9 @@ class Server {
             'wp_delete_post_meta', 'wp_get_term_meta', 'wp_update_term_meta', 'wp_delete_term_meta', 'wp_get_theme_mods', 'wp_update_theme_mod',
             'wp_get_cron_schedule', 'wp_get_error_log_tail', 'wp_get_php_errors', 'wp_get_widgets', 'wp_update_widget', 'mcp_get_change',
             'solid_list_events', 'wordfence_get_blocked_requests', 'wordfence_get_failed_logins', 'raif_get_recent_hits',
+            'gp_get_audit_log', 'gp_get_failed_logins', 'sv_get_backup_status',
+            'aios_get_audit_log', 'aios_get_failed_logins', 'aios_get_security_status', 'aios_get_firewall_settings', 'loginizer_get_security_status', 'loginizer_get_failed_logins', 'loginizer_get_lockouts', 'llar_get_status', 'llar_get_access_lists', 'llar_list_lockouts', 'llar_get_lockout_log',
+            'llar_check_ip', 'loginizer_check_ip', 'loginizer_list_ip_ranges', 'aios_list_locked_ips', 'aios_list_blocked_ips', 'aios_get_file_changes',
             'wpcode_get_snippet', 'wpcode_list_snippets', 'wpcode_get_snippet_status', 'snippets_get', 'snippets_list', 'snippets_recently_active',
             'rl_get_costs', 'rl_create_cost', 'rl_get_renewals', 'rl_get_keys',
             'wp_get_term', 'wp_get_theme_mod', 'wp_get_widget',
@@ -5686,7 +5632,13 @@ class Server {
      *                       structuredContent are handled separately.
      */
     private function scrub_reply_payload( array $payload, array $opts, $envelope ) {
-        $own_keys = [ 'undo', 'undo_token', 'change_id', 'resultType', 'isError' ];
+        $own_keys = [ 'resultType', 'isError' ];
+        // Royal MCP's own references are set aside only in their own form; anything else under these names is checked.
+        foreach ( [ 'undo_token', 'change_id' ] as $own_ref ) {
+            if ( isset( $payload[ $own_ref ] ) && \Royal_MCP\MCP\Support\Secret_Scrubber::is_own_reference( $payload[ $own_ref ] ) ) {
+                $own_keys[] = $own_ref;
+            }
+        }
         if ( ! isset( $opts['own_meta'] ) || false !== $opts['own_meta'] ) {
             $own_keys[] = '_meta';
         }
@@ -5907,7 +5859,6 @@ class Server {
         }
         $default = [
             'type'                 => 'object',
-            'description'          => 'Tool result envelope. See tool description for the exact shape returned.',
             'additionalProperties' => true,
         ];
         foreach ( $tools as $i => $tool ) {
@@ -6658,6 +6609,14 @@ class Server {
             unset( $args['per_page'] );
         }
         return $args;
+    }
+
+    /** The value of an argument a tool cannot run without. */
+    private static function required_arg( $args, string $key ) {
+        if ( ! is_array( $args ) || ! isset( $args[ $key ] ) || ! is_scalar( $args[ $key ] ) || '' === trim( (string) $args[ $key ] ) ) {
+            throw new \Exception( esc_html( $key ) . ' is required.' );
+        }
+        return $args[ $key ];
     }
 
     private function execute_tool_now($name, $args) {
@@ -8141,7 +8100,7 @@ class Server {
                 }, $tags ?: []);
 
             case 'wp_create_term':
-                $taxonomy = sanitize_text_field($args['taxonomy']);
+                $taxonomy = sanitize_text_field(self::required_arg($args, 'taxonomy'));
                 if (!taxonomy_exists($taxonomy)) throw new \Exception('Unknown taxonomy: ' . esc_html($taxonomy) . '. Use wp_get_taxonomies to list available taxonomies.');
                 self::assert_term_taxonomy_editable($taxonomy);
                 $tax_obj = get_taxonomy($taxonomy);
@@ -8175,10 +8134,12 @@ class Server {
                 );
 
             case 'wp_update_term':
-                $taxonomy = sanitize_text_field($args['taxonomy']);
+                $taxonomy = sanitize_text_field(self::required_arg($args, 'taxonomy'));
                 if (!taxonomy_exists($taxonomy)) throw new \Exception('Unknown taxonomy: ' . esc_html($taxonomy) . '. Use wp_get_taxonomies to list available taxonomies.');
-                $term_id = intval($args['id'] ?? 0);
+                $term_id = intval(self::required_arg($args, 'id'));
                 self::assert_term_taxonomy_editable($taxonomy);
+                // On a multilingual site the term is read and saved in its own language.
+                $term_lang_guard = \Royal_MCP\MCP\Support\Term_Language::enter( $term_id, $taxonomy );
                 $term_obj = get_term($term_id, $taxonomy);
                 if (!$term_obj || is_wp_error($term_obj)) throw new \Exception('Term not found in taxonomy ' . esc_html($taxonomy));
                 if (!current_user_can('edit_term', $term_id)) {
@@ -8277,10 +8238,12 @@ class Server {
                 );
 
             case 'wp_delete_term':
-                $dt_tax = sanitize_text_field($args['taxonomy']);
+                $dt_tax = sanitize_text_field(self::required_arg($args, 'taxonomy'));
                 if (!taxonomy_exists($dt_tax)) throw new \Exception('Unknown taxonomy: ' . esc_html($dt_tax) . '. Use wp_get_taxonomies to list available taxonomies.');
                 self::assert_term_taxonomy_editable($dt_tax);
-                $dt_tid = intval($args['id']);
+                $dt_tid = intval(self::required_arg($args, 'id'));
+                // On a multilingual site the term is read and saved in its own language.
+                $term_lang_guard = \Royal_MCP\MCP\Support\Term_Language::enter( $dt_tid, $dt_tax );
                 $dt_term = get_term($dt_tid, $dt_tax);
                 if (!$dt_term || is_wp_error($dt_term)) throw new \Exception('Term not found in taxonomy ' . esc_html($dt_tax));
                 if (!current_user_can('delete_term', $dt_tid)) {
@@ -8424,7 +8387,7 @@ class Server {
                 ];
 
             case 'wp_add_post_terms':
-                $taxonomy = sanitize_text_field($args['taxonomy']);
+                $taxonomy = sanitize_text_field(self::required_arg($args, 'taxonomy'));
                 if (!taxonomy_exists($taxonomy)) throw new \Exception('Unknown taxonomy: ' . esc_html($taxonomy) . '. Use wp_get_taxonomies to list available taxonomies.');
                 $post_id  = self::resolve_post_id_arg($args);
                 $apt_post = $post_id > 0 ? get_post($post_id) : null;
@@ -8646,7 +8609,7 @@ class Server {
                     ],
                 ];
                 // Term meta needs the same capability as wp_get_term_meta.
-                if (current_user_can('manage_categories')) {
+                if (current_user_can('edit_term', $gt1_id)) {
                     $gt1_out['meta'] = $this->redact_sensitive_keys((array) get_term_meta($gt1_id));
                 } else {
                     $gt1_out['meta_included'] = false;
@@ -8654,9 +8617,10 @@ class Server {
                 return $gt1_out;
 
             case 'wp_get_term_meta':
-                $term_id = intval($args['term_id']);
+                $term_id = intval(self::required_arg($args, 'term_id'));
                 if (!get_term($term_id)) throw new \Exception('Term not found');
-                if (!current_user_can('manage_categories')) {
+                // The right to edit this term, which follows its taxonomy's own capabilities.
+                if (!current_user_can('edit_term', $term_id)) {
                     throw new \Exception('You do not have permission to read term meta.');
                 }
                 // wrap return in a structured object for consistency
@@ -8677,7 +8641,7 @@ class Server {
                 ];
 
             case 'wp_update_term_meta':
-                $term_id = intval($args['term_id']);
+                $term_id = intval(self::required_arg($args, 'term_id'));
                 if (!get_term($term_id)) throw new \Exception('Term not found');
                 self::assert_term_taxonomy_editable('', $term_id);
                 if (!current_user_can('edit_term', $term_id)) {
@@ -8702,10 +8666,13 @@ class Server {
                 // A key that did not exist before is removed again on undo, not left empty.
                 $tmeta_existed = metadata_exists('term', $term_id, $tmeta_key);
 
+                $tmeta_stored_before = \Royal_MCP\MCP\Support\WriteVerifier::stored_meta( 'term', $term_id, $tmeta_key );
                 $tmeta_result = update_term_meta($term_id, $tmeta_key, wp_slash($tmeta_value));
 
+                // The stored row decides when a read filter still answers with the earlier value.
                 wp_cache_delete($term_id, 'term_meta');
-                $tmeta_actual = get_term_meta($term_id, $tmeta_key, true);
+                $tmeta_read   = get_term_meta($term_id, $tmeta_key, true);
+                $tmeta_actual = \Royal_MCP\MCP\Support\WriteVerifier::read_back( $tmeta_read, $tmeta_before, $tmeta_stored_before, \Royal_MCP\MCP\Support\WriteVerifier::stored_meta( 'term', $term_id, $tmeta_key ) );
 
                 $tmeta_diff = \Royal_MCP\MCP\Support\WriteVerifier::diff(
                     ['value' => $tmeta_value],
@@ -8718,6 +8685,9 @@ class Server {
                 $tmeta_reverse_size_est = strlen( gzcompress( $tmeta_reverse_json, 9 ) );
                 $tmeta_undo_envelope    = null;
                 $tmeta_warnings         = [];
+                if ( ! \Royal_MCP\MCP\Support\WriteVerifier::same( $tmeta_read, $tmeta_actual ) ) {
+                    $tmeta_warnings[] = 'Saved, but reading this value on this site still returns something else: another plugin answers reads of it, so the site may keep using that other value.';
+                }
                 if ( $tmeta_reverse_size_est > 1024 * 1024 ) {
                     $tmeta_warnings[] = 'undo not available — prior value exceeds 1MB storage cap. SiteVault snapshot recommended for reversal.';
                 } else {
@@ -8760,7 +8730,7 @@ class Server {
                 );
 
             case 'wp_delete_term_meta':
-                $term_id = intval($args['term_id']);
+                $term_id = intval(self::required_arg($args, 'term_id'));
                 if (!current_user_can('edit_term', $term_id)) {
                     throw new \Exception('You do not have permission to edit this term.');
                 }
@@ -8912,7 +8882,7 @@ class Server {
                 );
 
             case 'wp_delete_comment':
-                $dc_id = intval($args['id']);
+                $dc_id = intval(self::required_arg($args, 'id'));
                 $dc_comment = $dc_id > 0 ? get_comment($dc_id) : null;
                 if (!$dc_comment) throw new \Exception('Comment not found.');
                 if (!current_user_can('edit_comment', $dc_id)) {
@@ -9159,7 +9129,7 @@ class Server {
                 if (!current_user_can('list_users')) {
                     throw new \Exception('You do not have permission to view user accounts.');
                 }
-                $user = get_user_by('ID', intval($args['id']));
+                $user = get_user_by('ID', intval(self::required_arg($args, 'id')));
                 if (!$user) throw new \Exception('User not found');
                 $fields = [
                     'id' => $user->ID,
@@ -9206,10 +9176,8 @@ class Server {
                 // legitimate public-meta consumers. Empty-key requests
                 // (return all meta) require edit_post too since the
                 // response would otherwise leak underscored keys.
-                // read_post on the parent gates the public path so a
-                // Subscriber-level OAuth token cannot read meta on private
-                // admin-owned posts.
-                $needs_edit_cap = ($key === '' || strpos($key, '_') === 0);
+                // The public path needs the right to read the parent post.
+                $needs_edit_cap = ($key === '' || is_protected_meta($key, 'post'));
                 $meta_allowed = $needs_edit_cap ? current_user_can('edit_post', $post_id) : \Royal_MCP\MCP\Support\Post_Access::can_read_content($post_id);
                 if (!$meta_allowed) {
                     throw new \Exception('You do not have permission to read meta on this post.');
@@ -9236,6 +9204,10 @@ class Server {
                 // map_meta_cap resolves through the post type's meta_cap
                 // filter — usually resolves to manage_options for admin data.
                 $meta_via_list = false;
+                // A key that is not protected can still carry its own rule for who may change it.
+                if (!is_protected_meta($meta_key, 'post') && !current_user_can('edit_post_meta', $post_id, $meta_key)) {
+                    throw new \Exception('This site does not let your account change this meta key.');
+                }
                 if (is_protected_meta($meta_key, 'post')
                     && !current_user_can('edit_post_meta', $post_id, $meta_key)) {
                     // An SEO plugin's own keys: name the tool and field that write them.
@@ -9267,11 +9239,13 @@ class Server {
                 $before_existed = metadata_exists('post', $post_id, $meta_key);
 
                 // Execute the write.
+                $meta_stored_before = \Royal_MCP\MCP\Support\WriteVerifier::stored_meta( 'post', $post_id, $meta_key );
                 $result = update_post_meta($post_id, $meta_key, wp_slash($meta_value));
 
-                // Fresh re-read — post-meta cache is per-post scoped.
+                // Fresh re-read — post-meta cache is per-post scoped. The stored row decides when a read filter still answers with the earlier value.
                 wp_cache_delete($post_id, 'post_meta');
-                $actual_value = get_post_meta($post_id, $meta_key, true);
+                $meta_read    = get_post_meta($post_id, $meta_key, true);
+                $actual_value = \Royal_MCP\MCP\Support\WriteVerifier::read_back( $meta_read, $before_value, $meta_stored_before, \Royal_MCP\MCP\Support\WriteVerifier::stored_meta( 'post', $post_id, $meta_key ) );
 
                 // §11 diff — if the value we wrote didn't stick, silent-drop.
                 // If it moved but not to our value, that's silent-modify (surfaced
@@ -9291,6 +9265,9 @@ class Server {
                 $reverse_size_est  = strlen( gzcompress( $reverse_json, 9 ) );
                 $undo_envelope     = null;
                 $warnings          = [];
+                if ( ! \Royal_MCP\MCP\Support\WriteVerifier::same( $meta_read, $actual_value ) ) {
+                    $warnings[] = 'Saved, but reading this value on this site still returns something else: another plugin answers reads of it, so the site may keep using that other value.';
+                }
                 if ( $reverse_size_est > 1024 * 1024 ) {
                     $warnings[] = 'undo not available — prior value exceeds 1MB storage cap. SiteVault snapshot recommended for reversal.';
                 } else {
@@ -9352,6 +9329,10 @@ class Server {
                 if ($add_key === '') throw new \Exception('A meta key is required.');
                 // Same protected-meta gate as wp_update_post_meta.
                 $add_via_list = false;
+                // A key that is not protected can still carry its own rule for who may change it.
+                if (!is_protected_meta($add_key, 'post') && !current_user_can('edit_post_meta', $post_id, $add_key)) {
+                    throw new \Exception('This site does not let your account change this meta key.');
+                }
                 if (is_protected_meta($add_key, 'post')
                     && !current_user_can('edit_post_meta', $post_id, $add_key)) {
                     // An SEO plugin's own keys: name the tool and field that write them.
@@ -9460,6 +9441,10 @@ class Server {
                 $del_key = \Royal_MCP\MCP\Support\Protected_Meta::clean_key($args['key']);
                 \Royal_MCP\MCP\Support\Protected_Meta::assert_no_spelling_clash($del_key, $post_id);
                 // Same protected-meta gate as wp_update_post_meta.
+                // A key that is not protected can still carry its own rule for who may change it.
+                if (!is_protected_meta($del_key, 'post') && !current_user_can('edit_post_meta', $post_id, $del_key)) {
+                    throw new \Exception('This site does not let your account change this meta key.');
+                }
                 if (is_protected_meta($del_key, 'post')
                     && !current_user_can('edit_post_meta', $post_id, $del_key)) {
                     // An SEO plugin's own keys: name the tool and field that write them.
@@ -9781,7 +9766,7 @@ class Server {
                 $vrp_limit   = 10;
                 $vrp_window  = 60;
                 $vrp_bucket  = 'royal_mcp_vrp_' . md5( home_url() . '|' . $vrp_url );
-                $vrp_state   = get_transient( $vrp_bucket );
+                $vrp_state   = \Royal_MCP\MCP\Support\Durable::get( $vrp_bucket );
                 $vrp_now     = time();
                 if ( is_array( $vrp_state ) && isset( $vrp_state['start'], $vrp_state['count'] )
                     && ( $vrp_now - (int) $vrp_state['start'] ) < $vrp_window
@@ -9798,7 +9783,7 @@ class Server {
                 } else {
                     $vrp_state = [ 'start' => $vrp_now, 'count' => 1 ];
                 }
-                set_transient( $vrp_bucket, $vrp_state, $vrp_window ); // audit:transient-ttl-only -- rate limit window
+                \Royal_MCP\MCP\Support\Durable::set( $vrp_bucket, $vrp_state, $vrp_window );
 
                 // Follow redirects one hop at a time (up to 5) so each hop can be reported.
                 $vrp_request = [
@@ -9945,7 +9930,17 @@ class Server {
                 if (!current_user_can('manage_options')) {
                     throw new \Exception('You do not have permission to run the agent readiness check.');
                 }
+                // The check makes many requests to this site, so a result is reused for two minutes.
+                $ar_recent = \Royal_MCP\MCP\Support\Durable::get( 'royal_mcp_readiness_recent' );
+                if ( is_array( $ar_recent ) && isset( $ar_recent['checks'] ) ) {
+                    // The dashboard copy is a write: skipped when the site or this connection is read-only.
+                    if (!self::read_only_mode() && 'read-only' !== $this->connection_access_level()[0]) {
+                        update_option(\Royal_MCP\MCP\Support\Agent_Readiness::RESULT_OPTION, $ar_recent, false);
+                    }
+                    return $ar_recent + [ 'reused_recent_result' => true ];
+                }
                 $ar_result = \Royal_MCP\MCP\Support\Agent_Readiness::run();
+                \Royal_MCP\MCP\Support\Durable::set( 'royal_mcp_readiness_recent', $ar_result, 2 * MINUTE_IN_SECONDS );
                 // The dashboard copy is a write: skipped when the site or this connection is read-only.
                 if (!self::read_only_mode() && 'read-only' !== $this->connection_access_level()[0]) {
                     update_option(\Royal_MCP\MCP\Support\Agent_Readiness::RESULT_OPTION, $ar_result, false);
@@ -9966,7 +9961,12 @@ class Server {
                 if (!current_user_can(is_multisite() ? 'manage_network_options' : 'manage_options')) {
                     throw new \Exception('You do not have permission to read the coexistence report.');
                 }
-                $coex = \Royal_MCP\Integrations\Coexistence_Check::report();
+                // The report makes many requests to this site, so it is reused for two minutes.
+                $coex = \Royal_MCP\MCP\Support\Durable::get( 'royal_mcp_coexistence_recent' );
+                if ( ! is_array( $coex ) || ! isset( $coex['discovery'] ) ) {
+                    $coex = \Royal_MCP\Integrations\Coexistence_Check::report();
+                    \Royal_MCP\MCP\Support\Durable::set( 'royal_mcp_coexistence_recent', $coex, 2 * MINUTE_IN_SECONDS );
+                }
                 return \Royal_MCP\MCP\Support\Envelope::success( \Royal_MCP\Integrations\Coexistence_Check::summary( $coex ), $coex );
 
             case 'wp_get_site_status':
@@ -10332,6 +10332,13 @@ class Server {
                 if (1 === preg_match('/^(?:theme_)?mods_/i', (string) $name)) {
                     throw new \Exception('Theme mods are not written as options: use wp_update_theme_mod.');
                 }
+                // Widgets and automatic-update choices have their own tools, which check what they store.
+                if (1 === preg_match('/^(?:sidebars_widgets$|widget_)/i', (string) $name)) {
+                    throw new \Exception('Widgets are not written as options: use wp_update_widget.');
+                }
+                if (1 === preg_match('/^auto_update_(?:plugins|themes)$/i', (string) $name)) {
+                    throw new \Exception('Automatic updates are not set by writing this option: use wp_set_plugin_auto_update or wp_set_theme_auto_update.');
+                }
 
                 // Gates 3 and 4: readable and writable allowlists.
                 $this->assert_option_allowlisted($name);
@@ -10454,9 +10461,12 @@ class Server {
                 // A plugin that registers its setting only in wp-admin has no
                 // sanitizer in this request; the result says so.
                 $opt_sanitizer = has_filter("sanitize_option_{$name}") ? 'registered_setting' : (in_array($name, $default_writable, true) && !in_array($name, $this->get_admin_allowlisted_options(), true) ? 'wordpress_core' : 'none');
+                $opt_stored_before = \Royal_MCP\MCP\Support\WriteVerifier::stored_option( $name );
                 $opt_result   = update_option($name, $opt_value);
                 wp_cache_delete( $name, 'options' );  // core also does this but be defensive
-                $opt_actual   = get_option($name);
+                // The stored row decides when a read filter still answers with the earlier value.
+                $opt_read     = get_option($name);
+                $opt_actual   = \Royal_MCP\MCP\Support\WriteVerifier::read_back( $opt_read, $opt_previous, $opt_stored_before, \Royal_MCP\MCP\Support\WriteVerifier::stored_option( $name ) );
 
                 $opt_diff = \Royal_MCP\MCP\Support\WriteVerifier::diff(
                     [ 'value' => $opt_value ],
@@ -10471,8 +10481,14 @@ class Server {
                 $opt_reverse_size_est = strlen( gzcompress( $opt_reverse_json, 9 ) );
                 $opt_undo_envelope    = null;
                 $opt_warnings         = [];
+                if ( ! \Royal_MCP\MCP\Support\WriteVerifier::same( $opt_read, $opt_actual ) ) {
+                    $opt_warnings[] = 'Saved, but reading this value on this site still returns something else: another plugin answers reads of it, so the site may keep using that other value.';
+                }
                 if ( $opt_reverse_size_est > 1024 * 1024 ) {
                     $opt_warnings[] = 'undo not available — prior value exceeds 1MB storage cap. SiteVault snapshot recommended for reversal.';
+                } elseif ( ! self::snapshot_keeps( $opt_previous ) ) {
+                    // An object, or text that is not valid UTF-8, would come back changed.
+                    $opt_warnings[] = 'undo not available: the earlier value holds data a snapshot cannot keep exactly. Note the earlier value from this reply if you may need it.';
                 } else {
                     $opt_undo_envelope = \Royal_MCP\MCP\Undo_Store::store([
                         'op'      => 'wp_update_option',
@@ -10522,7 +10538,7 @@ class Server {
                     null !== $opt_changes ? 'Changed ' . count( $opt_changes ) . ' part(s) of option %s%s%s.' : 'Updated option %s%s%s.',
                     $name,
                     null === $opt_changes && ! empty( $opt_diff['silent_modifies'] ) ? ' (WP modified value)' : '',
-                    $opt_undo_envelope !== null ? ', undo available' : ' (undo not available: value too large)'
+                    ! empty( $opt_undo_envelope ) ? ', undo available' : ' (undo not available)'
                 );
                 return \Royal_MCP\MCP\Support\Envelope::success(
                     $opt_summary,
@@ -11704,6 +11720,11 @@ class Server {
                         wp_cache_delete( $undo_meta_pid, 'post_meta' );
                         $undo_current = get_post_meta( $undo_meta_pid, $undo_meta_key, true );
                         $undo_applied = $undo_meta_pre['applied_value'] ?? null;
+                        // When a read is answered by other code, the stored row says whether the value is still the one written.
+                        $undo_meta_row = \Royal_MCP\MCP\Support\WriteVerifier::stored_meta( 'post', $undo_meta_pid, $undo_meta_key );
+                        if ( $undo_current !== $undo_applied && ! empty( $undo_meta_row['found'] ) && \Royal_MCP\MCP\Support\WriteVerifier::same( $undo_meta_row['value'], $undo_applied ) ) {
+                            $undo_current = $undo_applied;
+                        }
                         $undo_meta_rows_changed = $undo_meta_absent && 1 !== count( (array) get_post_meta( $undo_meta_pid, $undo_meta_key, false ) );
                         if ( ( $undo_current !== $undo_applied || $undo_meta_rows_changed ) && ! $undo_force ) {
                             throw self::undo_drift_refusal( sprintf( '%s on post %d changed after this operation wrote it.', esc_html( $undo_meta_key ), $undo_meta_pid ) );
@@ -11717,7 +11738,10 @@ class Server {
                         } else {
                             update_post_meta( $undo_meta_pid, $undo_meta_key, wp_slash( $undo_meta_pre['prior_value'] ) );
                             wp_cache_delete( $undo_meta_pid, 'post_meta' );
-                            if ( get_post_meta( $undo_meta_pid, $undo_meta_key, true ) !== $undo_meta_pre['prior_value'] ) {
+                            $undo_meta_row_now = \Royal_MCP\MCP\Support\WriteVerifier::stored_meta( 'post', $undo_meta_pid, $undo_meta_key );
+                            // Not restored when the read differs, or when the row still holds the written value whatever a read returns.
+                            if ( ( get_post_meta( $undo_meta_pid, $undo_meta_key, true ) !== $undo_meta_pre['prior_value'] && ! \Royal_MCP\MCP\Support\WriteVerifier::same( $undo_meta_row_now['value'], $undo_meta_pre['prior_value'] ) )
+                                || ( ! empty( $undo_meta_row_now['found'] ) && \Royal_MCP\MCP\Support\WriteVerifier::same( $undo_meta_row_now['value'], $undo_applied ) && ! \Royal_MCP\MCP\Support\WriteVerifier::same( $undo_applied, $undo_meta_pre['prior_value'] ) ) ) {
                                 throw new \Royal_MCP\MCP\Support\Tool_Refusal( 'not_restored', sprintf( 'Cannot undo: the site refused the write to %s on post %d, so it was not restored. The undo token stays valid.', $undo_meta_key, $undo_meta_pid ) );
                             }
                         }
@@ -11814,6 +11838,11 @@ class Server {
                         wp_cache_delete( $undo_tmeta_tid, 'term_meta' );
                         $undo_tmeta_current = get_term_meta( $undo_tmeta_tid, $undo_tmeta_key, true );
                         $undo_tmeta_applied = $undo_tmeta_pre['applied_value'] ?? null;
+                        // When a read is answered by other code, the stored row says whether the value is still the one written.
+                        $undo_tmeta_row = \Royal_MCP\MCP\Support\WriteVerifier::stored_meta( 'term', $undo_tmeta_tid, $undo_tmeta_key );
+                        if ( $undo_tmeta_current !== $undo_tmeta_applied && ! empty( $undo_tmeta_row['found'] ) && \Royal_MCP\MCP\Support\WriteVerifier::same( $undo_tmeta_row['value'], $undo_tmeta_applied ) ) {
+                            $undo_tmeta_current = $undo_tmeta_applied;
+                        }
                         $undo_tmeta_rows_changed = $undo_tmeta_absent && 1 !== count( (array) get_term_meta( $undo_tmeta_tid, $undo_tmeta_key, false ) );
                         if ( ( $undo_tmeta_current !== $undo_tmeta_applied || $undo_tmeta_rows_changed ) && ! $undo_force ) {
                             throw self::undo_drift_refusal( sprintf( '%s on term %d changed after this operation wrote it.', esc_html( $undo_tmeta_key ), $undo_tmeta_tid ) );
@@ -11827,6 +11856,11 @@ class Server {
                         } else {
                             update_term_meta( $undo_tmeta_tid, $undo_tmeta_key, wp_slash( $undo_tmeta_pre['prior_value'] ) );
                             wp_cache_delete( $undo_tmeta_tid, 'term_meta' );
+                            // A row that still holds the written value was not restored, whatever a read returns.
+                            $undo_tmeta_row_now = \Royal_MCP\MCP\Support\WriteVerifier::stored_meta( 'term', $undo_tmeta_tid, $undo_tmeta_key );
+                            if ( ! empty( $undo_tmeta_row_now['found'] ) && \Royal_MCP\MCP\Support\WriteVerifier::same( $undo_tmeta_row_now['value'], $undo_tmeta_applied ) && ! \Royal_MCP\MCP\Support\WriteVerifier::same( $undo_tmeta_applied, $undo_tmeta_pre['prior_value'] ) ) {
+                                throw new \Royal_MCP\MCP\Support\Tool_Refusal( 'not_restored', sprintf( 'Cannot undo: %s on term %d still holds the written value. Another plugin answers reads of it, so the site would not accept the earlier value.', esc_html( $undo_tmeta_key ), $undo_tmeta_tid ) );
+                            }
                         }
                         \Royal_MCP\MCP\Undo_Store::consume( $undo_token );
                         return \Royal_MCP\MCP\Support\Envelope::success(
@@ -11919,6 +11953,7 @@ class Server {
                         // on a missing term returns false (do_not_allow), which
                         // would mask the true "target vanished" signal with a
                         // misleading cap error.
+                        $term_lang_guard = \Royal_MCP\MCP\Support\Term_Language::enter( $undo_tid, $undo_ttax );
                         $tundo_term = get_term( $undo_tid, $undo_ttax );
                         if ( ! $tundo_term || is_wp_error( $tundo_term ) ) {
                             throw new \Exception('Term no longer exists in the recorded taxonomy — cannot restore.');
@@ -12305,8 +12340,8 @@ class Server {
 
                     case 'wc_delete_variation_force':
                         $dvf_target = $undo_snapshot['target'] ?? [];
-                        if ( ! current_user_can( 'edit_products' ) ) {
-                            throw new \Exception('edit_products capability required to undo this operation.');
+                        if ( ! current_user_can( 'edit_products' ) || ! current_user_can( 'delete_products' ) ) {
+                            throw new \Exception('edit_products and delete_products capabilities required to undo this operation.');
                         }
                         $dvf_pre = ( isset( $undo_snapshot['pre_op_state'] ) && is_array( $undo_snapshot['pre_op_state'] ) ) ? $undo_snapshot['pre_op_state'] : [];
                         $dvf_row = ( isset( $dvf_pre['row'] ) && is_array( $dvf_pre['row'] ) ) ? $dvf_pre['row'] : [];
@@ -13069,8 +13104,11 @@ class Server {
                             throw new \Exception('Taxonomy no longer registered — cannot recreate term.');
                         }
                         self::assert_term_taxonomy_editable( $undo_dt_tax );
-                        if ( ! current_user_can( 'manage_categories' ) && ! current_user_can( 'edit_terms', $undo_dt_orig ) ) {
-                            throw new \Exception('manage_categories or edit_terms capability required to undo this operation.');
+                        // Recreating the term needs what creating one in this taxonomy needs.
+                        $undo_dt_tax_obj = get_taxonomy( $undo_dt_tax );
+                        $undo_dt_cap     = $undo_dt_tax_obj && ! empty( $undo_dt_tax_obj->cap->edit_terms ) ? $undo_dt_tax_obj->cap->edit_terms : 'manage_categories';
+                        if ( ! current_user_can( $undo_dt_cap ) ) {
+                            throw new \Exception( 'You do not have permission to create terms in ' . esc_html( $undo_dt_tax ) . ', which undoing this deletion needs.' );
                         }
                         $dt_pre = ( isset( $undo_snapshot['pre_op_state'] ) && is_array( $undo_snapshot['pre_op_state'] ) ) ? $undo_snapshot['pre_op_state'] : [];
                         $dt_row = ( isset( $dt_pre['row'] ) && is_array( $dt_pre['row'] ) ) ? $dt_pre['row'] : [];
@@ -13122,7 +13160,7 @@ class Server {
                         if ( $dt_has_list && current_user_can( $dt_assign ) ) {
                             $dt_is_post_tax = (bool) array_intersect( (array) ( $dt_tax_obj->object_type ?? [] ), get_post_types() );
                             foreach ( array_map( 'intval', (array) $dt_row['objects'] ) as $dt_oid ) {
-                                if ( $dt_oid <= 0 || ( $dt_is_post_tax && ! get_post( $dt_oid ) ) ) {
+                                if ( $dt_oid <= 0 || ( $dt_is_post_tax && ( ! get_post( $dt_oid ) || ! current_user_can( 'edit_post', $dt_oid ) ) ) ) {
                                     $dt_missing++;
                                     continue;
                                 }
@@ -13151,7 +13189,7 @@ class Server {
                         } elseif ( ! current_user_can( $dt_assign ) ) {
                             $dt_link_note = ' You cannot assign terms in this taxonomy, so the objects it was linked to were not linked again.';
                         } else {
-                            $dt_link_note = sprintf( ' Linked %d object(s) to it again%s.', $dt_relinked, $dt_missing ? sprintf( '; %d no longer exist', $dt_missing ) : '' );
+                            $dt_link_note = sprintf( ' Linked %d object(s) to it again%s.', $dt_relinked, $dt_missing ? sprintf( '; %d skipped (no longer there, or not yours to edit)', $dt_missing ) : '' );
                         }
                         return \Royal_MCP\MCP\Support\Envelope::success(
                             sprintf( 'Recreated term "%s" in %s. New term_id: %d (original was %d).%s',
@@ -13253,6 +13291,36 @@ class Server {
                         if ( empty( $dpf_row ) ) {
                             throw new \Exception('Undo snapshot has no row data to recreate.');
                         }
+                        // Recreating the post needs what deleting it and creating it as it was need today.
+                        $dpf_type_obj = get_post_type_object( (string) ( $dpf_row['post_type'] ?? '' ) );
+                        if ( ! $dpf_type_obj ) {
+                            throw new \Exception( 'The post type of the deleted post is no longer registered, so it cannot be recreated.' );
+                        }
+                        $dpf_status = sanitize_key( (string) ( $dpf_row['post_status'] ?? 'draft' ) );
+                        $dpf_author = (int) ( $dpf_row['post_author'] ?? 0 );
+                        $dpf_caps   = [ $dpf_type_obj->cap->delete_posts ];
+                        if ( get_current_user_id() !== $dpf_author ) {
+                            $dpf_caps[] = $dpf_type_obj->cap->delete_others_posts;
+                        }
+                        if ( in_array( $dpf_status, [ 'publish', 'future' ], true ) ) {
+                            $dpf_caps[] = $dpf_type_obj->cap->delete_published_posts;
+                        } elseif ( 'private' === $dpf_status ) {
+                            $dpf_caps[] = $dpf_type_obj->cap->delete_private_posts;
+                        }
+                        foreach ( $dpf_caps as $dpf_cap ) {
+                            if ( ! current_user_can( $dpf_cap ) ) {
+                                throw new \Exception( 'You do not have permission to undo the deletion of this ' . esc_html( $dpf_type_obj->name ) . '.' );
+                            }
+                        }
+                        foreach ( [
+                            \Royal_MCP\MCP\Support\Post_Access::create_refusal( $dpf_type_obj->name, $dpf_status ),
+                            \Royal_MCP\MCP\Support\Post_Access::author_refusal( $dpf_type_obj->name, $dpf_author ),
+                            \Royal_MCP\MCP\Support\Post_Access::password_refusal( $dpf_type_obj->name, (string) ( $dpf_row['post_password'] ?? '' ), '' ),
+                        ] as $dpf_why ) {
+                            if ( '' !== $dpf_why ) {
+                                throw new \Exception( esc_html( $dpf_why ) );
+                            }
+                        }
                         // Rebuild via wp_insert_post. The original ID is asked for when no row holds it
                         // any more, so links and references to the post keep working; otherwise the post
                         // gets a new ID and the reply says so.
@@ -13308,8 +13376,8 @@ class Server {
                         $dpf_id_kept = $dpf_orig_id > 0 && (int) $dpf_new_id === $dpf_orig_id;
                         return \Royal_MCP\MCP\Support\Envelope::success(
                             $dpf_id_kept
-                                ? sprintf( 'Recreated force-deleted %s with its original post ID %d.', (string) $dpf_row['post_type'], (int) $dpf_new_id )
-                                : sprintf( 'Recreated force-deleted %s. New post ID: %d (original was %d).',
+                                ? sprintf( 'Recreated force-deleted %s with its original post ID %d. Not restored: its comments and revisions, and the links to it from child pages, menu items and featured images of other posts.', (string) $dpf_row['post_type'], (int) $dpf_new_id )
+                                : sprintf( 'Recreated force-deleted %s. New post ID: %d (original was %d). Not restored: its comments and revisions, and the links to it from child pages, menu items and featured images of other posts.',
                                     (string) $dpf_row['post_type'],
                                     (int) $dpf_new_id,
                                     $dpf_orig_id
@@ -13324,6 +13392,7 @@ class Server {
                                 'original_post_id' => (int) ( $dpf_target['original_post_id'] ?? 0 ),
                                 'meta_keys_replayed' => count( $dpf_row['meta'] ?? [] ),
                                 'taxonomies_replayed' => count( $dpf_row['terms'] ?? [] ),
+                                'not_restored'     => [ 'comments', 'revisions', 'child_page_links', 'menu_item_links', 'featured_image_uses' ],
                             ]
                         );
 
@@ -13358,6 +13427,18 @@ class Server {
                         // scheduling handler comment).
                         $up_undo_data = [ 'ID' => $undo_up_pid ];
                         foreach ( $up_undo_prior as $prop => $val ) {
+                            // Putting back a status, author or password needs what setting it needs.
+                            $up_undo_why = '';
+                            if ( 'post_status' === $prop && \Royal_MCP\MCP\Support\Post_Access::is_settable_status( sanitize_key( (string) $val ) ) ) {
+                                $up_undo_why = \Royal_MCP\MCP\Support\Post_Access::status_change_refusal( $up_undo_post, $val );
+                            } elseif ( 'post_author' === $prop ) {
+                                $up_undo_why = \Royal_MCP\MCP\Support\Post_Access::author_refusal( $up_undo_post->post_type, (int) $val, (int) $up_undo_post->post_author );
+                            } elseif ( 'post_password' === $prop ) {
+                                $up_undo_why = \Royal_MCP\MCP\Support\Post_Access::password_refusal( $up_undo_post->post_type, (string) $val, (string) $up_undo_post->post_password );
+                            }
+                            if ( '' !== $up_undo_why ) {
+                                throw new \Exception( esc_html( $up_undo_why . ' Undoing this change needs that.' ) );
+                            }
                             if ( in_array( $prop, [ 'post_title', 'post_content', 'post_status', 'post_excerpt', 'post_author', 'menu_order', 'post_parent', 'post_password', 'post_name', 'comment_status', 'ping_status', 'post_date', 'post_date_gmt' ], true ) ) {
                                 $up_undo_data[ $prop ] = $val;
                             }
@@ -13660,7 +13741,13 @@ class Server {
                                 case 'description':       $up_undo_product->set_description( (string) $prior ); break;
                                 case 'short_description': $up_undo_product->set_short_description( (string) $prior ); break;
                                 case 'sku':               $up_undo_product->set_sku( (string) $prior ); break;
-                                case 'status':            $up_undo_product->set_status( (string) $prior ); break;
+                                case 'status':
+                                    // Putting back a published status needs the right to publish products.
+                                    if ( in_array( sanitize_key( (string) $prior ), [ 'publish', 'future', 'private' ], true ) && sanitize_key( (string) $prior ) !== (string) $up_undo_product->get_status() && ! current_user_can( 'publish_products' ) ) {
+                                        throw new \Exception( 'You do not have permission to publish products, which undoing this change needs.' );
+                                    }
+                                    $up_undo_product->set_status( (string) $prior );
+                                    break;
                                 case 'regular_price':     $up_undo_product->set_regular_price( (string) $prior ); break;
                                 case 'sale_price':        $up_undo_product->set_sale_price( (string) $prior ); break;
                                 case 'stock_quantity':    $up_undo_product->set_stock_quantity( (int) $prior ); break;
@@ -14269,6 +14356,11 @@ class Server {
                         wp_cache_delete( $undo_opt_name, 'options' );
                         $oundo_current = get_option( $undo_opt_name );
                         $oundo_applied = $oundo_pre['applied_value'] ?? null;
+                        // When a read is answered by other code, the stored row says whether the value is still the one written.
+                        $oundo_row = \Royal_MCP\MCP\Support\WriteVerifier::stored_option( $undo_opt_name );
+                        if ( $oundo_current !== $oundo_applied && ! empty( $oundo_row['found'] ) && \Royal_MCP\MCP\Support\WriteVerifier::same( $oundo_row['value'], $oundo_applied ) ) {
+                            $oundo_current = $oundo_applied;
+                        }
                         // A write made with operations records the paths it changed: only
                         // those are checked and put back, so later edits elsewhere in the
                         // same option are kept.
@@ -14308,6 +14400,11 @@ class Server {
                             update_option( $undo_opt_name, $oundo_pre['prior_value'] );
                         }
                         wp_cache_delete( $undo_opt_name, 'options' );
+                        // A row that still holds the written value was not restored, whatever a read returns.
+                        $oundo_row_now = \Royal_MCP\MCP\Support\WriteVerifier::stored_option( $undo_opt_name );
+                        if ( ! empty( $oundo_row_now['found'] ) && \Royal_MCP\MCP\Support\WriteVerifier::same( $oundo_row_now['value'], $oundo_applied ) && ! \Royal_MCP\MCP\Support\WriteVerifier::same( $oundo_applied, $oundo_pre['prior_value'] ) ) {
+                            throw new \Royal_MCP\MCP\Support\Tool_Refusal( 'not_restored', sprintf( 'Cannot undo: option %s still holds the written value. Another plugin answers reads of this option, so the site would not accept the earlier value. Change it in that plugin or in wp-admin.', esc_html( $undo_opt_name ) ) );
+                        }
                         \Royal_MCP\MCP\Undo_Store::consume( $undo_token );
                         return \Royal_MCP\MCP\Support\Envelope::success(
                             sprintf( 'Restored option %s to prior state.', $undo_opt_name ),
@@ -15653,7 +15750,10 @@ class Server {
                         'focus_keyword' => (string) get_post_meta($post_id, '_seobolt_focus_keyword', true),
                         'noindex'       => (bool) get_post_meta($post_id, '_seobolt_robots_noindex', true),
                         'slug'          => $slug,
-                    ] );
+                    ] + ( class_exists( 'SEObolt_Social_Meta' ) ? [
+                        'og_title'       => (string) get_post_meta($post_id, '_seobolt_og_title', true),
+                        'og_description' => (string) get_post_meta($post_id, '_seobolt_og_description', true),
+                    ] : [] ) );
                 }
                 return [
                     'plugin'  => 'none',
@@ -16552,6 +16652,18 @@ class Server {
                 }
                 if ( strpos( $name, 'akismet_' ) === 0 ) {
                     return AkismetIntegration::execute_tool( $name, $args );
+                }
+                if ( strpos( $name, 'llar_' ) === 0 ) {
+                    return LimitLoginAttemptsIntegration::execute_tool( $name, $args );
+                }
+                if ( strpos( $name, 'loginizer_' ) === 0 ) {
+                    return LoginizerIntegration::execute_tool( $name, $args );
+                }
+                if ( strpos( $name, 'aios_' ) === 0 ) {
+                    return AllInOneSecurityIntegration::execute_tool( $name, $args );
+                }
+                if ( strpos( $name, 'forminator_' ) === 0 ) {
+                    return ForminatorIntegration::execute_tool( $name, $args );
                 }
 
                 throw new \Exception('Unknown tool: ' . esc_html($name));
@@ -18193,6 +18305,7 @@ class Server {
         // Hard exact-match denylist (compared case-insensitively).
         $exact = [
             'siteurl', 'home', 'db_version', 'wp_user_roles', 'cron', 'rewrite_rules',
+            'recovery_keys', 'auto_update_core_dev', 'auto_update_core_major', 'auto_update_core_minor',
             'wplang', 'template', 'stylesheet', 'active_plugins',
             'royal_mcp_settings', // Self-protection: prevent AI from disabling its own gates.
             // High-sensitivity globals that must never be AI-writable, even
@@ -18327,6 +18440,25 @@ class Server {
     /** A shared-server built-in or a Pro tool (is_builtin_tool_name covers both). */
     private function is_own_tool_name( $name ) {
         return $this->is_builtin_tool_name( $name );
+    }
+
+    /** Whether a snapshot can hold this value as it is: no objects, no text that is not valid UTF-8, no non-finite numbers. */
+    private static function snapshot_keeps( $value ) {
+        if ( is_array( $value ) ) {
+            foreach ( $value as $k => $v ) {
+                if ( ( is_string( $k ) && ! mb_check_encoding( $k, 'UTF-8' ) ) || ! self::snapshot_keeps( $v ) ) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        if ( is_string( $value ) ) {
+            return mb_check_encoding( $value, 'UTF-8' );
+        }
+        if ( is_float( $value ) ) {
+            return is_finite( $value );
+        }
+        return ! is_object( $value ) && ! is_resource( $value );
     }
 
     /** scrub_tool_result() once the tool whose rules apply is known and as-stored values are set aside. */
@@ -19089,7 +19221,7 @@ class Server {
                 case 'elementor_manage_elements':
                     foreach ( array_slice( is_array( $args['operations'] ?? null ) ? $args['operations'] : [], 0, 100 ) as $op ) {
                         $op_eid = is_array( $op ) && isset( $op['element_id'] ) && is_scalar( $op['element_id'] ) ? sanitize_text_field( (string) $op['element_id'] ) : '';
-                        if ( is_array( $op ) && 'update' === ( $op['op'] ?? '' ) && isset( $by_id[ $op_eid ] ) && is_array( $op['settings'] ?? null ) ) {
+                        if ( is_array( $op ) && 'update' === ( $op['action'] ?? ( $op['op'] ?? '' ) ) && isset( $by_id[ $op_eid ] ) && is_array( $op['settings'] ?? null ) ) {
                             $check( $by_id[ $op_eid ], array_map( 'strval', array_keys( $op['settings'] ) ), 'element ' . esc_html( $op_eid ) );
                         }
                     }

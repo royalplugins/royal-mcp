@@ -570,16 +570,17 @@ class Block_Tools {
 		// it raw or encoded: replace every form together so the two stay in step.
 		$forms  = self::text_forms( $find, $replace );
 		$markup = self::markup_forms( $find, $replace, $forms );
+		$raw    = [ (string) $find => (string) $replace ];
 		$counts = [ 'markup' => 0, 'attributes' => 0, 'blocks' => [], 'attribute_only' => [] ];
-		$tree   = self::map_blocks( $tree, $scope, static function ( array $block, array $path ) use ( $forms, $markup, &$counts ) {
+		$tree   = self::map_blocks( $tree, $scope, static function ( array $block, array $path ) use ( $forms, $markup, $raw, &$counts ) {
 			$in_markup = 0;
 			foreach ( $block['innerContent'] as $k => $chunk ) {
 				if ( is_string( $chunk ) ) {
-					$block['innerContent'][ $k ] = self::replace_in_markup( $chunk, $markup, $in_markup );
+					$block['innerContent'][ $k ] = self::replace_in_markup( $chunk, $markup, $in_markup, $raw );
 				}
 			}
 			$unused             = 0;
-			$block['innerHTML'] = self::replace_in_markup( (string) $block['innerHTML'], $markup, $unused );
+			$block['innerHTML'] = self::replace_in_markup( (string) $block['innerHTML'], $markup, $unused, $raw );
 			$in_attrs           = 0;
 			$block['attrs']     = self::replace_deep( (array) $block['attrs'], $forms, $in_attrs );
 			if ( $in_attrs > 0 && 0 === $in_markup && self::stores_markup( $block ) ) {
@@ -1391,8 +1392,9 @@ class Block_Tools {
 	 * @param int    $count Occurrences replaced, added to.
 	 * @return string
 	 */
-	private static function replace_in_markup( $html, array $map, &$count ) {
-		$parts = preg_split( '/(<!--.*?-->|<(?:[^>"\']|"[^"]*"|\'[^\']*\')*>)/s', (string) $html, -1, PREG_SPLIT_DELIM_CAPTURE );
+	private static function replace_in_markup( $html, array $map, &$count, array $raw_map = [] ) {
+		// A script or style element is one part, because its text is code that may hold "<" and ">".
+		$parts = preg_split( '/(<!--.*?-->|<(?:script|style)\b(?:[^>"\']|"[^"]*"|\'[^\']*\')*>.*?<\/(?:script|style)\s*>|<(?:[^>"\']|"[^"]*"|\'[^\']*\')*>)/is', (string) $html, -1, PREG_SPLIT_DELIM_CAPTURE );
 		if ( ! is_array( $parts ) ) {
 			return (string) $html;
 		}
@@ -1408,6 +1410,16 @@ class Block_Tools {
 			if ( 0 === strpos( $part, '<!--' ) ) {
 				continue;
 			}
+			// The code of a script or style element is replaced as written, not as HTML text.
+			$code = '';
+			$end  = '';
+			if ( preg_match( '/^(<(?:script|style)\b(?:[^>"\']|"[^"]*"|\'[^\']*\')*>)(.*)(<\/(?:script|style)\s*>)$/is', $part, $el ) ) {
+				$use   = $raw_map ? $raw_map : $map;
+				$count += self::count_forms( $el[2], $use );
+				$part  = $el[1];
+				$code  = strtr( $el[2], $use );
+				$end   = $el[3];
+			}
 			$parts[ $i ] = (string) preg_replace_callback(
 				'/(\s([^\s=\/>"\']+)\s*=\s*)("[^"]*"|\'[^\']*\'|[^\s"\'=<>`]+)/',
 				static function ( $m ) use ( $map, &$count ) {
@@ -1418,7 +1430,7 @@ class Block_Tools {
 					return $m[1] . strtr( $m[3], $map );
 				},
 				$part
-			);
+			) . $code . $end;
 		}
 		return implode( '', $parts );
 	}
@@ -1583,6 +1595,13 @@ class Block_Tools {
 		// all in one Classic block.
 		if ( 'wp_global_styles' === $post->post_type || ( '' !== trim( (string) $post->post_content ) && ! has_blocks( (string) $post->post_content ) ) ) {
 			throw new \Exception( 'This post is not built with blocks (classic editor, a shortcode page builder or global styles), so block tools would wrap its whole content in a Classic block. Nothing was written. Use wp_update_post, wp_replace_in_post, the builder\'s own tools, or wp_get_global_styles.' );
+		}
+		// A block write saves the whole post again, so the stored content has to read back as the same blocks.
+		if ( '' !== trim( (string) $post->post_content ) ) {
+			$stored = self::parse_keeping_objects( (string) $post->post_content );
+			if ( self::shape( parse_blocks( serialize_blocks( self::keep_object_attributes( $stored ) ) ) ) !== self::shape( $stored ) ) {
+				throw new \Exception( 'The content of this post does not read back as the same blocks when it is saved again (some of its markup holds unbalanced block comments), so a block write would change blocks you did not touch. Nothing was written. Use wp_replace_in_post or wp_update_post, or repair the post in the editor first.' );
+			}
 		}
 		return $post;
 	}

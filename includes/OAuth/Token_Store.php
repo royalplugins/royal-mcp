@@ -1581,7 +1581,7 @@ class Token_Store {
         // This runs before sign-in: cap how many documents one address can make the site fetch.
         // Same address resolution as every other limiter, so a trusted proxy does not merge all callers into one count.
         // Counted atomically, so parallel requests cannot all pass on the same reading.
-        $ip    = \Royal_MCP\MCP\Server::resolve_client_ip();
+        $ip    = \Royal_MCP\MCP\Support\Client_IP::resolve();
         $limit = (int) apply_filters( 'royal_mcp_cimd_fetches_per_ip', 20 );
         if ( $limit > 0 ) {
             list( $count ) = Rate_Limit::increment( 'oauth-cimd-fetch:' . Rate_Limit::address( $ip ), 10 * MINUTE_IN_SECONDS );

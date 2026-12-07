@@ -1639,7 +1639,7 @@ class LaunchTools {
 					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Maintenance report scan.
 					$rows = (int) $wpdb->get_var( $wpdb->prepare(
 						"SELECT COUNT(*) FROM {$table} WHERE timestamp >= %s",
-						gmdate( 'Y-m-d H:i:s', time() - $window_days * DAY_IN_SECONDS )
+						gmdate( 'Y-m-d H:i:s', time() + ( is_callable( [ '\Royal_MCP\Admin\Settings_Page', 'db_clock_offset' ] ) ? (int) \Royal_MCP\Admin\Settings_Page::db_clock_offset() : 0 ) - $window_days * DAY_IN_SECONDS )
 					) );
 					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 					$by_tool = $wpdb->get_results( $wpdb->prepare(
@@ -1648,7 +1648,7 @@ class LaunchTools {
 						 WHERE timestamp >= %s
 						 GROUP BY action, status
 						 ORDER BY c DESC LIMIT 25",
-						gmdate( 'Y-m-d H:i:s', time() - $window_days * DAY_IN_SECONDS )
+						gmdate( 'Y-m-d H:i:s', time() + ( is_callable( [ '\Royal_MCP\Admin\Settings_Page', 'db_clock_offset' ] ) ? (int) \Royal_MCP\Admin\Settings_Page::db_clock_offset() : 0 ) - $window_days * DAY_IN_SECONDS )
 					), ARRAY_A );
 					return [ 'status' => 'ok', 'data' => [
 						'window_days'      => $window_days,

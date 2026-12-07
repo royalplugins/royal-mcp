@@ -556,7 +556,7 @@ class Divi {
 			],
 			[
 				'name'        => 'divi_import_template',
-				'description' => 'Apply an et_pb_layout library entry to a target page. mode=merge appends (top or bottom); mode=replace overwrites (with backup meta stamp). Dual-format aware — logs warning on target/template format mismatch. Undo (for ' . \Royal_MCP\MCP\Undo_Store::window_label() . ') restores prior post_content.',
+				'description' => 'Apply an et_pb_layout library entry to a target page. Administrators only, like the other library tools. mode=merge appends (top or bottom); mode=replace overwrites (with backup meta stamp). Dual-format aware — logs warning on target/template format mismatch. Undo (for ' . \Royal_MCP\MCP\Undo_Store::window_label() . ') restores prior post_content.',
 				'inputSchema' => [
 					'type'       => 'object',
 					'properties' => [
@@ -1807,6 +1807,10 @@ class Divi {
 		}
 
 		$snapshot = self::snapshot_post_content( $post_id );
+		$stripped = self::save_would_strip( $content );
+		if ( null !== $stripped ) {
+			return $stripped;
+		}
 		wp_update_post( [ 'ID' => $post_id, 'post_content' => wp_slash( $content ) ] );
 		self::assert_divi_meta_flags( $post_id, $format );
 		self::purge_divi_static_css( $post_id );
@@ -2530,6 +2534,10 @@ class Divi {
 			);
 		}
 
+		$stripped = self::save_would_strip( $content );
+		if ( null !== $stripped ) {
+			return $stripped;
+		}
 		wp_update_post( [ 'ID' => $post_id, 'post_content' => wp_slash( $content ) ] );
 		self::assert_divi_meta_flags( $post_id, $format );
 		self::purge_divi_static_css( $post_id );
@@ -2558,9 +2566,36 @@ class Divi {
 		);
 	}
 
+	/**
+	 * The refusal for a save that would lose markup: WordPress filters a page's whole content when a
+	 * user without the unfiltered_html capability saves it, so markup an administrator put there
+	 * would be removed along with the change. Null when the content survives.
+	 */
+	private static function save_would_strip( $content ) {
+		if ( current_user_can( 'unfiltered_html' ) ) {
+			return null;
+		}
+		// Only lost elements or attributes count: the filter also re-spells markup it keeps.
+		$shape = static function ( $s ) {
+			preg_match_all( '/<([a-z][a-z0-9-]*)\b/i', (string) $s, $tags );
+			preg_match_all( '/\s([a-z_:][a-z0-9_:.-]*)\s*=/i', (string) $s, $attrs );
+			$names = array_merge( array_map( 'strtolower', $tags[1] ), array_map( static function ( $a ) { return '@' . strtolower( $a ); }, $attrs[1] ) );
+			sort( $names );
+			return $names;
+		};
+		if ( $shape( wp_unslash( wp_filter_post_kses( wp_slash( (string) $content ) ) ) ) === $shape( $content ) ) {
+			return null;
+		}
+		return Envelope::error( 'markup_would_be_removed', 'This page holds markup your account may not save (scripts, embeds or similar): WordPress would remove it from the whole page on save. Nothing was written. Ask an administrator to make this change.' );
+	}
+
 	public static function handle_import_template( array $args ) {
 		if ( ! current_user_can( 'edit_posts' ) ) {
 			return Envelope::error( 'insufficient_caps', 'edit_posts capability required.' );
+		}
+		// Reads a library item, so it has the library tools' requirement.
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return Envelope::error( 'insufficient_caps', 'manage_options capability required for Divi Library access.' );
 		}
 		$target_id   = (int) ( $args['target_post_id'] ?? 0 );
 		$template_id = (int) ( $args['template_id'] ?? 0 );
@@ -2635,6 +2670,10 @@ class Divi {
 			}
 		}
 
+		$stripped = self::save_would_strip( $new_content );
+		if ( null !== $stripped ) {
+			return $stripped;
+		}
 		wp_update_post( [ 'ID' => $target_id, 'post_content' => wp_slash( $new_content ) ] );
 		$effective_format = $template_format === 'not_divi' ? $target_format : $template_format;
 		self::assert_divi_meta_flags( $target_id, $effective_format );

@@ -124,13 +124,23 @@ class Php_Errors {
 		return null === $out ? (string) $text : $out;
 	}
 
-	/** A message with the WordPress folder taken out of every path in it. */
+	/** A message with the WordPress folder taken out of every path in it, and any other file path cut to its file name. */
 	public static function strip_paths( $message ) {
 		$message = (string) $message;
 		foreach ( self::folder_forms( ABSPATH ) as $root ) {
 			$message = self::swap_path( $message, $root, '' );
 		}
-		return $message;
+		// A full path that is left starts outside WordPress: it begins at a drive letter or at one of the
+		// folders a server keeps sites and system files in, and does not follow a word character, colon,
+		// slash or dot (so addresses and class names are not touched).
+		$out = preg_replace_callback(
+			'#(?<![\w:/.\\\\])(?:[A-Za-z]:[\\\\/]|/(?:home|var|usr|opt|srv|tmp|etc|mnt|www|data|users|applications|private|library|kunden|customers|web|sites|vhosts|chroot|nas|storage|hosting|htdocs)/)[^\s"\'<>()\[\],;:]*#iu',
+			static function ( $m ) {
+				return '(outside WordPress)/' . wp_basename( str_replace( '\\', '/', rtrim( $m[0], '/\\.' ) ) );
+			},
+			$message
+		);
+		return null === $out ? $message : $out;
 	}
 
 	/** [ plugin slug, theme slug ] for a file, either may be null. */
@@ -158,7 +168,34 @@ class Php_Errors {
 		return function_exists( 'mb_substr' ) ? mb_substr( (string) $text, 0, self::MAX_MESSAGE ) : substr( (string) $text, 0, self::MAX_MESSAGE );
 	}
 
-	/** Add one fatal error to the record (deduplicated by file, line and message). */
+	/**
+	 * The record keyed by file and line. Rows of the same place are joined: the counts add up, the
+	 * earliest first time and the latest last time and message are kept.
+	 *
+	 * @param array $list Stored rows under any key.
+	 * @return array
+	 */
+	public static function by_place( array $list ) {
+		$out = [];
+		foreach ( $list as $row ) {
+			if ( ! is_array( $row ) ) {
+				continue;
+			}
+			$key = md5( (string) ( $row['file'] ?? '' ) . '|' . (int) ( $row['line'] ?? 0 ) );
+			if ( ! isset( $out[ $key ] ) ) {
+				$out[ $key ] = $row;
+				continue;
+			}
+			$had                       = $out[ $key ];
+			$newer                     = (int) ( $row['last_seen'] ?? 0 ) >= (int) ( $had['last_seen'] ?? 0 ) ? $row : $had;
+			$out[ $key ]               = $newer;
+			$out[ $key ]['count']      = (int) ( $had['count'] ?? 1 ) + (int) ( $row['count'] ?? 1 );
+			$out[ $key ]['first_seen'] = min( (int) ( $had['first_seen'] ?? PHP_INT_MAX ), (int) ( $row['first_seen'] ?? PHP_INT_MAX ) );
+		}
+		return $out;
+	}
+
+	/** Add one fatal error to the record (one entry per file and line). */
 	public static function record( array $e ) {
 		$file = self::relative( $e['file'] ?? '' );
 		// Fatal messages can quote arguments and config values, so credentials are hidden before storing,
@@ -170,13 +207,15 @@ class Php_Errors {
 		$message = self::cut( self::strip_paths( $message ) );
 		$line    = (int) ( $e['line'] ?? 0 );
 		list( $plugin, $theme ) = self::owner( $e['file'] ?? '' );
-		$key  = md5( $file . '|' . $line . '|' . $message );
+		// One entry per place in the code: the message text can vary with the request.
+		$key  = md5( $file . '|' . $line );
 		$now  = time();
 		$list = get_option( self::OPTION, [] );
-		$list = is_array( $list ) ? $list : [];
+		$list = self::by_place( is_array( $list ) ? $list : [] );
 		if ( isset( $list[ $key ] ) && is_array( $list[ $key ] ) ) {
 			$list[ $key ]['count']     = (int) $list[ $key ]['count'] + 1;
 			$list[ $key ]['last_seen'] = $now;
+			$list[ $key ]['message']   = $message;
 		} else {
 			$list[ $key ] = [
 				'type'        => 'fatal',
@@ -210,6 +249,10 @@ class Php_Errors {
 	public static function report( array $args ) {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			throw new \Exception( 'wp_get_php_errors requires manage_options.' );
+		}
+		// On a network the record includes errors from code every site shares.
+		if ( is_multisite() && ! current_user_can( 'manage_network' ) ) {
+			throw new \Exception( 'On a multisite network wp_get_php_errors needs a network administrator.' );
 		}
 		$limit = self::MAX_ENTRIES;
 		if ( isset( $args['limit'] ) && '' !== $args['limit'] ) {

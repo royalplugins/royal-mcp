@@ -680,29 +680,95 @@
    "Where things are" map
    ========================================================================== */
 
-.royal-mcp-help-map-table {
-	margin: 0 0 16px;
+.royal-mcp-help-map {
+	--royal-mcp-hm-border: rgba(44, 44, 44, 0.1);
+	--royal-mcp-hm-head: #FAF8F5;
+	--royal-mcp-hm-muted: #6B6B6B;
+	--royal-mcp-hm-gold: #C9A227;
+}
+
+.royal-mcp-help-map-groups {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
+	gap: 16px;
+	margin: 16px 0;
+}
+
+.royal-mcp-help-map-group {
+	background: #ffffff;
+	border: 1px solid var(--royal-mcp-hm-border);
 	border-radius: 4px;
+	overflow: hidden;
 }
 
-.royal-mcp-help-map-table th,
-.royal-mcp-help-map-table td {
-	padding: 8px 12px;
-	vertical-align: top;
-	line-height: 1.5;
+.royal-mcp-help-map-group-old {
+	margin-top: 8px;
 }
 
-.royal-mcp-help-map-table tbody + tbody {
-	border-top: 1px solid #dcdcde;
+.royal-mcp-help-map-group-head {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	padding: 10px 16px;
+	background: var(--royal-mcp-hm-head);
+	border-bottom: 1px solid var(--royal-mcp-hm-border);
+	border-left: 3px solid var(--royal-mcp-hm-gold);
 }
 
-.royal-mcp-help-map-table tbody th {
+.royal-mcp-help-map .royal-mcp-help-map-group-title {
+	margin: 0;
+	font-size: 14px;
 	font-weight: 600;
-	white-space: nowrap;
+	color: #1d2327;
 }
 
-.royal-mcp-help-map-table .royal-mcp-help-map-tab {
-	white-space: nowrap;
+.royal-mcp-help-map-eyebrow {
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--royal-mcp-hm-muted);
+}
+
+.royal-mcp-help-map .royal-mcp-help-map-rows,
+.royal-mcp-help-map .royal-mcp-help-map-old {
+	margin: 0;
+}
+
+.royal-mcp-help-map-row {
+	display: grid;
+	grid-template-columns: minmax(130px, 32%) 1fr;
+	gap: 4px 16px;
+	padding: 10px 16px;
+	border-top: 1px solid var(--royal-mcp-hm-border);
+}
+
+.royal-mcp-help-map-rows > .royal-mcp-help-map-row:first-child,
+.royal-mcp-help-map-old > .royal-mcp-help-map-row:first-child {
+	border-top: 0;
+}
+
+.royal-mcp-help-map-colhead {
+	padding-top: 6px;
+	padding-bottom: 6px;
+	border-top: 0;
+	border-bottom: 1px solid var(--royal-mcp-hm-border);
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--royal-mcp-hm-muted);
+}
+
+.royal-mcp-help-map .royal-mcp-help-map-row dt {
+	margin: 0;
+	font-weight: 600;
+}
+
+.royal-mcp-help-map .royal-mcp-help-map-row dd {
+	margin: 0;
+	line-height: 1.5;
+	color: #2c2c2c;
 }
 
 .royal-mcp-help-section h4 {
@@ -711,27 +777,16 @@
 	font-weight: 600;
 }
 
-.royal-mcp-help-map-old {
-	display: grid;
-	grid-template-columns: max-content 1fr;
-	gap: 4px 16px;
-	margin: 0;
-}
-
-.royal-mcp-help-map-old dt {
-	font-weight: 600;
-}
-
-.royal-mcp-help-map-old dd {
-	margin: 0;
-}
-
-@media screen and (max-width: 600px) {
-	.royal-mcp-help-map-old {
+@media screen and (max-width: 782px) {
+	.royal-mcp-help-map-groups {
 		grid-template-columns: 1fr;
 	}
 
-	.royal-mcp-help-map-old dd {
-		margin-bottom: 8px;
+	.royal-mcp-help-map-row {
+		grid-template-columns: 1fr;
+	}
+
+	.royal-mcp-help-map-colhead {
+		display: none;
 	}
 }

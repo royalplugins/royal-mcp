@@ -273,8 +273,9 @@ class SiteVault {
 					$progress = $async_class::instance()->get_status( $backup_id );
 					if ( is_array( $progress ) ) {
 						$result['percent'] = $progress['percent'] ?? 0;
-						$result['step']    = $progress['step'] ?? '';
-						$result['message'] = $progress['message'] ?? '';
+						// Free text from the backup run: server locations are taken out and it is kept short.
+						$result['step']    = (string) \Royal_MCP\MCP\Support\Location_Filter::clean( is_scalar( $progress['step'] ?? '' ) ? (string) ( $progress['step'] ?? '' ) : '', 120 );
+						$result['message'] = (string) \Royal_MCP\MCP\Support\Location_Filter::clean( is_scalar( $progress['message'] ?? '' ) ? (string) ( $progress['message'] ?? '' ) : '', 300 );
 					}
 				} elseif ( $backup->status === 'completed' ) {
 					$result['size']         = $backup->backup_size;
@@ -282,7 +283,7 @@ class SiteVault {
 					$result['completed_at'] = $backup->completed_at;
 				} elseif ( $backup->status === 'failed' ) {
 					$meta = json_decode( $backup->metadata ?? '{}', true );
-					$result['error'] = $meta['error'] ?? 'Unknown error';
+					$result['error'] = is_array( $meta ) && isset( $meta['error'] ) && is_scalar( $meta['error'] ) ? (string) \Royal_MCP\MCP\Support\Location_Filter::clean( (string) $meta['error'], 300 ) : 'Unknown error';
 				}
 
 				return $result;

@@ -406,7 +406,7 @@ class PageChecks {
 		$target   = $resolved > 0 ? 'post:' . $resolved : 'url:' . $norm;
 		$page_key = self::limit_key( $target );
 		$user_key = 'royal_mcp_page_u_' . (int) get_current_user_id();
-		if ( function_exists( 'wp_using_ext_object_cache' ) && wp_using_ext_object_cache() ) {
+		if ( \Royal_MCP\MCP\Support\Durable::cache_persists() ) {
 			$wait = self::cache_window( $page_key, self::PAGE_LIMIT, $user_key, self::USER_LIMIT );
 			if ( null !== $wait ) {
 				return $wait;
@@ -462,7 +462,7 @@ class PageChecks {
 
 	/** Seconds left in a full one-minute window, or 0. */
 	private static function window_wait( $key, $limit ) {
-		$state = get_transient( $key );
+		$state = \Royal_MCP\MCP\Support\Durable::get( $key );
 		$now   = time();
 		if ( is_array( $state ) && ( $now - (int) $state['start'] ) < 60 && (int) $state['count'] >= $limit ) {
 			return max( 1, 60 - ( $now - (int) $state['start'] ) );
@@ -472,14 +472,14 @@ class PageChecks {
 
 	/** Counts one call in a one-minute window. */
 	private static function window_count( $key ) {
-		$state = get_transient( $key );
+		$state = \Royal_MCP\MCP\Support\Durable::get( $key );
 		$now   = time();
 		if ( is_array( $state ) && ( $now - (int) $state['start'] ) < 60 ) {
 			$state['count'] = (int) $state['count'] + 1;
 		} else {
 			$state = [ 'start' => $now, 'count' => 1 ];
 		}
-		set_transient( $key, $state, 60 ); // audit:transient-ttl-only -- rolling one-minute rate window
+		\Royal_MCP\MCP\Support\Durable::set( $key, $state, 60 );
 	}
 
 	/**

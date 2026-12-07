@@ -231,24 +231,28 @@ class Help_Page {
 		echo '<div class="royal-mcp-help-section royal-mcp-help-map" id="royal-mcp-where-things-are">';
 		echo '<h3 id="royal-mcp-map-title">' . esc_html__( 'Where things are', 'royal-mcp' ) . '</h3>';
 		echo '<p>' . esc_html__( 'The side menu shows one entry per section. Screens inside a section open from the row of tabs at the top of it.', 'royal-mcp' ) . '</p>';
-		echo '<table class="widefat royal-mcp-help-map-table" aria-labelledby="royal-mcp-map-title">';
-		echo '<thead><tr><th scope="col">' . esc_html__( 'Menu', 'royal-mcp' ) . '</th><th scope="col">' . esc_html__( 'Tab', 'royal-mcp' ) . '</th><th scope="col">' . esc_html__( 'What you set there', 'royal-mcp' ) . '</th></tr></thead>';
-		foreach ( $map as $section ) {
-			echo '<tbody>';
-			$first = true;
+		echo '<div class="royal-mcp-help-map-groups" aria-labelledby="royal-mcp-map-title">';
+		foreach ( $map as $index => $section ) {
+			$group_id = 'royal-mcp-map-group-' . (int) $index;
+			echo '<section class="royal-mcp-help-map-group" aria-labelledby="' . esc_attr( $group_id ) . '">';
+			echo '<div class="royal-mcp-help-map-group-head">';
+			echo '<span class="royal-mcp-help-map-eyebrow">' . esc_html__( 'Menu', 'royal-mcp' ) . '</span>';
+			echo '<h4 class="royal-mcp-help-map-group-title" id="' . esc_attr( $group_id ) . '">' . esc_html( $section['label'] ) . '</h4>';
+			echo '</div>';
+			echo '<div class="royal-mcp-help-map-row royal-mcp-help-map-colhead" aria-hidden="true">';
+			echo '<span>' . esc_html__( 'Tab', 'royal-mcp' ) . '</span><span>' . esc_html__( 'What you set there', 'royal-mcp' ) . '</span>';
+			echo '</div>';
+			echo '<dl class="royal-mcp-help-map-rows">';
 			foreach ( $section['screens'] as $screen ) {
-				echo '<tr>';
-				if ( $first ) {
-					echo '<th scope="rowgroup" rowspan="' . (int) count( $section['screens'] ) . '">' . esc_html( $section['label'] ) . '</th>';
-					$first = false;
-				}
-				echo '<td class="royal-mcp-help-map-tab"><a href="' . esc_url( $screen['url'] ) . '">' . esc_html( $screen['label'] ) . '</a></td>';
-				echo '<td>' . esc_html( $screen['note'] ) . '</td>';
-				echo '</tr>';
+				echo '<div class="royal-mcp-help-map-row">';
+				echo '<dt><a href="' . esc_url( $screen['url'] ) . '">' . esc_html( $screen['label'] ) . '</a></dt>';
+				echo '<dd>' . esc_html( $screen['note'] ) . '</dd>';
+				echo '</div>';
 			}
-			echo '</tbody>';
+			echo '</dl>';
+			echo '</section>';
 		}
-		echo '</table>';
+		echo '</div>';
 
 		$old = [];
 		foreach ( self::old_names() as $name => $where ) {
@@ -257,15 +261,21 @@ class Help_Page {
 			}
 		}
 		if ( $old ) {
-			echo '<h4>' . esc_html__( 'Looking for a screen by its old name?', 'royal-mcp' ) . '</h4>';
+			echo '<div class="royal-mcp-help-map-group royal-mcp-help-map-group-old">';
+			echo '<div class="royal-mcp-help-map-group-head">';
+			echo '<h4 class="royal-mcp-help-map-group-title">' . esc_html__( 'Looking for a screen by its old name?', 'royal-mcp' ) . '</h4>';
+			echo '</div>';
 			echo '<dl class="royal-mcp-help-map-old">';
 			foreach ( $old as $name => $where ) {
 				$screen = $by_slug[ $where[0] ];
 				$path   = '' !== $where[1] ? $screen['path'] . ' → ' . $where[1] : $screen['path'];
+				echo '<div class="royal-mcp-help-map-row">';
 				echo '<dt>' . esc_html( $name ) . '</dt>';
 				echo '<dd><a href="' . esc_url( $screen['url'] ) . '">' . esc_html( $path ) . '</a></dd>';
+				echo '</div>';
 			}
 			echo '</dl>';
+			echo '</div>';
 		}
 		echo '</div>';
 	}
