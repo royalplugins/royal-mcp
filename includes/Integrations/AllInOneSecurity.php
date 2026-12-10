@@ -6,6 +6,7 @@ use Royal_MCP\MCP\Support\Tool_Refusal;
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 
 /**
  * All-In-One Security: security score and status, login lockouts, the permanent
@@ -316,11 +317,26 @@ class AllInOneSecurity {
 				}
 				$ip = self::require_ip( $args );
 				if ( 'aios_unlock_ip' === $name ) {
-					return self::unlock_ip( $ip );
+					return self::logged( $name, $ip, self::unlock_ip( $ip ) );
 				}
-				return 'aios_block_ip' === $name ? self::block_ip( $ip ) : self::unblock_ip( $ip );
+				return self::logged( $name, $ip, 'aios_block_ip' === $name ? self::block_ip( $ip ) : self::unblock_ip( $ip ) );
 		}
 		throw new \Exception( 'Unknown All-In-One Security tool: ' . esc_html( $name ) );
+	}
+
+	/** Records a change this integration made in Royal MCP's activity log, as the other security integrations do. */
+	private static function logged( $tool, $ip, array $out ) {
+		if ( false === ( $out['changed'] ?? null ) ) {
+			return $out; // nothing was written
+		}
+		$facts = array_intersect_key( $out, array_flip( [ 'changed', 'unlocked', 'blocked', 'unblocked', 'was_already_blocked', 'was_already_blacklisted' ] ) );
+		$data = [ 'ip' => (string) $ip ] + $facts;
+		if ( class_exists( __NAMESPACE__ . '\\GuardPressControls' ) ) {
+			GuardPressControls::log_security_write( $tool, $data );
+		} elseif ( method_exists( '\Royal_MCP_Pro\Integrations\GuardPress_Controls', 'log_security_write' ) ) {
+			\Royal_MCP_Pro\Integrations\GuardPress_Controls::log_security_write( $tool, $data );
+		}
+		return $out;
 	}
 
 	// ============ Argument checks ============
@@ -432,8 +448,10 @@ class AllInOneSecurity {
 			$ips[] = sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) );
 		}
 		// The address All-In-One Security itself sees for this request is the one a block would act on.
-		if ( method_exists( '\AIOWPSecurity_Utility_IP', 'get_user_ip_address' ) ) {
-			$ips[] = (string) \AIOWPSecurity_Utility_IP::get_user_ip_address();
+		// Its server-detected lookup is used because its full lookup asks an outside service when the
+		// request comes from this machine; loopback and this server's address are refused on their own.
+		if ( method_exists( '\AIOS_Helper', 'get_server_detected_user_ip_address' ) ) {
+			$ips[] = (string) \AIOS_Helper::get_server_detected_user_ip_address();
 		}
 		return array_values( array_unique( array_filter( $ips, static function ( $ip ) {
 			return is_string( $ip ) && '' !== $ip;
@@ -504,7 +522,7 @@ class AllInOneSecurity {
 	private static function safe_count( $sql ) {
 		global $wpdb;
 		$shown = $wpdb->suppress_errors( true );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared -- prepared by the caller
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- prepared by the caller
 		$n = $wpdb->get_var( $sql );
 		$wpdb->suppress_errors( $shown );
 		return null === $n ? null : (int) $n;
@@ -614,7 +632,8 @@ class AllInOneSecurity {
 			'failed_logins_last_24h'    => self::safe_count( $wpdb->prepare( "SELECT COUNT(*) FROM {$audit} WHERE event_type = %s AND created >= %d AND ( 0 = %d OR site_id = %d )", 'failed_login', $since, is_multisite() ? 1 : 0, $site ) ),
 			'firewall_rule_hits_last_24h' => self::safe_count( $wpdb->prepare( "SELECT COUNT(*) FROM {$audit} WHERE event_type = %s AND created >= %d AND ( 0 = %d OR site_id = %d )", 'rule_triggered', $since, is_multisite() ? 1 : 0, $site ) ),
 		];
-		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		// phpcs:enable
+		// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 
 		return [
 			'plugin_version'  => defined( 'AIO_WP_SECURITY_VERSION' ) ? self::text( AIO_WP_SECURITY_VERSION, 20 ) : null,
@@ -712,7 +731,7 @@ class AllInOneSecurity {
 			$values[] = $ip;
 		}
 
-		// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- table name is built from the database prefix; values are bound
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- table name is built from the database prefix; values are bound
 		$total = $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE {$where}", $values ) );
 		self::require_query_ok( $total );
 		$rows = $wpdb->get_results(
@@ -724,6 +743,7 @@ class AllInOneSecurity {
 		);
 		self::require_query_ok( $rows );
 		// phpcs:enable
+		// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 
 		$out = [];
 		foreach ( (array) $rows as $row ) {
@@ -762,7 +782,7 @@ class AllInOneSecurity {
 			$values[] = $ip;
 		}
 
-		// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- table name is built from the database prefix; values are bound
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- table name is built from the database prefix; values are bound
 		$total = $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE {$where}", $values ) );
 		self::require_query_ok( $total );
 		$rows = $wpdb->get_results(
@@ -774,6 +794,7 @@ class AllInOneSecurity {
 		);
 		self::require_query_ok( $rows );
 		// phpcs:enable
+		// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 
 		$out = [];
 		foreach ( (array) $rows as $row ) {
@@ -804,7 +825,7 @@ class AllInOneSecurity {
 		global $wpdb;
 		$table = self::block_table();
 		$marks = implode( ', ', array_fill( 0, count( $spellings ), '%s' ) );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- table name is built from the database prefix; one placeholder per value
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name is built from the database prefix; one placeholder per value
 		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT id, blocked_ip, block_reason, country_origin, blocked_date, created FROM {$table} WHERE blocked_ip IN ( {$marks} ) ORDER BY id ASC LIMIT 50", $spellings ), ARRAY_A );
 		self::require_query_ok( $rows );
 		return (array) $rows;
@@ -814,7 +835,7 @@ class AllInOneSecurity {
 	private static function active_lockout_rows( $ip ) {
 		global $wpdb;
 		$table = self::lockout_table();
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name is built from the database prefix
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name is built from the database prefix
 		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT id, user_id, user_login, created, released, failed_login_ip, lock_reason FROM {$table} WHERE released > UNIX_TIMESTAMP() AND failed_login_ip = %s ORDER BY id ASC LIMIT 50", $ip ), ARRAY_A );
 		self::require_query_ok( $rows );
 		return (array) $rows;
@@ -839,7 +860,7 @@ class AllInOneSecurity {
 		}
 		$where = implode( ' AND ', $where );
 
-		// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- table and column names are fixed; values are bound
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- table and column names are fixed; values are bound
 		$total = $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE {$where}", $values ) );
 		self::require_query_ok( $total );
 		$rows = $wpdb->get_results(
@@ -851,6 +872,7 @@ class AllInOneSecurity {
 		);
 		self::require_query_ok( $rows );
 		// phpcs:enable
+		// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 
 		$out = [];
 		foreach ( (array) $rows as $row ) {

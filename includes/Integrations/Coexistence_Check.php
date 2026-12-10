@@ -587,8 +587,10 @@ class Coexistence_Check {
 		if ( ! class_exists( '\WPMedia\MCP\OAuth\Bootstrap', false ) ) {
 			return false;
 		}
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- hook owned by WP Rocket
 		$legacy  = apply_filters( 'rocket_mcp_oauth_server_enabled', true );
 		$default = is_bool( $legacy ) ? $legacy : true;
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- hook owned by WP Rocket
 		$enabled = apply_filters( 'wpmedia_mcp_oauth_server_enabled', $default );
 		return is_bool( $enabled ) ? $enabled : $default;
 	}
@@ -616,6 +618,7 @@ class Coexistence_Check {
 			}
 			$query = (string) preg_replace( '!^.+\?!', '', $query );
 			parse_str( (string) \WP_MatchesMapRegex::apply( $query, $matches ), $vars );
+			// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress core hook
 			$public = (array) apply_filters( 'query_vars', $wp->public_query_vars );
 			$taken  = false;
 			foreach ( (array) $vars as $var => $value ) {
@@ -850,6 +853,14 @@ class Coexistence_Check {
 		'loginizer/' => [ 'plugin' => 'Loginizer', 'royal_mcp_tools' => 'loginizer_*' ],
 		'all-in-one-wp-security-and-firewall/' => [ 'plugin' => 'All-In-One Security', 'royal_mcp_tools' => 'aios_*' ],
 		'forminator/' => [ 'plugin' => 'Forminator', 'royal_mcp_tools' => 'forminator_*' ],
+		'sg-security/' => [ 'plugin' => 'SiteGround Security', 'royal_mcp_tools' => 'sg_security_*' ],
+		'sucuri-scanner/' => [ 'plugin' => 'Sucuri Security', 'royal_mcp_tools' => 'sucuri_*' ],
+		'siteguard/' => [ 'plugin' => 'SiteGuard', 'royal_mcp_tools' => 'siteguard_*' ],
+		'contact-form-cfdb7/' => [ 'plugin' => 'Contact Form CFDB7', 'royal_mcp_tools' => 'cfdb7_*' ],
+		'metform/' => [ 'plugin' => 'MetForm', 'royal_mcp_tools' => 'metform_*' ],
+		'sureforms/' => [ 'plugin' => 'SureForms', 'royal_mcp_tools' => 'sureforms_*' ],
+		'simple-history/' => [ 'plugin' => 'Simple History', 'royal_mcp_tools' => 'simplehistory_*' ],
+		'wp-security-audit-log/' => [ 'plugin' => 'WP Activity Log', 'royal_mcp_tools' => 'wpal_*' ],
 		'woocommerce/' => [ 'plugin' => 'WooCommerce', 'royal_mcp_tools' => 'wc_*' ],
 	];
 

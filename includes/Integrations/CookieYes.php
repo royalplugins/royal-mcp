@@ -8,6 +8,7 @@ use Royal_MCP\MCP\Support\Tool_Refusal;
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 
 /**
  * CookieYes (GDPR Cookie Consent) MCP integration: read the consent setup and
@@ -831,7 +832,7 @@ class CookieYes {
 		global $wpdb;
 		list( $table, $col ) = self::TEXT_ROWS[ $kind ];
 		$cols = 'cookie' === $kind ? 'description, duration' : 'description';
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- fixed table and column names
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- fixed table and column names
 		$row = $wpdb->get_row( $wpdb->prepare( "SELECT {$cols} FROM {$wpdb->prefix}{$table} WHERE {$col} = %d", (int) $id ), ARRAY_A );
 		$out = [];
 		foreach ( (array) $row as $field => $json ) {
@@ -884,6 +885,7 @@ class CookieYes {
 		if ( false === $written ) {
 			throw new \Exception( 'CookieYes did not store the change.' );
 		}
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- CookieYes's own update action, taken from the fixed TEXT_ROWS map
 		do_action( $action );
 		\CookieYes\Lite\Admin\Modules\Cookies\Includes\Cookie_Controller::get_instance()->delete_cache();
 		\CookieYes\Lite\Admin\Modules\Cookies\Includes\Category_Controller::get_instance()->delete_cache();

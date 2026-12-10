@@ -1656,13 +1656,13 @@ class Server {
             if ( is_array( $seen ) && ! empty( $seen['id'] ) ) {
                 $seen['count'] = (int) ( $seen['count'] ?? 1 ) + 1;
                 // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- our own logs table
-                $row = $wpdb->get_var( $wpdb->prepare( "SELECT response_data FROM `{$table}` WHERE id = %d", (int) $seen['id'] ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from $wpdb->prefix
+                $row = $wpdb->get_var( $wpdb->prepare( "SELECT response_data FROM `{$table}` WHERE id = %d", (int) $seen['id'] ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name from $wpdb->prefix
                 if ( null !== $row ) {
                     $meta           = json_decode( (string) $row, true );
                     $meta           = is_array( $meta ) ? $meta : [];
                     $meta['repeat'] = $seen['count'];
                     // The entry's time moves to the latest repeat, on the database clock the table's default uses.
-                    // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- our own logs table, name from $wpdb->prefix
+                    // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- our own logs table, name from $wpdb->prefix
                     $wpdb->query( $wpdb->prepare( "UPDATE `{$table}` SET response_data = %s, timestamp = NOW() WHERE id = %d", wp_json_encode( $meta ), (int) $seen['id'] ) );
                     \Royal_MCP\MCP\Support\Durable::set( $seen_key, $seen, self::LOG_COLLAPSE_WINDOW ); // log collapse window
                     return;

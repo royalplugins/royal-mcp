@@ -141,6 +141,10 @@ class Connection_Doctor {
 		if ( null !== $files ) {
 			$steps[] = $files;
 		}
+		$salts = self::salts_step();
+		if ( null !== $salts ) {
+			$steps[] = $salts;
+		}
 
 		$steps[] = self::from_health( 'authorization_header', $health->test_authorization_header() );
 		$steps[] = self::from_health( 'sign_in_addresses', $health->test_sign_in_addresses() );
@@ -503,9 +507,9 @@ class Connection_Doctor {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from $wpdb->prefix
 		// The log is stamped by the database clock, so the window is expressed on that clock.
 		$since = gmdate( 'Y-m-d H:i:s', time() + \Royal_MCP\Admin\Settings_Page::db_clock_offset() - 30 * DAY_IN_SECONDS - DAY_IN_SECONDS );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from $wpdb->prefix
-		$call = $wpdb->get_var( $wpdb->prepare( "SELECT timestamp FROM `{$table}` WHERE timestamp >= %s AND action LIKE 'tools/call:%%' AND status = 'success' ORDER BY id DESC LIMIT 1", $since ) );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from $wpdb->prefix
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name from $wpdb->prefix
+		$call = $wpdb->get_var( $wpdb->prepare( "SELECT timestamp FROM `{$table}` WHERE timestamp >= %s AND action LIKE %s AND status = 'success' ORDER BY id DESC LIMIT 1", $since, $wpdb->esc_like( 'tools/call:' ) . '%' ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name from $wpdb->prefix
 		$sign = $wpdb->get_var( $wpdb->prepare( "SELECT timestamp FROM `{$table}` WHERE timestamp >= %s AND action = 'oauth:token' AND status = 'success' ORDER BY id DESC LIMIT 1", $since ) );
 		$fmt  = trim( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ) );
 		$when = static function ( $ts ) use ( $fmt ) {
@@ -515,8 +519,8 @@ class Connection_Doctor {
 		/* translators: 1: date of the last sign-in, 2: date of the last tool call */
 		$detail = sprintf( __( 'Last AI sign-in: %1$s. Last tool call: %2$s.', 'royal-mcp' ), $when( $sign ), $when( $call ) );
 		// The last refused sign-in or MCP request, with the reason the log recorded.
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from $wpdb->prefix
-		$refused = $wpdb->get_row( $wpdb->prepare( "SELECT action, response_data, timestamp FROM `{$table}` WHERE timestamp >= %s AND status = 'error' AND ( action LIKE 'oauth:%%' OR action LIKE 'mcp:%%' ) ORDER BY id DESC LIMIT 1", $since ), ARRAY_A );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name from $wpdb->prefix
+		$refused = $wpdb->get_row( $wpdb->prepare( "SELECT action, response_data, timestamp FROM `{$table}` WHERE timestamp >= %s AND status = 'error' AND ( action LIKE %s OR action LIKE %s ) ORDER BY id DESC LIMIT 1", $since, $wpdb->esc_like( 'oauth:' ) . '%', $wpdb->esc_like( 'mcp:' ) . '%' ), ARRAY_A );
 		if ( $refused ) {
 			$data   = json_decode( (string) $refused['response_data'], true );
 			$reason = is_array( $data ) ? (string) ( $data['description'] ?? ( $data['error_message'] ?? ( $data['error']['message'] ?? ( $data['message'] ?? ( $data['error_code'] ?? ( $data['code'] ?? '' ) ) ) ) ) ) : '';
@@ -578,6 +582,34 @@ class Connection_Doctor {
 			return self::step( 'security_plugin', $label, 'ok', __( 'None of the settings that block AI apps are on.', 'royal-mcp' ) );
 		}
 		return self::step( 'security_plugin', $label, 'warn', implode( ' ', $found ) );
+	}
+
+	/**
+	 * Warns when wp-config.php does not define AUTH_KEY and AUTH_SALT. WordPress then keeps
+	 * generated keys in the options table, so secrets Royal MCP derives from them are guarded
+	 * only by the database. Null when both are defined.
+	 */
+	private static function salts_step() {
+		$missing = [];
+		foreach ( [ 'AUTH_KEY', 'AUTH_SALT' ] as $name ) {
+			$value = defined( $name ) ? (string) constant( $name ) : '';
+			if ( '' === $value || 'put your unique phrase here' === $value ) {
+				$missing[] = $name;
+			}
+		}
+		if ( ! $missing ) {
+			return null;
+		}
+		return self::step(
+			'salts',
+			__( 'Security keys in wp-config.php', 'royal-mcp' ),
+			'warn',
+			sprintf(
+				/* translators: %s: names of the missing constants */
+				__( '%s is not set in wp-config.php, so WordPress keeps its own generated key in the database. Royal MCP protects stored sign-in secrets with these keys, so on this site the database alone holds everything needed to read them. Add fresh keys from the WordPress secret-key generator to wp-config.php. Everyone is signed out once when the keys change.', 'royal-mcp' ),
+				implode( ' / ', $missing )
+			)
+		);
 	}
 
 	private static function step( $key, $label, $status, $detail = '', $link = '', $link_text = '' ) {

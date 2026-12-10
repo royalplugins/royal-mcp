@@ -6,6 +6,7 @@ use Royal_MCP\MCP\Support\Envelope;
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 
 /**
  * Launch and report tools: publish a post with its launch steps, optimise one
@@ -1043,7 +1044,7 @@ class LaunchTools {
 
 					global $wpdb;
 					$items_table = $wpdb->prefix . 'redirection_items';
-					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table-name check against known plugin table
+					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table-name check against known plugin table
 					if ( $wpdb->get_var( "SHOW TABLES LIKE '{$items_table}'" ) !== $items_table ) {
 						return [ 'status' => 'skipped', 'message' => 'Redirection plugin is active but its DB tables have not been created yet. Visit Tools → Redirection in wp-admin once to trigger install, then retry.' ];
 					}
@@ -1636,12 +1637,13 @@ class LaunchTools {
 					if ( $table !== $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) ) ) {
 						return [ 'status' => 'skipped', 'message' => 'The Activity Log table is not on this site, so calls could not be counted.' ];
 					}
-					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Maintenance report scan.
+					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Maintenance report scan.
 					$rows = (int) $wpdb->get_var( $wpdb->prepare(
+						// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name built from $wpdb->prefix and fixed SQL fragments; values bound by prepare()
 						"SELECT COUNT(*) FROM {$table} WHERE timestamp >= %s",
 						gmdate( 'Y-m-d H:i:s', time() + ( is_callable( [ '\Royal_MCP\Admin\Settings_Page', 'db_clock_offset' ] ) ? (int) \Royal_MCP\Admin\Settings_Page::db_clock_offset() : 0 ) - $window_days * DAY_IN_SECONDS )
 					) );
-					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+					// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name built from $wpdb->prefix and fixed SQL fragments; values bound by prepare()
 					$by_tool = $wpdb->get_results( $wpdb->prepare(
 						"SELECT action, status, COUNT(*) AS c
 						 FROM {$table}
@@ -1650,6 +1652,8 @@ class LaunchTools {
 						 ORDER BY c DESC LIMIT 25",
 						gmdate( 'Y-m-d H:i:s', time() + ( is_callable( [ '\Royal_MCP\Admin\Settings_Page', 'db_clock_offset' ] ) ? (int) \Royal_MCP\Admin\Settings_Page::db_clock_offset() : 0 ) - $window_days * DAY_IN_SECONDS )
 					), ARRAY_A );
+					// phpcs:enable
+					// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 					return [ 'status' => 'ok', 'data' => [
 						'window_days'      => $window_days,
 						'total_logged_calls' => $rows,

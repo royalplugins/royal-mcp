@@ -66,6 +66,7 @@ class Complianz {
 		if ( ! self::is_available() ) {
 			return 'manage_options';
 		}
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- hook owned by Complianz
 		$cap = apply_filters( 'cmplz_capability', 'manage_privacy' );
 		return is_string( $cap ) && '' !== $cap ? $cap : 'manage_privacy';
 	}
@@ -272,10 +273,10 @@ class Complianz {
 		$from = "{$wpdb->prefix}cmplz_cookies c LEFT JOIN {$wpdb->prefix}cmplz_services s ON s.ID = c.serviceID";
 		$sql  = implode( ' AND ', $where );
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- clauses are fixed strings, values bound below
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQL.NotPrepared -- clauses are fixed strings, values bound below
 		$total = (int) $wpdb->get_var( self::prepare( "SELECT COUNT(*) FROM $from WHERE $sql", $params ) );
 		$query = self::prepare( "SELECT c.*, s.name AS service_name FROM $from WHERE $sql ORDER BY c.name ASC, c.ID ASC LIMIT %d OFFSET %d", array_merge( $params, [ $per_page, ( $page - 1 ) * $per_page ] ) );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared -- prepared by self::prepare
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- prepared by self::prepare
 		$rows = (array) $wpdb->get_results( $query );
 
 		return [
@@ -299,10 +300,10 @@ class Complianz {
 			? "(SELECT COUNT(*) FROM {$wpdb->prefix}cmplz_cookies c WHERE c.serviceID = s.ID AND c.deleted = 0)"
 			: '0';
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- clauses are fixed strings, values bound below
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared -- clauses are fixed strings, values bound below
 		$total = (int) $wpdb->get_var( self::prepare( "SELECT COUNT(*) FROM {$wpdb->prefix}cmplz_services s WHERE $sql", $params ) );
 		$query = self::prepare( "SELECT s.*, $cookie_count AS cookie_count FROM {$wpdb->prefix}cmplz_services s WHERE $sql ORDER BY s.name ASC, s.ID ASC LIMIT %d OFFSET %d", array_merge( $params, [ $per_page, ( $page - 1 ) * $per_page ] ) );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared -- prepared by self::prepare
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- prepared by self::prepare
 		$rows = (array) $wpdb->get_results( $query );
 
 		$out = [];

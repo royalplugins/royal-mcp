@@ -430,7 +430,7 @@ class Commands {
                         $reply = [ 'jsonrpc' => '2.0', 'id' => is_array( $body ) && isset( $body['id'] ) && ( is_string( $body['id'] ) || is_int( $body['id'] ) ) ? $body['id'] : null, 'error' => [ 'code' => -32603, 'message' => 'Internal error' ] ];
                     }
                     // The next message reads the site afresh, also when other processes changed it meanwhile.
-                    if ( function_exists( 'wp_cache_supports' ) && wp_cache_supports( 'flush_runtime' ) ) {
+                    if ( function_exists( 'wp_cache_flush_runtime' ) && function_exists( 'wp_cache_supports' ) && wp_cache_supports( 'flush_runtime' ) ) {
                         wp_cache_flush_runtime();
                     }
                     $stray = (string) ob_get_clean();

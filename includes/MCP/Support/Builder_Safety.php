@@ -137,6 +137,7 @@ class Builder_Safety {
 		 * that have customized the lock window get consistent behavior
 		 * across the WP editor and every builder's write guard.
 		 */
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress core hook
 		return (int) apply_filters( 'wp_check_post_lock_window', $default );
 	}
 }

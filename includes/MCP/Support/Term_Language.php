@@ -41,8 +41,10 @@ final class Term_Language {
 		if ( ! $tt_id ) {
 			return $guard;
 		}
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- hook owned by WPML
 		$current = apply_filters( 'wpml_current_language', null );
 		$own     = apply_filters(
+			// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- hook owned by WPML
 			'wpml_element_language_code',
 			null,
 			[
@@ -53,6 +55,7 @@ final class Term_Language {
 		if ( ! is_string( $own ) || '' === $own || ! is_string( $current ) || '' === $current || $own === $current ) {
 			return $guard;
 		}
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- hook owned by WPML
 		do_action( 'wpml_switch_language', $own );
 		clean_term_cache( (int) $term_id, (string) $taxonomy );
 		$guard->back = $current;
@@ -62,6 +65,7 @@ final class Term_Language {
 	/** Go back to the language the request was in. Safe to call more than once. */
 	public function leave() {
 		if ( null !== $this->back ) {
+			// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- hook owned by WPML
 			do_action( 'wpml_switch_language', $this->back );
 			$this->back = null;
 		}

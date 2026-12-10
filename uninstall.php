@@ -112,8 +112,10 @@ function royal_mcp_uninstall_site() {
     // wp_verify_rendered_page per-(site, URL) fetch bucket.
     // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
     $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE '_transient_royal_mcp_vrp_%' OR option_name LIKE '_transient_timeout_royal_mcp_vrp_%'");
+    // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- uninstall cleanup of this plugin's own rows
     $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE '_transient_royal_mcp_page_%' OR option_name LIKE '_transient_timeout_royal_mcp_page_%'");
     // Stand-in undo lock rows (databases without named locks).
+    // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- uninstall cleanup of this plugin's own rows
     $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE 'royal\\_mcp\\_undolock\\_%'");
 
     // Preview_Link short-lived preview tokens (rmcp_preview_ prefix).
@@ -207,7 +209,7 @@ function royal_mcp_uninstall_site() {
         $short_lived = $wpdb->prefix . $short_lived;
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
         if ( $short_lived === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $short_lived ) ) ) ) {
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name built from the prefix and a fixed list
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- table name built from the prefix and a fixed list
             $wpdb->query( $wpdb->prepare( 'DELETE FROM `' . esc_sql( $short_lived ) . '` WHERE ' . $where, $now ) );
         }
     }
@@ -245,6 +247,7 @@ function royal_mcp_uninstall_site() {
         delete_transient('royal_mcp_issuer_kind_column_failed');
         delete_transient('royal_mcp_rotation_column_failed');
         delete_transient('royal_mcp_resource_column_failed');
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- uninstall cleanup of this plugin's own rows
         $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE '\\_transient\\_royal\\_mcp\\_doctor\\_probe%' OR option_name LIKE '\\_transient\\_timeout\\_royal\\_mcp\\_doctor\\_probe%'");
 
         // The tables, and with them the schema version, so a reinstall recreates them.

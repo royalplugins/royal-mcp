@@ -127,6 +127,7 @@ final class SiteVault_Hook {
             do_action( 'royal_mcp_before_destructive_write', $tool_name, $args );
         } catch ( \Throwable $e ) {
             if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+                // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- only when WP_DEBUG is on
                 error_log( sprintf(
                     '[Royal MCP] SiteVault_Hook listener failed for tool "%s": %s',
                     $tool_name,

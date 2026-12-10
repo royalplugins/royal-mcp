@@ -10,6 +10,7 @@ namespace Royal_MCP\MCP\Support;
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 
 class Seo_Plugin {
 
@@ -589,7 +590,7 @@ class Seo_Plugin {
 	public static function aioseo_row_state( $post_id ) {
 		global $wpdb;
 		$table = $wpdb->prefix . 'aioseo_posts';
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- AIOSEO's own table, read for an exact snapshot
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- AIOSEO's own table, read for an exact snapshot
 		$row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM `{$table}` WHERE post_id = %d", (int) $post_id ), ARRAY_A );
 		if ( ! is_array( $row ) ) {
 			return [ 'exists' => false, 'columns' => [] ];

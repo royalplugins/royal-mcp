@@ -10,6 +10,7 @@ use Royal_MCP\MCP\Undo_Store;
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 
 /**
  * Royal Affiliate Pro, write tools: referral status, a new campaign, a new
@@ -189,7 +190,7 @@ class RoyalAffiliateWrites {
 		if ( $name !== $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $name ) ) ) ) {
 			return 0;
 		}
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- fixed table and column names from this class
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- fixed table and column names from this class
 		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM `{$name}` WHERE `{$where_col}` = %d", (int) $id ) );
 	}
 
@@ -233,7 +234,7 @@ class RoyalAffiliateWrites {
 			return [];
 		}
 		$out = [];
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared -- ids cast to int above
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- ids cast to int above
 		foreach ( (array) $wpdb->get_results( "SELECT challenge_id, affiliate_id, current_value, completed FROM `{$table}` WHERE affiliate_id IN (" . implode( ',', $ids ) . ') LIMIT 5000', ARRAY_A ) as $r ) {
 			$out[ (int) $r['challenge_id'] . ':' . (int) $r['affiliate_id'] ] = [ (float) $r['current_value'], (int) $r['completed'] ];
 		}
@@ -489,10 +490,11 @@ class RoyalAffiliateWrites {
 		if ( $won && ! $force ) {
 			throw new Tool_Refusal( 'reward_granted', esc_html( sprintf( 'That change completed %d challenge(s) and Royal Affiliate granted the reward, which an undo cannot take back. Nothing was changed. Pass force: true to put the referrals back anyway; the reward stays and has to be removed in Royal Affiliate by hand.', $won ) ) );
 		}
-		list( $restored, $mails ) = self::counting_mail( static function () use ( $plan, $tiers, $dates, $kdates, &$skipped, $wpdb ) {
+		$upline_affiliates = [];
+		list( $restored, $mails ) = self::counting_mail( static function () use ( $plan, $tiers, $dates, $kdates, &$skipped, &$upline_affiliates, $wpdb ) {
 			// These statuses were counted toward challenges before the write; putting them back must not
 			// count them again, nor run the multi-tier cascade (upline referrals are put back below).
-			return self::without_status_listeners( static function () use ( $plan, $tiers, $dates, $kdates, &$skipped, $wpdb ) {
+			return self::without_status_listeners( static function () use ( $plan, $tiers, $dates, $kdates, &$skipped, &$upline_affiliates, $wpdb ) {
 				$restored = [];
 				foreach ( $plan as $id => $prior ) {
 					if ( ! \Royal_Affiliate_Referral::update_status( $id, $prior ) ) {
@@ -524,6 +526,9 @@ class RoyalAffiliateWrites {
 						if ( $set ) {
 							// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Royal Affiliate's own table, written the way its cascade writes it
 							$wpdb->update( $wpdb->prefix . 'rafp_referrals', $set, [ 'referral_id' => (int) $kid ], array_fill( 0, count( $set ), '%s' ), [ '%d' ] );
+							if ( isset( $set['status'] ) && ! empty( $now['affiliate_id'] ) ) {
+								$upline_affiliates[ (int) $now['affiliate_id'] ] = true;
+							}
 						}
 					}
 					$restored[] = [ 'referral_id' => $id, 'restored_to' => $prior, 'tier_referral_ids' => $kids ];
@@ -531,6 +536,12 @@ class RoyalAffiliateWrites {
 				return $restored;
 			} );
 		} );
+		// Upline statuses were written directly, so their affiliates' total earnings are recounted here.
+		if ( $upline_affiliates && method_exists( '\Royal_Affiliate_Affiliate', 'sync_total_earnings' ) ) {
+			foreach ( array_keys( $upline_affiliates ) as $aff ) {
+				\Royal_Affiliate_Affiliate::sync_total_earnings( $aff );
+			}
+		}
 		// Take off the challenge progress the restored referrals' changes added (recurring challenges
 		// included), never below the value captured when the status changed.
 		$taken = 0;
@@ -950,7 +961,7 @@ class RoyalAffiliateWrites {
 				return;
 			}
 			$type = sanitize_key( (string) ( $check['type'] ?? 'unknown' ) );
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- fixed column names from this method
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- fixed column names from this method
 			if ( null !== $wpdb->get_var( $wpdb->prepare( "SELECT log_id FROM {$log} WHERE {$col} = %d AND fraud_type = %s LIMIT 1", (int) $id, (string) ( $check['type'] ?? 'unknown' ) ) ) ) {
 				$out['already_logged']++;
 				return;
@@ -974,6 +985,7 @@ class RoyalAffiliateWrites {
 			}
 		}
 		// phpcs:enable
+		// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 		return $out;
 	}
 

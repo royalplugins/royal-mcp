@@ -193,7 +193,7 @@ class Tool_Groups {
 			return $out;
 		}
 		$in = implode( ', ', array_fill( 0, count( $actions ), '%s' ) );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- table name from $wpdb->prefix; placeholders built above
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name from $wpdb->prefix; placeholders built above
 		$used = (array) $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT action FROM `{$table}` WHERE timestamp >= %s AND status = 'success' AND action IN ( {$in} )", array_merge( [ gmdate( 'Y-m-d H:i:s', time() - self::IN_USE_DAYS * DAY_IN_SECONDS ) ], $actions ) ) );
 		foreach ( $used as $action ) {
 			$group = self::group_of( substr( (string) $action, strlen( 'tools/call:' ) ) );

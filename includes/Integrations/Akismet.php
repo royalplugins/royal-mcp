@@ -6,6 +6,7 @@ use Royal_MCP\MCP\Support\Tool_Refusal;
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 
 /**
  * Akismet: connection status, the "Check for Spam" recheck of the pending
@@ -256,6 +257,7 @@ class Akismet {
 		try {
 			$ids = array_map(
 				'intval',
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- direct read or write of stored rows that no WordPress API covers
 				(array) $wpdb->get_col(
 					$wpdb->prepare(
 						"SELECT comment_ID FROM {$wpdb->comments} WHERE comment_approved = '0' AND comment_ID > %d ORDER BY comment_ID ASC LIMIT %d",
@@ -292,6 +294,7 @@ class Akismet {
 				}
 			}
 
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- direct read or write of stored rows that no WordPress API covers
 			$remaining = (int) $wpdb->get_var(
 				$wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->comments} WHERE comment_approved = '0' AND comment_ID > %d", $last )
 			);

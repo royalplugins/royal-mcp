@@ -313,7 +313,7 @@ class FormForge {
 		}
 		$where_sql = implode( ' AND ', $where );
 		$max       = self::MAX_COUNT_FORMS;
-		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from FormForge; values bound; ids cast to int
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name from FormForge; values bound; ids cast to int
 		$sum_sql = "SELECT COUNT(*) AS n, COUNT(DISTINCT form_id) AS forms FROM {$table} WHERE {$where_sql}";
 		$sums    = (array) $wpdb->get_row( $vals ? $wpdb->prepare( $sum_sql, $vals ) : $sum_sql, ARRAY_A );
 		$top_sql = "SELECT form_id FROM {$table} WHERE {$where_sql} GROUP BY form_id ORDER BY COUNT(*) DESC, form_id ASC LIMIT {$max}";
@@ -346,7 +346,7 @@ class FormForge {
 		$out   = [ 'forms' => $list, 'total' => $total, 'forms_total' => $forms, 'truncated' => $forms > count( $list ), 'since' => false !== $since ? gmdate( 'c', (int) $since ) : null, 'date_from' => '' !== $range['date_from'] ? $range['date_from'] : null, 'date_to' => '' !== $range['date_to'] ? $range['date_to'] : null ];
 		if ( $by_day_on ) {
 			$day_sql = "SELECT DATE( created_at ) AS day, COUNT(*) AS n FROM {$table} WHERE {$where_sql} GROUP BY day ORDER BY day DESC LIMIT 366";
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared -- table name from FormForge; values bound
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name from FormForge; values bound
 			$days          = (array) $wpdb->get_results( $vals ? $wpdb->prepare( $day_sql, $vals ) : $day_sql, ARRAY_A );
 			$out['by_day'] = array_map( static function ( $d ) { return [ 'date' => (string) $d['day'], 'total' => (int) $d['n'] ]; }, $days );
 		}
@@ -699,7 +699,7 @@ class FormForge {
 			$out[ $key ] = 0;
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 			if ( $table === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) ) ) {
-				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name built from the prefix and a fixed list
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name built from the prefix and a fixed list
 				$out[ $key ] = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM `{$table}` WHERE form_id = %d", (int) $form_id ) );
 			}
 		}

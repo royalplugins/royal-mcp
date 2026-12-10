@@ -1073,8 +1073,10 @@ class PageChecks {
 				// LiteSpeed keys a page by its path on the site.
 				$path = (string) wp_parse_url( (string) $url, PHP_URL_PATH );
 				$qs   = (string) wp_parse_url( (string) $url, PHP_URL_QUERY );
+				// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- hook owned by LiteSpeed Cache
 				do_action( 'litespeed_purge_url', ( '' === $path ? '/' : $path ) . ( '' !== $qs ? '?' . $qs : '' ) );
 				if ( $post_id ) {
+					// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- hook owned by LiteSpeed Cache
 					do_action( 'litespeed_purge_post', $post_id );
 				}
 				if ( defined( 'LITESPEED_ALLOWED' ) && ! LITESPEED_ALLOWED ) {

@@ -9,6 +9,7 @@ use Royal_MCP\MCP\Support\Form_Entry_Privacy;
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 
 /**
  * MailPoet: lists, subscribers, standard newsletters, test sends, scheduling
@@ -491,7 +492,7 @@ class MailPoet {
 	private static function segment_map() {
 		global $wpdb;
 		$table = self::table( 'SegmentEntity', 'segments' );
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name built from $wpdb->prefix; no caller values in this query
 		$rows = $wpdb->get_results( "SELECT id, name, type, deleted_at FROM {$table}", ARRAY_A );
 		$out  = [];
 		foreach ( (array) $rows as $r ) {
@@ -692,7 +693,7 @@ class MailPoet {
 		$subs = self::table( 'SubscriberEntity', 'subscribers' );
 		$ss   = self::table( 'SubscriberSegmentEntity', 'subscriber_segment' );
 		$scf  = self::table( 'SubscriberCustomFieldEntity', 'subscriber_custom_field' );
-		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name built from $wpdb->prefix and fixed SQL fragments; values bound by prepare()
 		$row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$subs} WHERE id = %d", (int) $id ), ARRAY_A );
 		if ( ! $row ) {
 			return null;
@@ -714,6 +715,7 @@ class MailPoet {
 			$cfs[ $cid ] = null === $v ? null : (string) $v;
 		}
 		// phpcs:enable
+		// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 		return [
 			'email'         => (string) $row['email'],
 			'first_name'    => (string) $row['first_name'],
@@ -1242,10 +1244,11 @@ class MailPoet {
 			$params[] = '%' . $wpdb->esc_like( $search ) . '%';
 		}
 		$w = implode( ' AND ', $where );
-		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- table name built from $wpdb->prefix and fixed SQL fragments; values bound by prepare()
 		$total = (int) $wpdb->get_var( $params ? $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE {$w}", $params ) : "SELECT COUNT(*) FROM {$table} WHERE {$w}" );
 		$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT id, subject, type, status, wp_post_id, created_at, updated_at, sent_at FROM {$table} WHERE {$w} ORDER BY updated_at DESC, id DESC LIMIT %d OFFSET %d", array_merge( $params, [ $per_page, ( $page - 1 ) * $per_page ] ) ), ARRAY_A );
 		// phpcs:enable
+		// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 		$out = [];
 		foreach ( (array) $rows as $r ) {
 			$row = [
@@ -1393,7 +1396,7 @@ class MailPoet {
 		$out['rates'] = [ 'open' => $rate( $out['opens'] ), 'click' => $rate( $out['clicks'] ), 'unsubscribe' => $rate( $out['unsubscribes'] ), 'bounce' => $rate( $out['bounces'] ) ];
 		$clicks = self::table( 'StatisticsClickEntity', 'statistics_clicks' );
 		$links  = self::table( 'NewsletterLinkEntity', 'newsletter_links' );
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name built from $wpdb->prefix and fixed SQL fragments; values bound by prepare()
 		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT l.url AS url, COUNT(DISTINCT c.subscriber_id) AS clicks FROM {$clicks} c JOIN {$links} l ON l.id = c.link_id WHERE c.newsletter_id = %d GROUP BY l.url ORDER BY clicks DESC, l.url ASC LIMIT 10", (int) $n->getId() ), ARRAY_A );
 		$out['top_links'] = [];
 		foreach ( (array) $rows as $r ) {
@@ -1735,7 +1738,7 @@ class MailPoet {
 		$tid = is_object( $task ) && method_exists( $task, 'getId' ) ? (int) $task->getId() : 0;
 		if ( $tid > 0 ) {
 			$table = self::table( 'ScheduledTaskSubscriberEntity', 'scheduled_task_subscribers' );
-			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name built from $wpdb->prefix and fixed SQL fragments; values bound by prepare()
 			return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE task_id = %d", $tid ) );
 		}
 		return 0;
@@ -2071,6 +2074,7 @@ class MailPoet {
 			}
 		}
 		// phpcs:enable
+		// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 		self::forget_cached();
 		$struct = [ 'undone' => true, 'op' => $op, 'target' => [ 'subscriber_id' => $id ], 'restored' => true ];
 		if ( $skipped ) {

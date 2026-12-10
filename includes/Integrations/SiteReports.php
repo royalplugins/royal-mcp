@@ -145,11 +145,11 @@ class SiteReports {
 			$vals[] = $bot;
 		}
 		// The whole period's totals come from their own query, so they stay true when the row list is cut.
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from the firewall's constant; values bound
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- table name from the firewall's constant; values bound
 		$sum    = (array) $wpdb->get_row( $wpdb->prepare( "SELECT SUM( hits ) AS hits, SUM( blocked ) AS blocked, SUM( rate_limited ) AS rate_limited FROM `{$table}` WHERE {$where}", $vals ), ARRAY_A );
 		$period = str_replace( '%', '%%', $sql_period[ $group ] );
 		$vals[] = self::MAX_ROWS + 1;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- as above; $period is one of four fixed expressions
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- as above; $period is one of four fixed expressions
 		$rows = (array) $wpdb->get_results( $wpdb->prepare( "SELECT {$period} AS period, bot_id, MAX( bot_category ) AS bot_category, SUM( hits ) AS hits, SUM( blocked ) AS blocked, SUM( rate_limited ) AS rate_limited, SUM( bytes_total ) AS bytes_total FROM `{$table}` WHERE {$where} GROUP BY period, bot_id ORDER BY period ASC, hits DESC, bot_id ASC LIMIT %d", $vals ), ARRAY_A );
 		$truncated = count( $rows ) > self::MAX_ROWS;
 		$names     = [];
@@ -207,7 +207,7 @@ class SiteReports {
 		}
 		$join      = "FROM `{$table}` c INNER JOIN {$wpdb->posts} p ON p.ID = c.link_id WHERE {$where}";
 		$count_sql = "SELECT COUNT( DISTINCT c.link_id ) {$join}";
-		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name built from the prefix; values bound
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- table name built from the prefix; values bound
 		$total = (int) $wpdb->get_var( $vals ? $wpdb->prepare( $count_sql, $vals ) : $count_sql );
 		$rows  = (array) $wpdb->get_results( $wpdb->prepare( "SELECT c.link_id, p.post_title, COUNT(*) AS clicks, SUM( c.is_unique ) AS unique_clicks, MAX( c.click_date ) AS last_click {$join} GROUP BY c.link_id, p.post_title ORDER BY clicks DESC, c.link_id ASC LIMIT %d OFFSET %d", array_merge( $vals, [ $per_page, ( $page - 1 ) * $per_page ] ) ), ARRAY_A );
 		// phpcs:enable
@@ -290,7 +290,7 @@ class SiteReports {
 			$where   .= ' AND i.group_id = %d';
 			$params[] = $group;
 		}
-		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table names built from the prefix; values bound
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- table names built from the prefix; values bound
 		$count_sql = "SELECT COUNT(*) FROM {$wpdb->prefix}redirection_items i WHERE {$where}";
 		$total     = (int) $wpdb->get_var( $params ? $wpdb->prepare( $count_sql, $params ) : $count_sql );
 		$rows      = (array) $wpdb->get_results( $wpdb->prepare( "SELECT i.id, i.url, i.action_data, i.action_code, i.action_type, i.match_type, i.regex, i.status, g.name AS group_name FROM {$wpdb->prefix}redirection_items i LEFT JOIN {$wpdb->prefix}redirection_groups g ON g.id = i.group_id WHERE {$where} ORDER BY i.id ASC LIMIT %d OFFSET %d", array_merge( $params, [ $limit, $offset ] ) ), ARRAY_A );

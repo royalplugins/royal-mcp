@@ -8,6 +8,7 @@ use Royal_MCP\MCP\Support\Tool_Refusal;
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 
 /**
  * Mailchimp for WP (MC4WP): connection status, the Mailchimp audiences it has
@@ -93,6 +94,7 @@ class MC4WP {
 
 	/** MC4WP's own admin capability, which a site can change through its filter. */
 	private static function plugin_cap() {
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- hook owned by Mailchimp for WP
 		return (string) apply_filters( 'mc4wp_admin_required_capability', 'manage_options' );
 	}
 
@@ -204,6 +206,7 @@ class MC4WP {
 	}
 
 	private static function form_posts() {
+		// phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.SuppressFilters_suppress_filters -- the read must see every stored row, unchanged by other plugins' query filters
 		return get_posts( [ 'post_type' => 'mc4wp-form', 'post_status' => [ 'publish', 'draft', 'private', 'pending' ], 'numberposts' => 1000, 'orderby' => 'ID', 'order' => 'ASC', 'suppress_filters' => true ] );
 	}
 
@@ -367,6 +370,7 @@ class MC4WP {
 		if ( $after !== $want ) {
 			throw new Tool_Refusal( 'not_saved', sprintf( 'The audiences of form %d did not save. Nothing was changed.', (int) $form_id ) );
 		}
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- hook owned by Mailchimp for WP
 		do_action( 'mc4wp_save_form', (int) $form_id );
 		$undo = Undo_Store::store( [
 			'op'           => 'mc4wp_update_form_lists',
@@ -413,6 +417,7 @@ class MC4WP {
 			$settings['lists'] = $prior;
 			update_post_meta( $form_id, '_mc4wp_settings', wp_slash( $settings ) );
 		}
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- hook owned by Mailchimp for WP
 		do_action( 'mc4wp_save_form', $form_id );
 		return Envelope::success( sprintf( 'Restored the audiences of Mailchimp for WP form %d.', $form_id ), [ 'undone' => true, 'op' => 'mc4wp_update_form_lists', 'target' => [ 'form_id' => $form_id ], 'restored' => true, 'list_ids' => $prior ] );
 	}

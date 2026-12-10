@@ -30,11 +30,13 @@ class NinjaForms {
 	}
 
 	private static function forms_cap() {
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- hook owned by Ninja Forms
 		$cap = apply_filters( 'ninja_forms_admin_all_forms_capabilities', 'manage_options' );
 		return is_string( $cap ) && '' !== $cap ? $cap : 'manage_options';
 	}
 
 	private static function entries_cap() {
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- hook owned by Ninja Forms
 		$cap = apply_filters( 'ninja_forms_admin_submissions_capabilities', 'manage_options' );
 		return is_string( $cap ) && '' !== $cap ? $cap : 'manage_options';
 	}
@@ -138,7 +140,7 @@ class NinjaForms {
 		$offset = max( self::num( $args, 'offset', 0 ), 0 );
 		$forms  = $wpdb->prefix . 'nf3_forms';
 		$fields = $wpdb->prefix . 'nf3_fields';
-		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter -- IN list is placeholders or integers cast above; table names from $wpdb; values bound by prepare()
 		$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT id, title, created_at FROM {$forms} ORDER BY id ASC LIMIT %d OFFSET %d", $limit, $offset ), ARRAY_A );
 		$total = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$forms}" );
 		$ids   = array_map( 'intval', wp_list_pluck( (array) $rows, 'id' ) );
@@ -217,6 +219,7 @@ class NinjaForms {
 				'orderby'        => 'date',
 				'order'          => 'DESC',
 				'no_found_rows'  => false,
+				// phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.SuppressFilters_suppress_filters -- the read must see every stored row, unchanged by other plugins' query filters
 				'suppress_filters' => true,
 			] );
 			return [ (int) $q->found_posts, $q->posts ? (int) $q->posts[0] : 0 ];
@@ -248,6 +251,7 @@ class NinjaForms {
 			'posts_per_page'   => $limit,
 			'offset'           => $offset,
 			'orderby'          => [ 'date' => 'DESC', 'ID' => 'DESC' ],
+			// phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.SuppressFilters_suppress_filters -- the read must see every stored row, unchanged by other plugins' query filters
 			'suppress_filters' => true,
 		] );
 		$fields = self::fields( $id );

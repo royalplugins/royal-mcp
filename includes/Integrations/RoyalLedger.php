@@ -121,7 +121,7 @@ class RoyalLedger {
 			}
 			$where .= $wpdb->prepare( ' AND renewal_date <= DATE_ADD( CURDATE(), INTERVAL %d DAY )', (int) $days );
 		}
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- table from wpdb prefix; $where built above with prepare
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table from wpdb prefix; $where built above with prepare
 		return (array) $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$table} WHERE {$where} ORDER BY renewal_date ASC LIMIT %d", $limit ) );
 	}
 

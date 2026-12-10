@@ -12,6 +12,7 @@ namespace Royal_MCP\MCP\Support;
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 
 class Theme_Design {
 
@@ -754,6 +755,7 @@ class Theme_Design {
 					\Astra_Theme_Options::refresh();
 				}
 				/** Astra's hook for settings written outside the Customizer, so anything that caches generated assets refreshes. */
+				// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- hook owned by Astra
 				do_action( 'astra_ability_settings_updated', 'royal-mcp/update-theme-design', $args );
 				break;
 			case 'generatepress':
@@ -768,6 +770,7 @@ class Theme_Design {
 						$m->db->wipe_cache();
 					}
 				}
+				// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- hook owned by Blocksy
 				do_action( 'blocksy:dynamic-css:refresh-caches' );
 				break;
 		}

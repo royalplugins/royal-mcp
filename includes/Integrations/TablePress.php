@@ -7,6 +7,7 @@ use Royal_MCP\MCP\Support\Envelope;
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 
 /**
  * TablePress MCP integration: list, read, create, copy and export tables, and

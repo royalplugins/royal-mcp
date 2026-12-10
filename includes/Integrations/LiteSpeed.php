@@ -4,6 +4,7 @@ namespace Royal_MCP\Integrations;
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 
 /**
  * LiteSpeed Cache MCP Integration
@@ -182,6 +183,7 @@ class LiteSpeed {
 		$queued = self::queue_if_output_started();
 		add_action( 'litespeed_purged_all', $listener );
 		try {
+			// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- hook owned by LiteSpeed Cache
 			do_action( 'litespeed_purge_all', 'Royal MCP' );
 		} finally {
 			remove_action( 'litespeed_purged_all', $listener );
@@ -238,6 +240,7 @@ class LiteSpeed {
 				}
 				// LiteSpeed keys a page by its path, so the path is what it is given.
 				$seen_url = null;
+				// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- hook owned by LiteSpeed Cache
 				do_action( 'litespeed_purge_url', $path );
 				if ( $path !== $seen_url ) {
 					$skipped[] = [ 'url' => $path, 'reason' => 'not_accepted_by_litespeed' ];
@@ -256,6 +259,7 @@ class LiteSpeed {
 					continue;
 				}
 				$seen_post = null;
+				// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- hook owned by LiteSpeed Cache
 				do_action( 'litespeed_purge_post', $post_id );
 				if ( $post_id !== $seen_post ) {
 					$skipped[] = [ 'post_id' => $post_id, 'reason' => 'nothing_to_purge_for_this_post' ];
@@ -287,6 +291,7 @@ class LiteSpeed {
 
 	/** A value from LiteSpeed's settings through its public filter. */
 	private static function conf( $id ) {
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- hook owned by LiteSpeed Cache
 		return apply_filters( 'litespeed_conf', $id );
 	}
 
@@ -313,6 +318,7 @@ class LiteSpeed {
 	/** Keeps LiteSpeed from queueing a wp-admin notice for a purge made here. */
 	private static function quiet() {
 		if ( ! defined( 'LITESPEED_PURGE_SILENT' ) ) {
+			// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- constant read by LiteSpeed Cache
 			define( 'LITESPEED_PURGE_SILENT', true );
 		}
 	}

@@ -186,6 +186,7 @@ class WPRocket {
 		}
 		if ( has_action( 'rocket_reset_preload' ) ) {
 			CachePlugins::quietly( static function () {
+				// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- hook owned by WP Rocket
 				do_action( 'rocket_reset_preload' );
 			} );
 			return [ 'started' => true, 'status' => 'started', 'note' => 'WP Rocket is rebuilding its page list from the sitemap and preloads the pages in the background.' ];

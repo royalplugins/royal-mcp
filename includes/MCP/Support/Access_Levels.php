@@ -147,7 +147,7 @@ class Access_Levels {
 		$table  = \Royal_MCP\OAuth\Token_Store::clients_table();
 		$stored = get_option( self::CLIENTS_OPTION, [] );
 		$stored = is_array( $stored ) ? $stored : [];
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- the plugin's own table, no caller input
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- the plugin's own table, no caller input
 		$ids = (array) $wpdb->get_col( "SELECT client_id FROM {$table}" );
 		foreach ( $ids as $id ) {
 			$id = (string) $id;

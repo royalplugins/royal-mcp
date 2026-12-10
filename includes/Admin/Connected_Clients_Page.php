@@ -438,6 +438,7 @@ class Connected_Clients_Page {
             wp_die( esc_html__( 'You do not have permission.', 'royal-mcp' ), '', [ 'response' => 403 ] );
         }
         // Only the form's POST may do this; a followed link must not.
+        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.MissingUnslash, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- only compared with a fixed method name
         if ( 'POST' !== strtoupper( (string) ( $_SERVER['REQUEST_METHOD'] ?? '' ) ) ) {
             wp_die( esc_html__( 'Use the Revoke all button under Royal MCP → Connections → Connected Clients.', 'royal-mcp' ), '', [ 'response' => 405 ] );
         }

@@ -276,6 +276,14 @@ class Tool_Capabilities {
 		if ( strpos( $tool_name, 'loginizer_' ) === 0 ) return 'manage_options';
 		if ( strpos( $tool_name, 'aios_' ) === 0 ) return 'manage_options';
 		if ( strpos( $tool_name, 'forminator_' ) === 0 ) return 'manage_options';
+		if ( strpos( $tool_name, 'sg_security_' ) === 0 ) return 'manage_options';
+		if ( strpos( $tool_name, 'sucuri_' ) === 0 ) return 'manage_options';
+		if ( strpos( $tool_name, 'siteguard_' ) === 0 ) return 'manage_options';
+		if ( strpos( $tool_name, 'cfdb7_' ) === 0 ) return 'manage_options';
+		if ( strpos( $tool_name, 'metform_' ) === 0 ) return 'manage_options';
+		if ( strpos( $tool_name, 'sureforms_' ) === 0 ) return 'manage_options';
+		if ( strpos( $tool_name, 'simplehistory_' ) === 0 ) return 'edit_pages';
+		if ( strpos( $tool_name, 'wpal_' ) === 0 ) return 'manage_options';
 		if ( strpos( $tool_name, 'snippets_' ) === 0 ) {
 			if ( function_exists( '\Code_Snippets\code_snippets' ) ) {
 				return \Code_Snippets\code_snippets()->get_cap();

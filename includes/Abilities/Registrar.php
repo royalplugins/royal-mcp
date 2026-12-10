@@ -78,6 +78,14 @@ class Registrar {
 			'loginizer_' => 'loginizer',
 			'aios_' => 'all-in-one-security',
 			'forminator_' => 'forminator',
+			'sg_security_' => 'siteground-security',
+			'sucuri_' => 'sucuri',
+			'siteguard_' => 'siteguard',
+			'cfdb7_' => 'cfdb7',
+			'metform_' => 'metform',
+			'sureforms_' => 'sureforms',
+			'simplehistory_' => 'simple-history',
+			'wpal_' => 'wp-activity-log',
 			'wprocket_'    => 'cache-plugins',
 			'wpfc_'        => 'cache-plugins',
 			'sgo_'         => 'cache-plugins',
@@ -95,9 +103,8 @@ class Registrar {
 		if ( ! function_exists( 'wp_register_ability' ) ) {
 			return;
 		}
-		// Royal MCP's own REST routes serve tools from the server's list and never read
-		// these abilities, so a request to one of them does not register them.
-		if ( self::is_own_route_request() ) {
+		// A REST request whose route cannot read these abilities does not build them.
+		if ( self::skips_this_request() ) {
 			self::$skipped = true;
 			return;
 		}
@@ -123,23 +130,46 @@ class Registrar {
 		}
 	}
 
-	/** Whether this request left registration out because it is for one of Royal MCP's own REST routes. */
+	/** Whether this request left registration out (see skips_this_request()). */
 	private static $skipped = false;
 
 	/**
-	 * True for a REST request whose route is under royal-mcp/v1. The route is read
-	 * from the parsed request, so it holds for every permalink setting and for the
-	 * short addresses that map to these routes. Anything else, WP-CLI included,
-	 * answers false and abilities are registered.
+	 * True for a REST request whose route cannot read Royal MCP's abilities, so they are not
+	 * built for it: Royal MCP's own routes (they serve tools from the server's list) and
+	 * routes of other plugins and of core (a cart, a form, the block editor). The abilities
+	 * REST API, MCP Adapter servers and the REST index still get them; the
+	 * royal_mcp_register_abilities_for_route filter can add a route. The route is read from
+	 * the parsed request, so it holds for every permalink setting. Requests that are not
+	 * REST requests, WP-CLI included, answer false and abilities are registered.
 	 *
 	 * @return bool
 	 */
-	private static function is_own_route_request(): bool {
+	public static function skips_this_request(): bool {
 		if ( ( defined( 'WP_CLI' ) && WP_CLI ) || ! defined( 'REST_REQUEST' ) || ! REST_REQUEST ) {
 			return false;
 		}
-		$route = isset( $GLOBALS['wp']->query_vars['rest_route'] ) ? $GLOBALS['wp']->query_vars['rest_route'] : '';
-		return is_string( $route ) && 0 === strpos( strtolower( '/' . ltrim( $route, '/' ) ), '/royal-mcp/v1/' );
+		$route = isset( $GLOBALS['wp']->query_vars['rest_route'] ) ? $GLOBALS['wp']->query_vars['rest_route'] : null;
+		if ( ! is_string( $route ) ) {
+			return false;
+		}
+		$path = strtolower( '/' . trim( $route, '/' ) . '/' );
+		if ( 0 === strpos( $path, '/royal-mcp/v1/' ) ) {
+			return true;
+		}
+		$uses = '//' === $path;
+		foreach ( array( '/wp-abilities/', '/mcp/', '/royal-mcp-server/' ) as $prefix ) {
+			if ( 0 === strpos( $path, $prefix ) ) {
+				$uses = true;
+				break;
+			}
+		}
+		/**
+		 * Whether a REST request for this route registers Royal MCP's abilities.
+		 *
+		 * @param bool   $uses  True for the abilities REST API, MCP Adapter server routes and the REST index.
+		 * @param string $route The requested route.
+		 */
+		return ! (bool) apply_filters( 'royal_mcp_register_abilities_for_route', $uses, $route );
 	}
 
 	/**

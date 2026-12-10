@@ -236,7 +236,7 @@ class BackupStatus {
 		$table    = $wpdb->base_prefix . 'wpvivid_options';
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table is prefix + literal
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table is prefix + literal
 			$raw = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$table} WHERE option_name = %s LIMIT 1", 'wpvivid_last_msg' ) );
 			$msg = is_string( $raw ) && is_serialized( $raw ) ? @unserialize( $raw, [ 'allowed_classes' => false ] ) : null; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize -- plugin's own stored array, no objects
 			if ( is_array( $msg ) && isset( $msg['status'] ) && is_array( $msg['status'] ) ) {
@@ -435,7 +435,7 @@ class BackupStatus {
 			// BackWPup writes one row per destination of a backup; rows of one archive are one backup.
 			$group = "COALESCE(filename, CONCAT('row', id))";
 			// Older tables lack some columns; read those as empty.
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table is prefix + literal
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table is prefix + literal
 			$have = array_map( 'strtolower', (array) $wpdb->get_col( "SHOW COLUMNS FROM {$table}", 0 ) );
 			$col  = static function ( $name, $agg ) use ( $have ) {
 				return in_array( $name, $have, true ) ? sprintf( $agg, $name ) : 'NULL';
@@ -445,7 +445,7 @@ class BackupStatus {
 			$error_col   = $col( 'error_code', 'MAX(%s)' );
 			$trigger_col = $col( 'backup_trigger', 'MAX(%s)' );
 			$shown       = $wpdb->hide_errors();
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table is prefix + literal
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table is prefix + literal
 			$rows = (array) $wpdb->get_results( $wpdb->prepare( "SELECT MIN(id) AS id, {$job_col} AS job_id, GROUP_CONCAT(DISTINCT destination) AS destinations, GROUP_CONCAT(DISTINCT status) AS statuses, {$error_col} AS error_code, {$trigger_col} AS backup_trigger, MAX({$when_col}) AS at FROM {$table} GROUP BY {$group}, {$job_col} ORDER BY MAX(id) DESC LIMIT %d", self::limit( $args ) ), ARRAY_A );
 			foreach ( $rows as $r ) {
 				$statuses = array_map( 'sanitize_key', explode( ',', (string) $r['statuses'] ) );
@@ -461,7 +461,7 @@ class BackupStatus {
 					'error_code'   => null === $r['error_code'] ? null : self::key_of( $r['error_code'] ),
 				];
 			}
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table is prefix + literal
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table is prefix + literal
 			$agg = $wpdb->get_row( "SELECT COUNT(DISTINCT CASE WHEN status = 'completed' THEN {$group} END) AS done, COUNT(DISTINCT CASE WHEN status IN ('failed','aborted') THEN {$group} END) AS failed, MAX(CASE WHEN status = 'completed' THEN {$when_col} END) AS latest FROM {$table}", ARRAY_A );
 			if ( $shown ) {
 				$wpdb->show_errors();

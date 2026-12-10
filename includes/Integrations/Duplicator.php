@@ -4,6 +4,7 @@ namespace Royal_MCP\Integrations;
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 
 /**
  * Duplicator MCP Integration
@@ -158,7 +159,9 @@ class Duplicator {
 		// primary-key lookup.
 		global $wpdb;
 		$table = $wpdb->base_prefix . 'duplicator_packages';
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter -- direct read or write of stored rows that no WordPress API covers
 		return $wpdb->get_row( $wpdb->prepare(
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name built from $wpdb->prefix and fixed SQL fragments; values bound by prepare()
 			"SELECT `id` AS ID, `name`, `hash`, `status`, `created`, `owner`, `package` FROM `$table` WHERE `id` = %d",
 			$id
 		) );

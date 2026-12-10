@@ -3,7 +3,7 @@
  * Plugin Name: Royal MCP – Secure AI Connector for Claude, ChatGPT & any LLM via MCP
  * Plugin URI: https://royalplugins.com/support/royal-mcp/
  * Description: Integrate Model Context Protocol (MCP) servers with WordPress to enable LLM interactions with your site
- * Version: 2.0.4
+ * Version: 2.0.5
  * Author: Royal Plugins
  * Author URI: https://www.royalplugins.com
  * License: GPL v2 or later
@@ -48,7 +48,7 @@ if ( class_exists( 'Royal_MCP_Plugin', false ) || $royal_mcp_pro_active ) {
 }
 
 // Define plugin constants.
-defined( 'ROYAL_MCP_VERSION' )          || define( 'ROYAL_MCP_VERSION', '2.0.4' );
+defined( 'ROYAL_MCP_VERSION' )          || define( 'ROYAL_MCP_VERSION', '2.0.5' );
 defined( 'ROYAL_MCP_PLUGIN_DIR' )       || define( 'ROYAL_MCP_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 defined( 'ROYAL_MCP_PLUGIN_URL' )       || define( 'ROYAL_MCP_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 defined( 'ROYAL_MCP_PLUGIN_FILE' )      || define( 'ROYAL_MCP_PLUGIN_FILE', __FILE__ );
@@ -289,10 +289,13 @@ class Royal_MCP_Plugin {
             return $response;
         }
         $route = $request->get_route();
-        if ( ! is_string( $route ) || 0 !== strpos( $route, '/royal-mcp/' ) ) {
+        // Routes match without regard to case, so the check does too.
+        $route = is_string( $route ) ? strtolower( '/' . trim( $route, '/' ) ) : '';
+        if ( 0 !== strpos( $route, '/royal-mcp/' ) ) {
             return $response;
         }
-        if ( 0 === strpos( $route, '/royal-mcp/v1/discovery/' ) || '/royal-mcp/v1/mcp/server-card' === $route ) {
+        // Public discovery documents keep their own caching.
+        if ( 0 === strpos( $route, '/royal-mcp/v1/discovery/' ) || 0 === strpos( $route, '/royal-mcp/v1/.well-known/' ) || '/royal-mcp/v1/mcp/server-card' === $route ) {
             return $response;
         }
         $response->header( 'Cache-Control', 'no-store, no-cache, must-revalidate, private' );
@@ -388,7 +391,7 @@ class Royal_MCP_Plugin {
         }
         if ( $royal_mcp_key_created && $royal_mcp_activation_uid > 0 ) {
             // One-time key reveal, removed when the settings page shows it.
-            \Royal_MCP\MCP\Support\Durable::set( 'royal_mcp_reveal_api_key_' . $royal_mcp_activation_uid, $royal_mcp_activation_plaintext, 15 * MINUTE_IN_SECONDS );
+            \Royal_MCP\MCP\Support\Key_Reveal::keep( $royal_mcp_activation_uid, $royal_mcp_activation_plaintext );
         }
 
         // Register OAuth + /mcp alias rewrite rules before flushing.
@@ -1153,7 +1156,7 @@ class Royal_MCP_Plugin {
      * @return bool
      */
     public function answer_own_discovery_documents( $parse, $wp ) {
-        if ( ! $parse || ! $wp instanceof WP || '' === Royal_MCP\OAuth\Server::namespace_issuer() ) {
+        if ( ! $parse || ! $wp instanceof WP ) {
             return $parse;
         }
         $method = isset( $_SERVER['REQUEST_METHOD'] ) ? strtoupper( sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) ) : 'GET';
@@ -1167,6 +1170,44 @@ class Royal_MCP_Plugin {
         $home_path = rtrim( (string) wp_parse_url( home_url(), PHP_URL_PATH ), '/' );
         if ( '' !== $home_path && 0 === strpos( $path . '/', $home_path . '/' ) ) {
             $path = '/' . trim( substr( $path, strlen( $home_path ) ), '/' );
+        }
+
+        // The same documents under the REST API (?rest_route= and the REST prefix) are
+        // answered here too, before the REST API and every plugin's routes load.
+        $rest_route = isset( $_GET['rest_route'] ) && is_string( $_GET['rest_route'] ) // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- public discovery document, compared against fixed routes only
+            ? (string) wp_unslash( $_GET['rest_route'] ) // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized,WordPress.Security.NonceVerification.Recommended -- compared against fixed routes only
+            : '';
+        $rest_prefix = '/' . trim( rest_get_url_prefix(), '/' ) . '/';
+        if ( '' === $rest_route && 0 === strpos( $path . '/', $rest_prefix ) ) {
+            $rest_route = substr( $path, strlen( $rest_prefix ) - 1 );
+        }
+        if ( '' !== $rest_route ) {
+            $rest_route = '/' . trim( $rest_route, '/' );
+            $own        = '/royal-mcp/v1/.well-known/';
+            $doc        = 0 === stripos( $rest_route, $own ) ? substr( $rest_route, strlen( $own ) ) : '';
+            $rest_action = '';
+            $resource    = '';
+            if ( 0 === strcasecmp( $doc, 'oauth-authorization-server' ) ) {
+                $rest_action = 'metadata_scoped';
+            } elseif ( 0 === strcasecmp( $doc, 'openid-configuration' ) ) {
+                $rest_action = 'metadata_oidc_scoped';
+            } elseif ( 0 === stripos( $doc, 'oauth-protected-resource/' ) ) {
+                $resource = substr( $doc, strlen( 'oauth-protected-resource/' ) );
+                // A resource that is not one of Royal MCP's endpoints is left to the REST API's own answer.
+                $rest_action = null !== Royal_MCP\OAuth\Server::resolve_resource_path( $resource ) ? 'protected_resource_endpoint' : '';
+            }
+            if ( '' !== $rest_action ) {
+                $wp->query_vars['royal_mcp_oauth'] = $rest_action;
+                if ( '' !== $resource ) {
+                    $wp->query_vars['royal_mcp_resource_path'] = $resource;
+                }
+                $this->handle_oauth_request( $wp );
+            }
+            return $parse;
+        }
+
+        if ( '' === Royal_MCP\OAuth\Server::namespace_issuer() ) {
+            return $parse;
         }
 
         $issuer_path = Royal_MCP\OAuth\Server::namespace_issuer_path();

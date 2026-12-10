@@ -7,6 +7,7 @@ use Royal_MCP\MCP\Support\Envelope;
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 
 /**
  * Code Snippets MCP integration, read and recover only: list and read
@@ -329,6 +330,7 @@ class CodeSnippets {
 		\Code_Snippets\clean_snippets_cache( $table );
 		$updated = \Code_Snippets\get_snippet( (int) $id, false );
 		if ( $updated && $updated->id ) {
+			// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- hook owned by Code Snippets
 			do_action( 'code_snippets/update_snippet', $updated, $table );
 		}
 	}

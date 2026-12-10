@@ -4,6 +4,7 @@ namespace Royal_MCP\Integrations;
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 
 /**
  * ForgeCache MCP Integration
@@ -161,6 +162,25 @@ class ForgeCache {
 				// caller could scan arbitrary URLs by probing purge success.
 				if ( ! current_user_can( 'manage_options' ) ) {
 					throw new \Exception( 'You do not have permission to purge non-post URLs.' );
+				}
+
+				// ForgeCache's own URL purge (2.1.45+) clears every copy it keeps for the address:
+				// both schemes, bot and phone copies, and the site's own folder on a network.
+				if ( class_exists( 'ForgeCache_Purge' ) && is_callable( [ 'ForgeCache_Purge', 'purge_url' ] ) ) {
+					$purged = \ForgeCache_Purge::purge_url( $url );
+					if ( is_wp_error( $purged ) ) {
+						throw new \Exception( 'ForgeCache did not purge this URL: ' . $purged->get_error_message() );
+					}
+					$purged = (int) $purged;
+					return [
+						'success'       => true,
+						'url'           => $url,
+						'post_id'       => 0,
+						'path'          => 'forgecache_purge_url',
+						'cache_hit'     => $purged > 0,
+						'files_deleted' => $purged,
+						'message'       => $purged > 0 ? sprintf( 'Deleted %d cached cop%s of this URL.', $purged, 1 === $purged ? 'y' : 'ies' ) : 'No cached copy of this URL - nothing to purge.',
+					];
 				}
 
 				if ( ! defined( 'FORGECACHE_CACHE_DIR' ) ) {

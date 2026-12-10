@@ -252,6 +252,7 @@ class Elementor_Atomic {
 		} else {
 			delete_post_meta( $post_id, '_elementor_css' );
 		}
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- hook owned by Elementor
 		do_action( 'elementor/atomic-widgets/styles/clear', [ 'local', $post_id ] );
 	}
 }

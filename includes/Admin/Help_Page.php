@@ -16,6 +16,12 @@ class Help_Page {
 	public const SLUG        = 'royal-mcp-help';
 	public const DEFAULT_TAB = 'overview';
 
+	/** Tags and attributes full_guide_link() emits, for wp_kses() at the echo. */
+	public const GUIDE_LINK_HTML = [
+		'a'    => [ 'class' => [], 'href' => [], 'target' => [], 'rel' => [] ],
+		'span' => [ 'aria-hidden' => [] ],
+	];
+
 	/**
 	 * Single-source-of-truth URL map for the "Full guide →" links.
 	 * Empty string = no external page yet, template inlines a snippet.

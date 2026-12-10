@@ -715,6 +715,7 @@ class Plugin_Abilities {
 			$probe->caps    = [ (string) $role => true ];
 			$probe->allcaps = $caps;
 			foreach ( self::POWER_CAPS as $cap ) {
+				// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress core hook
 				$granted = apply_filters( 'user_has_cap', $caps, [ $cap ], [ $cap, 0 ], $probe );
 				if ( is_array( $granted ) && ! empty( $granted[ $cap ] ) ) {
 					return true;

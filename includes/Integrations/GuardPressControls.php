@@ -618,7 +618,7 @@ class GuardPressControls {
 		if ( $table !== (string) $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) ) {
 			return $out;
 		}
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $table is prefix + literal
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $table is prefix + literal
 		$enrolled = array_map( 'intval', (array) $wpdb->get_col( "SELECT user_id FROM {$table} WHERE enabled = 1" ) );
 		$admins   = get_users( [ 'role' => 'administrator', 'fields' => 'ID' ] );
 		$out['users_with_2fa']     = count( array_unique( $enrolled ) );
@@ -697,9 +697,9 @@ class GuardPressControls {
 			$vals[]  = $severity;
 		}
 		$where_sql = implode( ' AND ', $where );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- table is prefix + literal; placeholders match $vals
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQL.NotPrepared -- table is prefix + literal; placeholders match $vals
 		$total = (int) $wpdb->get_var( $vals ? $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE {$where_sql}", $vals ) : "SELECT COUNT(*) FROM {$table} WHERE {$where_sql}" );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- table is prefix + literal; placeholders match
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- table is prefix + literal; placeholders match
 		$rows = (array) $wpdb->get_results( $wpdb->prepare( "SELECT id, file_path, threat_type, threat_description, severity, status, detected_at, resolved_at FROM {$table} WHERE {$where_sql} ORDER BY detected_at DESC, id DESC LIMIT %d OFFSET %d", array_merge( $vals, [ $limit, $offset ] ) ), ARRAY_A );
 		$items = [];
 		foreach ( $rows as $r ) {
@@ -714,7 +714,7 @@ class GuardPressControls {
 				'resolved_at' => null === $r['resolved_at'] ? null : (string) $r['resolved_at'],
 			];
 		}
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table is prefix + literal
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table is prefix + literal
 		$counts  = (array) $wpdb->get_results( "SELECT status, severity, COUNT(*) AS n FROM {$table} GROUP BY status, severity", ARRAY_A );
 		$summary = [ 'detected' => 0, 'critical_detected' => 0, 'quarantined' => 0, 'cleaned' => 0, 'false_positive' => 0 ];
 		foreach ( $counts as $c ) {
@@ -789,9 +789,9 @@ class GuardPressControls {
 			$where[] = 'suspicious_flag = 1';
 		}
 		$where_sql = implode( ' AND ', $where );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- table is prefix + literal
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table is prefix + literal
 		$total = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE {$where_sql}", $vals ) );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- table is prefix + literal
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- table is prefix + literal
 		$rows = (array) $wpdb->get_results( $wpdb->prepare( "SELECT file_path, status, origin, suspicious_flag, file_size, last_modified, checked_at FROM {$table} WHERE {$where_sql} ORDER BY checked_at DESC, id DESC LIMIT %d OFFSET %d", array_merge( $vals, [ $limit, $offset ] ) ), ARRAY_A );
 		$changes = [];
 		foreach ( $rows as $r ) {
@@ -805,7 +805,7 @@ class GuardPressControls {
 				'checked_at'    => (string) $r['checked_at'],
 			];
 		}
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table is prefix + literal
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table is prefix + literal
 		$by_status = (array) $wpdb->get_results( $wpdb->prepare( "SELECT status, COUNT(*) AS n, SUM(suspicious_flag) AS s FROM {$table} WHERE status IN ('added','modified','deleted') AND checked_at >= %s GROUP BY status", $since ), ARRAY_A );
 		$summary   = [ 'added' => 0, 'modified' => 0, 'deleted' => 0, 'suspicious' => 0 ];
 		foreach ( $by_status as $b ) {
@@ -881,13 +881,13 @@ class GuardPressControls {
 		];
 
 		$table = $wpdb->prefix . 'gp_two_factor';
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $table is prefix+literal
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- $table is prefix+literal
 		$table_exists = (string) $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) === $table;
 		if ( ! $table_exists ) {
 			return $default;
 		}
 
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $table is prefix+literal
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $table is prefix+literal
 		$enrolled = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table} WHERE enabled = 1" );
 
 		$user_counts = function_exists( 'count_users' ) ? count_users() : null;

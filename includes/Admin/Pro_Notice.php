@@ -6,8 +6,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Dismissible Royally notice for administrators, shown on this plugin's own
- * screens only (not on the Dashboard, which has its own upgrade card).
+ * Dismissible Royally notice for administrators, shown on every admin screen.
  *
  * Dismissal is per user and stamped with the plugin version, so the notice
  * stays away until the next plugin update. Not shown while Royal MCP Pro is
@@ -33,18 +32,8 @@ class Pro_Notice {
         if ( ! current_user_can( 'manage_options' ) ) { // audit:multisite-manage-options-safe -- read-only per-user meta check (no state mutation)
             return false;
         }
-        if ( ! self::on_own_screen() ) {
-            return false;
-        }
         $seen = get_user_meta( get_current_user_id(), self::DISMISSED_META, true );
         return empty( $seen ) || version_compare( (string) $seen, ROYAL_MCP_VERSION, '<' );
-    }
-
-    /** Whether this request is one of the plugin's own screens, other than its Dashboard. */
-    private static function on_own_screen() {
-        $screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
-        // Screens under this plugin's menu have ids that start with the menu's own prefix.
-        return $screen && ! empty( $screen->id ) && 0 === strpos( (string) $screen->id, Menu_Layout::sub_page_prefix() . 'royal-mcp-' );
     }
 
     /** The notice's link with its campaign tags. */
@@ -69,10 +58,10 @@ class Pro_Notice {
         ?>
         <div class="notice notice-info royal-mcp-pro-notice" style="padding: 14px 18px; background: #eff6ff; border-left-color: #1d4ed8;">
             <p style="margin: 0 0 6px; font-size: 14px;">
-                <strong><?php esc_html_e( '600+ MCP tools. One connection.', 'royal-mcp' ); ?></strong>
+                <strong><?php esc_html_e( '650+ MCP tools. One connection.', 'royal-mcp' ); ?></strong>
             </p>
             <p style="margin: 0 0 12px;">
-                <?php esc_html_e( 'Royal MCP Pro gives your AI more than 600 MCP tools: bulk work, site admin, Elementor Pro and WooCommerce depth, an audit log and a longer undo history. With Royally the same connection also reaches your other sites and the services you run them with, instead of a connector per app. The Royal MCP Pro plugin is included: Royally is a hybrid plugin and cloud solution.', 'royal-mcp' ); ?>
+                <?php esc_html_e( 'Royal MCP Pro gives your AI more than 650 MCP tools: bulk work, site admin, Elementor Pro and WooCommerce depth, an audit log and a longer undo history. With Royally the same connection also reaches your other sites and the services you run them with, instead of a connector per app. The Royal MCP Pro plugin is included: Royally is a hybrid plugin and cloud solution.', 'royal-mcp' ); ?>
             </p>
             <p style="margin: 0;">
                 <a href="<?php echo esc_url( $pro_url ); ?>" target="_blank" rel="noopener noreferrer" class="button button-primary" style="background:#1d4ed8;border-color:#1e40af;color:#fff;"><?php esc_html_e( 'See Royal MCP Pro', 'royal-mcp' ); ?></a>

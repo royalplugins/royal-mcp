@@ -7,6 +7,7 @@ use Royal_MCP\MCP\Support\Tool_Refusal;
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 
 /**
  * Image optimisation status for Smush, EWWW Image Optimizer, Imagify and
@@ -328,10 +329,11 @@ class ImageOptimisation {
 
 		if ( self::table_exists( $images ) ) {
 			// Same "optimised" rule as EWWW's own optimised-images count (not pending, has a size, processed at least once).
-			// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from $wpdb.
+			// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- table name from $wpdb.
 			$files     = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `{$images}` WHERE pending = 0 AND image_size > 0 AND updates > 0" );
 			$optimised = (int) $wpdb->get_var( "SELECT COUNT(DISTINCT attachment_id) FROM `{$images}` WHERE gallery = 'media' AND attachment_id > 0 AND pending = 0 AND image_size > 0 AND updates > 0" );
 			// phpcs:enable
+			// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 			$pending = function_exists( 'ewww_image_optimizer_aux_images_table_count_pending' ) ? (int) ewww_image_optimizer_aux_images_table_count_pending() : null;
 			$e['images'] = [
 				'total'           => $total,
@@ -370,7 +372,7 @@ class ImageOptimisation {
 			}
 		}
 		if ( ! $running && self::table_exists( $queue ) ) {
-			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from $wpdb.
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- table name from $wpdb.
 			$running = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `{$queue}`" ) > 0;
 		}
 		if ( ! $running && ( get_option( 'ewww_image_optimizer_bulk_resume' ) || get_option( 'ewww_image_optimizer_aux_resume' ) ) ) {
@@ -382,6 +384,7 @@ class ImageOptimisation {
 
 	private static function table_exists( $table ) {
 		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- table name built from $wpdb->prefix and fixed SQL fragments; values bound by prepare()
 		return $table === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) );
 	}
 

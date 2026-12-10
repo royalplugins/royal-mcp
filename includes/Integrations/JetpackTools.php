@@ -8,6 +8,7 @@ use Royal_MCP\MCP\Undo_Store;
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 
 /**
  * Jetpack: site stats read through Jetpack's own Stats reader, the module

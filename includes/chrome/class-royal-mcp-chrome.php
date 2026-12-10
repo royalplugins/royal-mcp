@@ -26,6 +26,7 @@ class Royal_MCP_Chrome {
 
     const ROYALLY_URL_BASE             = 'https://royalplugins.com/royal-mcp-pro/';
     const AFFILIATE_URL_BASE           = 'https://royalplugins.com/affiliates/';
+    const TENANT_URL_BASE              = 'https://tenant.so/';
     // Placeholder slug of the side-menu upgrade entry; its link is swapped for the Royally address.
     const UPGRADE_MENU_SLUG            = 'royal-mcp-pro-external';
 
@@ -184,6 +185,11 @@ class Royal_MCP_Chrome {
             'label' => __( 'Join the affiliate programme', 'royal-mcp' ),
             'url'   => $this->campaign_url( self::AFFILIATE_URL_BASE, 'chrome_banner_affiliate' ),
         ];
+        $slots['tenant'] = [
+            'text'  => __( 'Tenant: a membership platform from the team behind Royal Plugins.', 'royal-mcp' ),
+            'label' => __( 'See Tenant', 'royal-mcp' ),
+            'url'   => $this->campaign_url( self::TENANT_URL_BASE, 'chrome_banner_tenant' ),
+        ];
         /**
          * Filters the banners shown in the bar under the header.
          *
@@ -199,14 +205,14 @@ class Royal_MCP_Chrome {
         return $out;
     }
 
-    /** The banner for this week: the slots take turns by week of the year. */
+    /** The banner for this page view: one of the slots, picked at random on each load. */
     public function current_banner(): array {
         $slots = $this->banner_slots();
         if ( ! $slots ) {
             return [];
         }
         $ids = array_keys( $slots );
-        $id  = $ids[ (int) current_datetime()->format( 'W' ) % count( $ids ) ];
+        $id  = $ids[ wp_rand( 0, count( $ids ) - 1 ) ];
         return [ 'id' => $id ] + $slots[ $id ];
     }
 

@@ -154,7 +154,7 @@ $royal_mcp_help_logs_url     = class_exists( '\\Royal_MCP_Pro\\Tool_Registry', f
 	</div>
 
 	<p class="royal-mcp-help-section-cta">
-		<?php echo \Royal_MCP\Admin\Help_Page::full_guide_link( 'chatgpt', __( 'Full ChatGPT connection guide', 'royal-mcp' ) ); ?>
+		<?php echo wp_kses( \Royal_MCP\Admin\Help_Page::full_guide_link( 'chatgpt', __( 'Full ChatGPT connection guide', 'royal-mcp' ) ), \Royal_MCP\Admin\Help_Page::GUIDE_LINK_HTML ); ?>
 	</p>
 
 	<!-- =====================================================

@@ -368,6 +368,7 @@ class UpdraftPlus {
 
 		// Filter mirrors the admin dispatch — hosts can inject extra
 		// options (extradata, remote_storage_instances, etc.).
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- hook owned by UpdraftPlus
 		$options = apply_filters( 'updraft_backupnow_options', $options, [] );
 
 		// Queued for WP-Cron the way UpdraftPlus's own "Backup Now" does it, so this request returns at once
@@ -505,6 +506,7 @@ class UpdraftPlus {
 			global $wpdb;
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 			$jobs = is_multisite()
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- direct read or write of stored rows that no WordPress API covers
 				? $wpdb->get_col( $wpdb->prepare( "SELECT meta_key FROM {$wpdb->sitemeta} WHERE site_id = %d AND meta_key LIKE %s ORDER BY meta_id DESC", get_current_network_id(), $wpdb->esc_like( 'updraft_jobdata_' ) . '%' ) )
 				: $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_id DESC", $wpdb->esc_like( 'updraft_jobdata_' ) . '%' ) );
 			foreach ( (array) $jobs as $job ) {

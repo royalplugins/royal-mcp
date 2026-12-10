@@ -8,6 +8,7 @@ use Royal_MCP\MCP\Undo_Store;
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 
 /**
  * Redirection MCP Integration.
@@ -146,6 +147,7 @@ class Redirection {
 
 		$sql = "SELECT id, url, match_url, action_data, action_type, action_code, regex, position, status, group_id FROM {$table} WHERE " . implode( ' AND ', $where ) . ' ORDER BY id DESC LIMIT %d';
 		$params[] = $limit;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQL.NotPrepared -- table name built from $wpdb->prefix; $sql is fixed SQL with placeholders; values bound by prepare()
 		$rows = $wpdb->get_results( $wpdb->prepare( $sql, $params ), ARRAY_A );
 
 		if ( ! is_array( $rows ) ) {
@@ -554,6 +556,7 @@ class Redirection {
 					\Red_Module::flush( $old_group );
 				}
 			}
+			// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- hook owned by Redirection
 			do_action( 'redirection_redirect_updated', $id, \Red_Item::get_by_id( $id ) );
 			return Envelope::success(
 				sprintf( 'Restored redirect %d.', $id ),
@@ -979,6 +982,7 @@ class Redirection {
 	private static function list_groups() {
 		global $wpdb;
 		$table = $wpdb->prefix . 'redirection_groups';
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name built from $wpdb->prefix; no caller values in this query
 		$rows  = $wpdb->get_results( "SELECT id, name, tracking, status, position, module_id FROM {$table} ORDER BY position, id", ARRAY_A );
 		if ( ! is_array( $rows ) ) {
 			return array();

@@ -229,7 +229,7 @@ class FluentSMTP {
 			'retention_days' => isset( $misc['log_saved_interval_days'] ) && is_numeric( $misc['log_saved_interval_days'] ) ? (int) $misc['log_saved_interval_days'] : null,
 		];
 		if ( '' !== $table ) {
-			// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- counts only; table name is fixed
+			// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- counts only; table name is fixed
 			$out['entries']         = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `{$table}`" );
 			$out['failed_last_7_days'] = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM `{$table}` WHERE status = %s AND created_at >= %s", 'failed', gmdate( 'Y-m-d H:i:s', time() - 7 * DAY_IN_SECONDS ) ) );
 			// phpcs:enable
@@ -244,7 +244,7 @@ class FluentSMTP {
 		if ( '' === $table ) {
 			return null;
 		}
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- fixed table name
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- fixed table name
 		$row = $wpdb->get_row( $wpdb->prepare( "SELECT id, response, created_at FROM `{$table}` WHERE status = %s ORDER BY id DESC LIMIT 1", 'failed' ), ARRAY_A );
 		if ( ! is_array( $row ) ) {
 			return null;
@@ -319,6 +319,7 @@ class FluentSMTP {
 		try {
 			// FluentSMTP's own test flow: no fallback connection for a test send.
 			if ( ! defined( 'FLUENTMAIL_EMAIL_TESTING' ) ) {
+				// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- constant read by FluentSMTP
 				define( 'FLUENTMAIL_EMAIL_TESTING', true );
 			}
 			if ( class_exists( '\FluentMail\App\Models\Settings' ) ) {

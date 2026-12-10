@@ -51,6 +51,7 @@ class CookieNotice {
 
 	/** The capability Cookie Notice itself requires (manage_options unless filtered). */
 	public static function cap() {
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- hook owned by Cookie Notice
 		$cap = apply_filters( 'cn_manage_cookie_notice_cap', 'manage_options' );
 		return is_string( $cap ) && '' !== $cap ? $cap : 'manage_options';
 	}
