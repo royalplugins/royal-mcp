@@ -220,6 +220,38 @@ class Categories {
 				'label'       => __( 'Royal MCP: Forminator', 'royal-mcp' ),
 				'description' => __( 'Forminator forms, polls and quizzes, and their entries with personal details masked.', 'royal-mcp' ),
 			),
+			'siteground-security' => array(
+				'label'       => __( 'Royal MCP: SiteGround Security', 'royal-mcp' ),
+				'description' => __( 'SiteGround Security status, lockouts, blocked addresses, the login access list and the activity log.', 'royal-mcp' ),
+			),
+			'sucuri' => array(
+				'label'       => __( 'Royal MCP: Sucuri Security', 'royal-mcp' ),
+				'description' => __( 'Sucuri Security status, the audit log, failed logins and trusted addresses.', 'royal-mcp' ),
+			),
+			'siteguard' => array(
+				'label'       => __( 'Royal MCP: SiteGuard WP Plugin', 'royal-mcp' ),
+				'description' => __( 'SiteGuard status, login history and locked-out addresses.', 'royal-mcp' ),
+			),
+			'cfdb7' => array(
+				'label'       => __( 'Royal MCP: Contact Form 7 Database Addon', 'royal-mcp' ),
+				'description' => __( 'Contact Form 7 Database Addon forms and their stored entries with personal details masked.', 'royal-mcp' ),
+			),
+			'metform' => array(
+				'label'       => __( 'Royal MCP: MetForm', 'royal-mcp' ),
+				'description' => __( 'MetForm forms and their entries with personal details masked.', 'royal-mcp' ),
+			),
+			'sureforms' => array(
+				'label'       => __( 'Royal MCP: SureForms', 'royal-mcp' ),
+				'description' => __( 'SureForms forms and their entries with personal details masked.', 'royal-mcp' ),
+			),
+			'simple-history' => array(
+				'label'       => __( 'Royal MCP: Simple History', 'royal-mcp' ),
+				'description' => __( 'Simple History activity log, single events and summaries.', 'royal-mcp' ),
+			),
+			'wp-activity-log' => array(
+				'label'       => __( 'Royal MCP: WP Activity Log', 'royal-mcp' ),
+				'description' => __( 'WP Activity Log events, single events and summaries.', 'royal-mcp' ),
+			),
 			'akismet'       => array(
 				'label'       => __( 'Royal MCP: Akismet', 'royal-mcp' ),
 				'description' => __( 'Akismet status and settings, the Check for Spam recheck of pending comments, and spam statistics.', 'royal-mcp' ),
