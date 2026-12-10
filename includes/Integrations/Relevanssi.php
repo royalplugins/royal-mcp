@@ -9,6 +9,7 @@ use Royal_MCP\MCP\Support\Form_Entry_Privacy;
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 
 /**
  * Relevanssi search: run a search the way visitors get it, check the index,
@@ -36,12 +37,14 @@ class Relevanssi {
 
 	/** Relevanssi's settings capability while it is active, manage_options otherwise. */
 	public static function options_cap() {
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- hook owned by Relevanssi
 		$cap = self::is_available() ? apply_filters( 'relevanssi_options_capability', 'manage_options' ) : 'manage_options';
 		return is_string( $cap ) && '' !== $cap ? $cap : 'manage_options';
 	}
 
 	/** Relevanssi's search statistics capability while it is active, manage_options otherwise. */
 	public static function searches_cap() {
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- hook owned by Relevanssi
 		$cap = self::is_available() ? apply_filters( 'relevanssi_user_searches_capability', 'edit_pages' ) : 'manage_options';
 		return is_string( $cap ) && '' !== $cap ? $cap : 'manage_options';
 	}
@@ -220,6 +223,14 @@ class Relevanssi {
 				$vars['post_type'] = array_values( array_unique( $types ) );
 			}
 		}
+		// Callers who are not administrators search published posts of public types only, so the
+		// engine's count and paging never include posts they may not read.
+		if ( ! current_user_can( 'manage_options' ) ) {
+			$vars['post_status'] = 'publish';
+			if ( empty( $vars['post_type'] ) ) {
+				$vars['post_type'] = array_values( array_filter( get_post_types( [ 'public' => true ] ), [ '\Royal_MCP\MCP\Support\Post_Access', 'can_query_type' ] ) );
+			}
+		}
 
 		// Searches made through these tools stay out of the site's search log.
 		$no_log = static function () {
@@ -266,6 +277,12 @@ class Relevanssi {
 			'results'     => $results,
 			'logged'      => false,
 		];
+		if ( ! current_user_can( 'manage_options' ) ) {
+			// Hits a per-post rule still hides would show in the count, so only admins get it.
+			unset( $out['total'], $out['total_pages'] );
+			$out['has_more'] = $page * $per_page < $total;
+			return $out;
+		}
 		if ( $hidden ) {
 			$out['not_shown'] = $hidden;
 		}
@@ -275,14 +292,14 @@ class Relevanssi {
 	private static function index_status() {
 		global $wpdb;
 		$table = self::index_table();
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name built from $wpdb->prefix; no caller values in this query
 		$indexed = (int) $wpdb->get_var( "SELECT COUNT(DISTINCT doc) FROM {$table} WHERE doc > 0" );
 		$total   = function_exists( 'relevanssi_count_total_posts' ) ? (int) relevanssi_count_total_posts() : null;
 		$missing = function_exists( 'relevanssi_count_missing_posts' ) ? (int) relevanssi_count_missing_posts() : null;
 		$sample  = [];
 		if ( $missing && function_exists( 'relevanssi_generate_indexing_query' ) && function_exists( 'relevanssi_valid_status_array' ) && function_exists( 'relevanssi_post_type_restriction' ) ) {
 			$sql    = relevanssi_generate_indexing_query( relevanssi_valid_status_array(), true, relevanssi_post_type_restriction(), 'LIMIT 20' );
-			$sample = array_map( 'intval', (array) $wpdb->get_col( $sql ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery -- Relevanssi's own query
+			$sample = array_map( 'intval', (array) $wpdb->get_col( $sql ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Relevanssi's own query
 		}
 		$types = get_option( 'relevanssi_index_post_types', [] );
 		return [
@@ -316,7 +333,7 @@ class Relevanssi {
 			return $out;
 		}
 		$hits_where = $zero_hits ? ' AND hits = 0' : '';
-		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name built from $wpdb->prefix and fixed SQL fragments; values bound by prepare()
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
 				"SELECT query, COUNT(*) AS searches, AVG(hits) AS avg_hits FROM {$log} WHERE time > DATE_SUB(NOW(), INTERVAL %d DAY){$hits_where} GROUP BY query ORDER BY searches DESC, query ASC LIMIT %d",
@@ -328,6 +345,7 @@ class Relevanssi {
 		$total = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$log} WHERE time > DATE_SUB(NOW(), INTERVAL %d DAY){$hits_where}", $days ) );
 		$distinct = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(DISTINCT query) FROM {$log} WHERE time > DATE_SUB(NOW(), INTERVAL %d DAY){$hits_where}", $days ) );
 		// phpcs:enable
+		// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 		foreach ( (array) $rows as $r ) {
 			$row = [
 				'query'    => (string) Form_Entry_Privacy::free_text( (string) $r['query'], [] ),
@@ -357,7 +375,7 @@ class Relevanssi {
 		$types   = (array) get_option( 'relevanssi_index_post_types', [] );
 		$indexed = in_array( $post->post_type, $types, true ) || ( 'attachment' === $post->post_type && in_array( 'attachment', $types, true ) );
 		$before  = self::doc_rows( $id );
-		if ( ! empty( $args['dry_run'] ) ) {
+		if ( \Royal_MCP\MCP\Server::wants_dry_run( $args ) ) {
 			return [
 				'dry_run'          => true,
 				'post_id'          => $id,
@@ -443,7 +461,7 @@ class Relevanssi {
 			'added'         => array_values( array_diff_key( $next, $current ) ),
 			'removed'       => array_values( array_diff_key( $current, $next ) ),
 		];
-		if ( ! empty( $args['dry_run'] ) ) {
+		if ( \Royal_MCP\MCP\Server::wants_dry_run( $args ) ) {
 			return [ 'dry_run' => true ] + $struct + [ 'after' => array_values( $next ) ];
 		}
 		if ( null !== $prior && self::canonical_synonyms( $prior ) === $applied ) {
@@ -508,7 +526,7 @@ class Relevanssi {
 		if ( $skipped ) {
 			$struct['skipped'] = $skipped;
 		}
-		if ( ! empty( $args['dry_run'] ) ) {
+		if ( \Royal_MCP\MCP\Server::wants_dry_run( $args ) ) {
 			return [ 'dry_run' => true ] + $struct;
 		}
 		if ( ! $new ) {
@@ -579,13 +597,13 @@ class Relevanssi {
 		global $wpdb;
 		$table = self::index_table();
 		$in    = implode( ',', array_fill( 0, count( $terms ), '%s' ) );
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- IN list is placeholders or integers cast above; table name built from $wpdb->prefix; values bound by prepare()
 		$count = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE term IN ({$in})", $terms ) );
 		if ( $count > self::MAX_UNDO_ROWS ) {
 			return null;
 		}
 		$cols = '`' . implode( '`, `', self::INDEX_COLUMNS ) . '`';
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- IN list is placeholders or integers cast above; table name built from $wpdb->prefix; values bound by prepare()
 		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT {$cols} FROM {$table} WHERE term IN ({$in})", $terms ), ARRAY_A );
 		return is_array( $rows ) ? $rows : [];
 	}
@@ -773,7 +791,7 @@ class Relevanssi {
 		global $wpdb;
 		$table = self::index_table();
 		$in    = implode( ',', array_fill( 0, count( $terms ), '%s' ) );
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter -- IN list is placeholders or integers cast above; table name built from $wpdb->prefix; values bound by prepare()
 		return array_map( 'intval', (array) $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT doc FROM {$table} WHERE doc > 0 AND term IN ({$in}) LIMIT %d", array_merge( $terms, [ (int) $limit ] ) ) ) );
 	}
 
@@ -782,7 +800,7 @@ class Relevanssi {
 		global $wpdb;
 		$table = self::index_table();
 		$cols  = '`' . implode( '`, `', self::INDEX_COLUMNS ) . '`';
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name built from $wpdb->prefix and fixed SQL fragments; values bound by prepare()
 		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT {$cols} FROM {$table} WHERE doc = %d ORDER BY term, item, type", (int) $id ), ARRAY_A );
 		return is_array( $rows ) ? $rows : [];
 	}
@@ -796,7 +814,7 @@ class Relevanssi {
 		global $wpdb;
 		$table = self::index_table();
 		$in    = implode( ',', array_fill( 0, count( $terms ), '%s' ) );
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- IN list is placeholders or integers cast above; table name built from $wpdb->prefix; values bound by prepare()
 		$wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE term IN ({$in})", $terms ) );
 		foreach ( $rows as $row ) {
 			if ( ! is_array( $row ) ) {

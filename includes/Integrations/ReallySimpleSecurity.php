@@ -6,6 +6,7 @@ use Royal_MCP\MCP\Support\Tool_Refusal;
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 
 /**
  * Really Simple Security MCP Integration

@@ -7,6 +7,7 @@ use Royal_MCP\MCP\Support\Tool_Refusal;
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 
 /**
  * Plugins and themes: update, install from WordPress.org, activate,
@@ -1149,6 +1150,7 @@ class PluginsThemes {
 		$res = wp_remote_get( home_url( '/' ), [
 			'timeout'     => 10,
 			'redirection' => 3,
+			// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress core hook
 			'sslverify'   => apply_filters( 'https_local_ssl_verify', false ),
 		] );
 		if ( is_wp_error( $res ) ) {

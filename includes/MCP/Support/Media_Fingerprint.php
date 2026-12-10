@@ -139,6 +139,7 @@ class Media_Fingerprint {
 				'orderby'          => 'ID',
 				'order'            => 'DESC',
 				'fields'           => 'ids',
+				// phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.SuppressFilters_suppress_filters -- the read must see every stored row, unchanged by other plugins' query filters
 				'suppress_filters' => true,
 				'meta_query'       => [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- indexed meta_key lookup on attachments only
 					'relation' => 'AND',
@@ -185,6 +186,7 @@ class Media_Fingerprint {
 				'orderby'          => 'ID',
 				'order'            => 'DESC',
 				'fields'           => 'ids',
+				// phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.SuppressFilters_suppress_filters -- the read must see every stored row, unchanged by other plugins' query filters
 				'suppress_filters' => true,
 				'meta_query'       => $clauses, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- indexed meta_key lookup on attachments only
 			]

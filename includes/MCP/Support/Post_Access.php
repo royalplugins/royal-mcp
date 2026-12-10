@@ -13,6 +13,7 @@ namespace Royal_MCP\MCP\Support;
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 
 class Post_Access {
 

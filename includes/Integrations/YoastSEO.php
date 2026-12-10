@@ -8,6 +8,7 @@ use Royal_MCP\MCP\Undo_Store;
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 
 /**
  * Yoast SEO MCP Integration
@@ -276,7 +277,9 @@ class YoastSEO {
 				}
 			}
 		} catch ( \Throwable $e ) {
-			error_log( 'Royal MCP YoastSEO presentation fallback (meta): ' . $e->getMessage() );
+			if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+				error_log( 'Royal MCP YoastSEO presentation fallback (meta): ' . $e->getMessage() ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- debug-only note that a fallback path ran
+			}
 			$rendered_title       = $raw_title;
 			$rendered_description = $raw_description;
 		}
@@ -376,15 +379,19 @@ class YoastSEO {
 					}
 				}
 			} catch ( \Throwable $e ) {
-				error_log( 'Royal MCP YoastSEO primary-term repo fallback: ' . $e->getMessage() );
+				if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+					error_log( 'Royal MCP YoastSEO primary-term repo fallback: ' . $e->getMessage() ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- debug-only note that a fallback path ran
+				}
 				$primary_term_id = 0;
 			}
 		}
 		if ( $primary_term_id === 0 ) {
 			global $wpdb;
 			$table = $wpdb->prefix . 'yoast_primary_term';
+			// phpcs:ignore PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- table name built from $wpdb->prefix and fixed SQL fragments; values bound by prepare()
 			$fallback_id = (int) $wpdb->get_var(
 				$wpdb->prepare(
+					// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name built from $wpdb->prefix and fixed SQL fragments; values bound by prepare()
 					"SELECT term_id FROM {$table} WHERE post_id = %d AND taxonomy = %s LIMIT 1",
 					$post_id,
 					'category'
@@ -504,7 +511,9 @@ class YoastSEO {
 			$meta = $container->meta->for_post( (int) $post_id );
 			return $meta ?: null;
 		} catch ( \Throwable $e ) {
-			error_log( 'Royal MCP YoastSEO meta surface load fallback: ' . $e->getMessage() );
+			if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+				error_log( 'Royal MCP YoastSEO meta surface load fallback: ' . $e->getMessage() ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- debug-only note that a fallback path ran
+			}
 			return null;
 		}
 	}
@@ -542,7 +551,9 @@ class YoastSEO {
 			$indexable = $repo->find_by_id_and_type( (int) $post_id, 'post', false );
 			return $indexable ?: null;
 		} catch ( \Throwable $e ) {
-			error_log( 'Royal MCP YoastSEO indexable load fallback: ' . $e->getMessage() );
+			if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+				error_log( 'Royal MCP YoastSEO indexable load fallback: ' . $e->getMessage() ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- debug-only note that a fallback path ran
+			}
 			return null;
 		}
 	}
@@ -572,7 +583,9 @@ class YoastSEO {
 				}
 			}
 		} catch ( \Throwable $e ) {
-			error_log( 'Royal MCP YoastSEO schema presentation fallback: ' . $e->getMessage() );
+			if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+				error_log( 'Royal MCP YoastSEO schema presentation fallback: ' . $e->getMessage() ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- debug-only note that a fallback path ran
+			}
 			$graph = null;
 		}
 
@@ -615,7 +628,9 @@ class YoastSEO {
 				}
 			}
 		} catch ( \Throwable $e ) {
-			error_log( 'Royal MCP YoastSEO schema manual-generator fallback: ' . $e->getMessage() );
+			if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+				error_log( 'Royal MCP YoastSEO schema manual-generator fallback: ' . $e->getMessage() ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- debug-only note that a fallback path ran
+			}
 		}
 
 		return [
@@ -706,7 +721,9 @@ class YoastSEO {
 				}
 			}
 		} catch ( \Throwable $e ) {
-			error_log( 'Royal MCP YoastSEO internal-links repo fallback: ' . $e->getMessage() );
+			if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+				error_log( 'Royal MCP YoastSEO internal-links repo fallback: ' . $e->getMessage() ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- debug-only note that a fallback path ran
+			}
 			$from_rows = null;
 			$to_rows   = null;
 		}
@@ -724,15 +741,19 @@ class YoastSEO {
 		} else {
 			global $wpdb;
 			$table = $wpdb->prefix . 'yoast_seo_links';
+			// phpcs:ignore PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- table name built from $wpdb->prefix and fixed SQL fragments; values bound by prepare()
 			$from_raw = $wpdb->get_results(
 				$wpdb->prepare(
+					// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name built from $wpdb->prefix and fixed SQL fragments; values bound by prepare()
 					"SELECT id, url, post_id, target_post_id, type FROM {$table} WHERE post_id = %d",
 					$post_id
 				),
 				ARRAY_A
 			);
+			// phpcs:ignore PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- table name built from $wpdb->prefix and fixed SQL fragments; values bound by prepare()
 			$to_raw = $wpdb->get_results(
 				$wpdb->prepare(
+					// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name built from $wpdb->prefix and fixed SQL fragments; values bound by prepare()
 					"SELECT id, url, post_id, target_post_id, type FROM {$table} WHERE target_post_id = %d",
 					$post_id
 				),
@@ -931,7 +952,9 @@ class YoastSEO {
 				'offset'    => $offset,
 			];
 		} catch ( \Throwable $e ) {
-			error_log( 'Royal MCP YoastSEO redirects Premium fallback: ' . $e->getMessage() );
+			if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+				error_log( 'Royal MCP YoastSEO redirects Premium fallback: ' . $e->getMessage() ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- debug-only note that a fallback path ran
+			}
 			return [
 				'state'   => 'error',
 				'reason'  => 'enumeration_failed',
@@ -1029,6 +1052,20 @@ class YoastSEO {
 			);
 		}
 
+		// The meta row of each field, read past caches and filters.
+		$stored = static function () use ( $requested, $field_map, $post_id ) {
+			$out = [];
+			foreach ( array_keys( $requested ) as $arg_key ) {
+				if ( '' !== (string) ( $field_map[ $arg_key ] ?? '' ) ) {
+					$row             = WriteVerifier::stored_meta( 'post', $post_id, (string) $field_map[ $arg_key ] );
+					$row['value']    = null === $row['value'] ? null : ( is_scalar( $row['value'] ) ? (string) $row['value'] : $row['value'] );
+					$out[ $arg_key ] = $row;
+				}
+			}
+			return $out;
+		};
+		$stored_before = $stored();
+
 		// Execute writes.
 		foreach ( $requested as $arg_key => $value ) {
 			$meta_key = $field_map[ $arg_key ] ?? '';
@@ -1054,6 +1091,7 @@ class YoastSEO {
 		foreach ( array_keys( $requested ) as $arg_key ) {
 			$actual[ $arg_key ] = $read( $arg_key );
 		}
+		$actual = WriteVerifier::read_back_fields( $actual, $before, $stored_before, $stored() );
 
 		// Diff. throw_if_dropped surfaces silent-drop failures (filter
 		// mutation, storage rejection) with a field-list detail so the

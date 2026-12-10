@@ -331,10 +331,10 @@ class RoyalAffiliate {
 		if ( '' !== $search ) {
 			$like    = '%' . $wpdb->esc_like( $search ) . '%';
 			// A display name that is an email address is never shown, so it is not searched either.
-			$where[] = $wpdb->prepare( "( ( u.display_name LIKE %s AND u.display_name NOT LIKE '%%@%%' ) OR a.referral_code LIKE %s )", $like, $like );
+			$where[] = $wpdb->prepare( '( ( u.display_name LIKE %s AND u.display_name NOT LIKE %s ) OR a.referral_code LIKE %s )', $like, '%' . $wpdb->esc_like( '@' ) . '%', $like );
 		}
 		$from = "FROM {$wpdb->prefix}rafp_affiliates a LEFT JOIN {$wpdb->users} u ON u.ID = a.user_id WHERE " . implode( ' AND ', $where );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared -- every value in $from is bound above
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- every value in $from is bound above
 		$total = (int) $wpdb->get_var( "SELECT COUNT(*) {$from}" );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- every value in $from is bound above
 		$rows = (array) $wpdb->get_results( $wpdb->prepare( "SELECT a.affiliate_id, a.status, a.date_registered, u.display_name {$from} ORDER BY a.affiliate_id ASC LIMIT %d OFFSET %d", $per, ( $page - 1 ) * $per ), ARRAY_A );
@@ -398,7 +398,7 @@ class RoyalAffiliate {
 				$where[] = $wpdb->prepare( $c[0], $c[1] ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- fixed fragments from the list above
 			}
 		}
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared -- every value is bound above
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- every value is bound above
 		$total = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}rafp_referrals WHERE " . implode( ' AND ', $where ) );
 		$list  = [];
 		foreach ( $rows as $row ) {
@@ -418,7 +418,7 @@ class RoyalAffiliate {
 		list( $from, $to ) = $range;
 		global $wpdb;
 		$ref = $wpdb->prefix . 'rafp_referrals';
-		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table names built from the prefix; values bound
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table names built from the prefix; values bound
 		$by_status = (array) $wpdb->get_results( $wpdb->prepare( "SELECT status, currency, COUNT(*) AS n, SUM(amount) AS amount, SUM(commission_amount) AS commission FROM {$ref} WHERE date_created BETWEEN %s AND %s GROUP BY status, currency LIMIT 200", $from, $to ), ARRAY_A );
 		$visits    = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->prefix}rafp_visits WHERE date_created BETWEEN %s AND %s", $from, $to ) );
 		$top       = (array) $wpdb->get_results( $wpdb->prepare(
@@ -575,7 +575,7 @@ class RoyalAffiliate {
 				$where[] = $wpdb->prepare( $c[0], $c[1] ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- fixed fragments from the list above
 			}
 		}
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared -- every value is bound above
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- every value is bound above
 		$total = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}rafp_creatives WHERE " . implode( ' AND ', $where ) );
 		$list  = [];
 		foreach ( $rows as $row ) {
@@ -663,7 +663,7 @@ class RoyalAffiliate {
 		$sql_where = implode( ' AND ', $where );
 		$cols      = implode( ', ', array_keys( self::FIELDS['fraud'] ) );
 		// $orderby and $order come from fixed lists (paging()); every value in $sql_where is bound above.
-		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name built from $wpdb->prefix and fixed SQL fragments; values bound by prepare()
 		$rows  = (array) $wpdb->get_results( $wpdb->prepare( "SELECT {$cols} FROM {$wpdb->prefix}rafp_fraud_log WHERE {$sql_where} ORDER BY {$orderby} {$order}, log_id DESC LIMIT %d OFFSET %d", $per, ( $page - 1 ) * $per ), ARRAY_A );
 		$total = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}rafp_fraud_log WHERE {$sql_where}" );
 		// phpcs:enable

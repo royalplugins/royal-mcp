@@ -230,7 +230,7 @@ class Undo_Store {
     private static function head_rows( string $where_sql, array $params ): array {
         global $wpdb;
         $sql = "SELECT option_id, option_name, CASE WHEN option_value LIKE %s THEN SUBSTRING_INDEX(option_value, '|', 4) ELSE option_value END AS head FROM {$wpdb->options} WHERE option_name LIKE %s " . $where_sql;
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared -- $where_sql holds placeholders only; values are in $params
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $where_sql holds placeholders only; values are in $params
         return (array) $wpdb->get_results( $wpdb->prepare( $sql, array_merge( [ self::FORMAT . '|%', $wpdb->esc_like( self::OPTION_PREFIX ) . '%' ], $params ) ) );
     }
 

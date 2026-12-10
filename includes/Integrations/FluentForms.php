@@ -6,6 +6,7 @@ use Royal_MCP\MCP\Support\Form_Entry_Privacy;
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 
 /**
  * Fluent Forms: forms, their fields, and entries, read-only.
@@ -131,7 +132,7 @@ class FluentForms {
 		$offset = max( self::num( $args, 'offset', 0 ), 0 );
 		$forms  = $wpdb->prefix . 'fluentform_forms';
 		$subs   = $wpdb->prefix . 'fluentform_submissions';
-		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter -- IN list is placeholders or integers cast above; table names from $wpdb; values bound by prepare()
 		$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT id, title, status, type, has_payment, form_fields, created_at FROM {$forms} ORDER BY id ASC LIMIT %d OFFSET %d", $limit, $offset ) );
 		$total = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$forms}" );
 		$counts = [];
@@ -143,6 +144,7 @@ class FluentForms {
 			}
 		}
 		// phpcs:enable
+		// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 		$out = [];
 		foreach ( (array) $rows as $r ) {
 			if ( ! self::may_read_form( (int) $r->id ) ) {
@@ -181,10 +183,11 @@ class FluentForms {
 		global $wpdb;
 		$form = self::form( Form_Entry_Privacy::positive_int( $args['form_id'] ?? null ), 'fluentform_entries_viewer' );
 		$subs = $wpdb->prefix . 'fluentform_submissions';
-		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name built from $wpdb->prefix and fixed SQL fragments; values bound by prepare()
 		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT status, COUNT(*) AS n FROM {$subs} WHERE form_id = %d GROUP BY status", $form->id ), ARRAY_A );
 		$last = $wpdb->get_var( $wpdb->prepare( "SELECT created_at FROM {$subs} WHERE form_id = %d AND status != 'trashed' ORDER BY id DESC LIMIT 1", $form->id ) );
 		// phpcs:enable
+		// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 		$by = [];
 		$total = 0;
 		foreach ( (array) $rows as $r ) {
@@ -218,10 +221,11 @@ class FluentForms {
 		} else {
 			$where = $wpdb->prepare( 'form_id = %d AND status = %s', $form->id, $status );
 		}
-		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name built from $wpdb->prefix and fixed SQL fragments; values bound by prepare()
 		$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$subs} WHERE {$where} ORDER BY id DESC LIMIT %d OFFSET %d", $limit, $offset ) );
 		$total = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$subs} WHERE {$where}" );
 		// phpcs:enable
+		// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 		$inputs = self::inputs( $form );
 		$reveal = Form_Entry_Privacy::reveal_list( self::PLUGIN, (int) $form->id, 'list' );
 		$out    = [];

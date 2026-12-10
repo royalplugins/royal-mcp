@@ -6,6 +6,7 @@ use Royal_MCP\MCP\Support\Tool_Refusal;
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 
 /**
  * Loginizer: brute-force settings, the failed-login log, current lockouts, the
@@ -180,14 +181,31 @@ class Loginizer {
 			case 'loginizer_blacklist_ip':
 				self::only_args( $args, [ 'ip' ] );
 				self::refuse_in_read_only_mode();
-				return self::blacklist_ip( self::ip_arg( $args ) );
+				$ip = self::ip_arg( $args );
+				return self::logged( $name, $ip, self::blacklist_ip( $ip ) );
 
 			case 'loginizer_clear_lockout':
 				self::only_args( $args, [ 'ip' ] );
 				self::refuse_in_read_only_mode();
-				return self::clear_lockout( self::ip_arg( $args ) );
+				$ip = self::ip_arg( $args );
+				return self::logged( $name, $ip, self::clear_lockout( $ip ) );
 		}
 		throw new \Exception( 'Unknown Loginizer tool: ' . esc_html( $name ) );
+	}
+
+	/** Records a change this integration made in Royal MCP's activity log, as the other security integrations do. */
+	private static function logged( $tool, $ip, array $out ) {
+		if ( false === ( $out['changed'] ?? null ) ) {
+			return $out; // nothing was written
+		}
+		$facts = array_intersect_key( $out, array_flip( [ 'changed', 'unlocked', 'blocked', 'unblocked', 'was_already_blocked', 'was_already_blacklisted' ] ) );
+		$data = [ 'ip' => (string) $ip ] + $facts;
+		if ( class_exists( __NAMESPACE__ . '\\GuardPressControls' ) ) {
+			GuardPressControls::log_security_write( $tool, $data );
+		} elseif ( method_exists( '\Royal_MCP_Pro\Integrations\GuardPress_Controls', 'log_security_write' ) ) {
+			\Royal_MCP_Pro\Integrations\GuardPress_Controls::log_security_write( $tool, $data );
+		}
+		return $out;
 	}
 
 	// ============ Argument checks ============
@@ -345,6 +363,7 @@ class Loginizer {
 		update_option( self::LISTS[ $list ], $entries );
 		$stored = self::stored_entries( $list );
 		if ( is_array( $loginizer ) ) {
+			// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- global owned by Loginizer
 			$loginizer[ $list ] = $stored;
 		}
 		return $stored;
@@ -438,6 +457,57 @@ class Loginizer {
 		$packed = self::packed_ip( $ip );
 		$text   = false !== $packed ? inet_ntop( $packed ) : false;
 		return false === $text || false === filter_var( $text, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE );
+	}
+
+	/** IPv4 blocks is_internal_address() refuses one by one (PHP's private and reserved ranges), as spans. */
+	const INTERNAL_V4_BLOCKS = [
+		[ '0.0.0.0', '0.255.255.255' ],
+		[ '10.0.0.0', '10.255.255.255' ],
+		[ '127.0.0.0', '127.255.255.255' ],
+		[ '169.254.0.0', '169.254.255.255' ],
+		[ '172.16.0.0', '172.31.255.255' ],
+		[ '192.168.0.0', '192.168.255.255' ],
+		[ '240.0.0.0', '255.255.255.255' ],
+	];
+
+	/**
+	 * Whether any address from $start to $end is this machine or internal: the server's own
+	 * address inside the span, or a span that overlaps a private or reserved block.
+	 * An IPv6 span is held inside one /64 by the callers. Spans in ::/64 are refused outright:
+	 * that network holds loopback, the unspecified and IPv4-mapped addresses, and Loginizer
+	 * compares addresses as numbers across families, so a span there can also match IPv4
+	 * visitors. Every other internal IPv6 block is a whole /64 or wider, so its two ends cover it.
+	 */
+	public static function range_holds_internal( $start, $end ) {
+		foreach ( [ $start, $end ] as $edge ) {
+			if ( self::is_server_address( $edge ) || self::is_internal_address( $edge ) ) {
+				return true;
+			}
+		}
+		$server = isset( $_SERVER['SERVER_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['SERVER_ADDR'] ) ) : '';
+		if ( '' !== $server && false !== self::packed_ip( $server ) && self::in_range( $server, $start, $end ) ) {
+			return true;
+		}
+		$s = self::packed_ip( $start );
+		$e = self::packed_ip( $end );
+		if ( false === $s || false === $e ) {
+			return false;
+		}
+		$zero = str_repeat( "\0", 8 );
+		if ( ( 16 === strlen( $s ) && $zero === substr( $s, 0, 8 ) ) || ( 16 === strlen( $e ) && $zero === substr( $e, 0, 8 ) ) ) {
+			return true;
+		}
+		if ( 4 !== strlen( $s ) || 4 !== strlen( $e ) ) {
+			return false;
+		}
+		foreach ( self::INTERNAL_V4_BLOCKS as $block ) {
+			$bs = (string) inet_pton( $block[0] );
+			$be = (string) inet_pton( $block[1] );
+			if ( strcmp( $s, $be ) <= 0 && strcmp( $e, $bs ) >= 0 ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	// ============ Settings and the log ============
@@ -564,9 +634,9 @@ class Loginizer {
 		$lock  = 0;
 		if ( null !== $table ) {
 			list( $where, $values ) = self::locked_where( $s, $now );
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Loginizer's own table, name from the prefix
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Loginizer's own table, name from the prefix
 			$rows = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `{$table}`" );
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- Loginizer's own table; the condition holds the placeholders
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Loginizer's own table; the condition holds the placeholders
 			$lock = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM `{$table}` WHERE {$where}", $values ) );
 		}
 
@@ -628,14 +698,14 @@ class Loginizer {
 			return $base;
 		}
 		if ( '' !== $ip ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Loginizer's own table, name from the prefix
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Loginizer's own table, name from the prefix
 			$total = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM `{$table}` WHERE `ip` = %s", $ip ) );
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Loginizer's own table, name from the prefix
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Loginizer's own table, name from the prefix
 			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT `username`, `time`, `count`, `lockout`, `ip`, `url` FROM `{$table}` WHERE `ip` = %s ORDER BY `time` DESC, `ip` ASC LIMIT %d OFFSET %d", $ip, $limit, $offset ), ARRAY_A );
 		} else {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Loginizer's own table, name from the prefix
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Loginizer's own table, name from the prefix
 			$total = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `{$table}`" );
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Loginizer's own table, name from the prefix
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Loginizer's own table, name from the prefix
 			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT `username`, `time`, `count`, `lockout`, `ip`, `url` FROM `{$table}` ORDER BY `time` DESC, `ip` ASC LIMIT %d OFFSET %d", $limit, $offset ), ARRAY_A );
 		}
 		$out = [];
@@ -670,9 +740,9 @@ class Loginizer {
 			return $base;
 		}
 		list( $where, $values ) = self::locked_where( $s, $now );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- Loginizer's own table; the condition holds the placeholders
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Loginizer's own table; the condition holds the placeholders
 		$total = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM `{$table}` WHERE {$where}", $values ) );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- Loginizer's own table; the condition holds the placeholders
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Loginizer's own table; the condition holds the placeholders
 		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT `username`, `time`, `count`, `lockout`, `ip`, `url` FROM `{$table}` WHERE {$where} ORDER BY `time` DESC, `ip` ASC LIMIT %d OFFSET %d", array_merge( $values, [ $limit, $offset ] ) ), ARRAY_A );
 		$out  = [];
 		foreach ( is_array( $rows ) ? $rows : [] as $row ) {
@@ -725,7 +795,7 @@ class Loginizer {
 		$row   = null;
 		$table = self::log_table();
 		if ( null !== $table ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Loginizer's own table, name from the prefix
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Loginizer's own table, name from the prefix
 			$row = $wpdb->get_row( $wpdb->prepare( "SELECT `username`, `time`, `count`, `lockout`, `ip`, `url` FROM `{$table}` WHERE `ip` = %s", $ip ), ARRAY_A );
 		}
 		$log    = is_array( $row ) ? self::row_out( $row, $s, $now, false ) : null;
@@ -830,7 +900,7 @@ class Loginizer {
 			throw new Tool_Refusal( 'log_table_missing', 'Loginizer\'s failed-login log table was not found on this site. Nothing was changed.' );
 		}
 		$s   = self::settings();
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Loginizer's own table, name from the prefix
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Loginizer's own table, name from the prefix
 		$row = $wpdb->get_row( $wpdb->prepare( "SELECT `username`, `time`, `count`, `lockout`, `ip`, `url` FROM `{$table}` WHERE `ip` = %s", $ip ), ARRAY_A );
 		$bid = self::entry_covering( $ip, self::entries( 'blacklist' ) );
 		$tip = null !== $bid ? ' The address is still on the blacklist (entry ' . $bid . '), so logins from it stay refused.' : '';
@@ -848,9 +918,9 @@ class Loginizer {
 		$before = self::row_out( $row, $s, time(), false );
 
 		// The same statement Loginizer's own "Remove From Logs" runs.
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Loginizer's own table, name from the prefix
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Loginizer's own table, name from the prefix
 		$wpdb->query( $wpdb->prepare( "DELETE FROM `{$table}` WHERE `ip` = %s", $ip ) );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Loginizer's own table, name from the prefix
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Loginizer's own table, name from the prefix
 		$left = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM `{$table}` WHERE `ip` = %s", $ip ) );
 		if ( $left > 0 ) {
 			throw new Tool_Refusal( 'write_not_stored', 'The failed-login record is still in the database; the lockout was not cleared.', [ 'ip' => $ip ] );

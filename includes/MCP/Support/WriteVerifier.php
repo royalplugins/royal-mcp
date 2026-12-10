@@ -40,6 +40,7 @@ namespace Royal_MCP\MCP\Support;
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
+// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 
 final class WriteVerifier {
 
@@ -179,12 +180,51 @@ final class WriteVerifier {
         if ( ! $table ) {
             return [ 'found' => false, 'value' => null ];
         }
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table and column names come from WordPress, values are prepared
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table and column names come from WordPress, values are prepared
         $raw = $wpdb->get_var( $wpdb->prepare( "SELECT meta_value FROM {$table} WHERE {$column} = %d AND meta_key = %s ORDER BY {$order} ASC LIMIT 1", (int) $object_id, (string) $meta_key ) );
         return [
             'found' => null !== $raw,
             'value' => null !== $raw ? maybe_unserialize( $raw ) : null,
         ];
+    }
+
+    /**
+     * One column of a post as its row holds it now, read from the database
+     * without the object cache and without read filters.
+     *
+     * @param int    $post_id Post ID.
+     * @param string $column  post_title | post_content | post_excerpt | menu_order | post_name.
+     * @return array{found:bool,value:mixed}
+     */
+    public static function stored_post( $post_id, $column ) {
+        global $wpdb;
+        if ( ! in_array( $column, [ 'post_title', 'post_content', 'post_excerpt', 'menu_order', 'post_name' ], true ) ) {
+            return [ 'found' => false, 'value' => null ];
+        }
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- column from the fixed list above, value prepared; the stored row is the point
+        $raw = $wpdb->get_var( $wpdb->prepare( "SELECT {$column} FROM {$wpdb->posts} WHERE ID = %d LIMIT 1", (int) $post_id ) );
+        return [
+            'found' => null !== $raw,
+            'value' => null === $raw ? null : ( 'menu_order' === $column ? (int) $raw : (string) $raw ),
+        ];
+    }
+
+    /**
+     * read_back() for several fields at once.
+     *
+     * @param array $read          field => normal read after the write.
+     * @param array $before        field => normal read before the write.
+     * @param array $stored_before field => stored_*() result before the write (fields without a row may be left out).
+     * @param array $stored_after  field => the same after the write.
+     * @return array field => value to judge the write by.
+     */
+    public static function read_back_fields( array $read, array $before, array $stored_before, array $stored_after ) {
+        foreach ( $read as $field => $value ) {
+            if ( isset( $stored_before[ $field ], $stored_after[ $field ] ) ) {
+                $read[ $field ] = self::read_back( $value, $before[ $field ] ?? null, $stored_before[ $field ], $stored_after[ $field ] );
+            }
+        }
+        return $read;
     }
 
     /**

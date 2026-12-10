@@ -369,7 +369,7 @@ final class Secret_Scrubber {
 
 	/** A name for a storage slot ("meta_key", "cache_key"), whose value is a key name, not a credential. */
 	private static function is_slot_key_name( $key_lc ) {
-		return (bool) preg_match( '/^(?:meta|option|field|cache|setting|settings|transient|object|primary|foreign|sort|group|row|item|lookup|map|menu|translation|string|text|label|query|param|column|array|sidebar|widget|block|term|i18n|attribute|variation|idempotency|cart_item|order_item)_key$/', $key_lc );
+		return (bool) preg_match( '/^(?:meta|option|field_group|field|cache|setting|settings|transient|object|primary|foreign|sort|group|row|item|lookup|map|menu|translation|string|text|label|query|param|column|array|sidebar|widget|block|term|i18n|attribute|variation|idempotency|cart_item|order_item)_key$/', $key_lc );
 	}
 
 	/** A name for a key that is published in the page by design: a CAPTCHA site key or a publishable payment key. */

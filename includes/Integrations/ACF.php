@@ -214,6 +214,7 @@ class ACF {
 				}
 				// Users who may not save unfiltered HTML get the filtering their own edits get
 				// (ACF's own setting decides, as it does in the editor).
+				// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- hook owned by Advanced Custom Fields
 				$acf_unfiltered = (bool) apply_filters( 'acf/allow_unfiltered_html', current_user_can( 'unfiltered_html' ) );
 				$acf_value      = $acf_unfiltered ? $args['value'] : self::filter_html_deep( $args['value'] );
 				// A URL or link field only takes addresses with a protocol WordPress allows (no javascript: or data:).

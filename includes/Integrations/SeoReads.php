@@ -441,7 +441,7 @@ class SeoReads {
 		$page     = max( 1, min( 1000000, is_numeric( $args['page'] ?? null ) ? (int) $args['page'] : 1 ) );
 		$assets   = in_array( $args['exclude_assets'] ?? false, [ true, 1, '1', 'true' ], true );
 
-		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- another plugin's table; the name is built from the prefix and no caller value reaches this query
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- another plugin's table; the name is built from the prefix and no caller value reaches this query
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
 				"SELECT uri, SUM(GREATEST(times_accessed, 1)) AS hits, MAX(accessed) AS last_accessed, MIN(accessed) AS first_seen FROM `{$table}` GROUP BY uri ORDER BY hits DESC LIMIT %d",

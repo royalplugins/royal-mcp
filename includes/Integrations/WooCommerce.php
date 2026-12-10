@@ -6,6 +6,7 @@ use Royal_MCP\MCP\Support\Envelope;
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 
 /**
  * WooCommerce MCP Integration
@@ -2439,6 +2440,18 @@ class WooCommerce {
 				if ( is_wp_error( $cpa_new_id ) ) {
 					return Envelope::error( 'invalid_args', $cpa_new_id->get_error_message(), [ 'code' => $cpa_new_id->get_error_code() ] );
 				}
+				// Read the stored row back (WooCommerce caches the attribute list, so read the table itself).
+				global $wpdb;
+				$cpa_row = $wpdb->get_row( $wpdb->prepare( "SELECT attribute_name, attribute_label, attribute_type, attribute_orderby, attribute_public FROM {$wpdb->prefix}woocommerce_attribute_taxonomies WHERE attribute_id = %d", (int) $cpa_new_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the stored row is the point
+				if ( ! is_array( $cpa_row ) ) {
+					return Envelope::error( 'not_saved', sprintf( 'WooCommerce returned attribute %d but no attribute row was stored. Check Products > Attributes.', (int) $cpa_new_id ), [ 'id' => (int) $cpa_new_id ] );
+				}
+				$cpa_diff = \Royal_MCP\MCP\Support\WriteVerifier::diff(
+					[ 'name' => $cpa_data['name'], 'slug' => preg_replace( '/^pa_/', '', wc_sanitize_taxonomy_name( $cpa_data['slug'] ) ), 'type' => $cpa_data['type'], 'order_by' => $cpa_data['order_by'], 'has_archives' => $cpa_data['has_archives'] ],
+					[ 'name' => '', 'slug' => '', 'type' => '', 'order_by' => '', 'has_archives' => false ],
+					[ 'name' => (string) $cpa_row['attribute_label'], 'slug' => (string) $cpa_row['attribute_name'], 'type' => (string) $cpa_row['attribute_type'], 'order_by' => (string) $cpa_row['attribute_orderby'], 'has_archives' => (bool) (int) $cpa_row['attribute_public'] ]
+				);
+				$cpa_data['slug'] = (string) $cpa_row['attribute_name'];
 				$cpa_taxonomy = wc_attribute_taxonomy_name( $cpa_data['slug'] );
 				// Undo removes the attribute via wc_delete_attribute — this
 				// also cascades all terms in the attribute taxonomy (any
@@ -2455,12 +2468,12 @@ class WooCommerce {
 					],
 				]);
 				return \Royal_MCP\MCP\Support\Envelope::success(
-					sprintf( 'Created product attribute %d (%s), undo available (cascades attribute terms).', (int) $cpa_new_id, $cpa_taxonomy ),
+					sprintf( 'Created product attribute %d (%s), undo available (cascades attribute terms).', (int) $cpa_new_id, $cpa_taxonomy ) . ( $cpa_diff['silent_drops'] ? ' Some settings were not stored as asked (see not_saved).' : '' ),
 					[
 						'id'      => (int) $cpa_new_id,
 						'slug'    => $cpa_taxonomy,
 						'created' => true,
-					],
+					] + ( $cpa_diff['silent_drops'] ? [ 'not_saved' => $cpa_diff['silent_drops'] ] : [] ) + \Royal_MCP\MCP\Support\WriteVerifier::response_partial( $cpa_diff ),
 					$cpa_undo_envelope
 				);
 
@@ -2603,6 +2616,7 @@ class WooCommerce {
 					'paged'               => $paged,
 					'orderby'             => [ 'date' => 'DESC', 'ID' => 'DESC' ],
 					'ignore_sticky_posts' => true,
+					// phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.SuppressFilters_suppress_filters -- the read must see every stored row, unchanged by other plugins' query filters
 					'suppress_filters'    => true,
 					'no_found_rows'       => ! $gcp_paged,
 				];
@@ -3254,6 +3268,7 @@ class WooCommerce {
 			'post_status'      => 'any',
 			'numberposts'      => -1,
 			'fields'           => 'ids',
+			// phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.SuppressFilters_suppress_filters -- the read must see every stored row, unchanged by other plugins' query filters
 			'suppress_filters' => true,
 		] );
 		return array_map( 'intval', (array) $ids );
@@ -3681,6 +3696,7 @@ class WooCommerce {
 	 * @return array
 	 */
 	private static function with_field_filter( $hook, array $fields, ...$context ) {
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- callers pass only the royal_mcp_wc_* filter names listed above
 		$filtered = apply_filters( $hook, $fields, ...$context );
 		return is_array( $filtered ) ? $filtered : $fields;
 	}

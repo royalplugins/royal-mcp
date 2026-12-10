@@ -172,7 +172,7 @@ final class Protected_Meta {
 		if ( '' !== $collation ) {
 			$charset  = substr( $collation, 0, (int) strpos( $collation, '_' ) );
 			$suppress = $wpdb->suppress_errors( true );
-			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the collation name passed a strict pattern in key_collation()
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter -- the collation name passed a strict pattern in key_collation()
 			$answer = $wpdb->get_var( $wpdb->prepare( "SELECT LEFT( HEX( WEIGHT_STRING( CONVERT( %s USING {$charset} ) COLLATE {$collation} ) ), LENGTH( HEX( WEIGHT_STRING( CONVERT( '_' USING {$charset} ) COLLATE {$collation} ) ) ) ) = HEX( WEIGHT_STRING( CONVERT( '_' USING {$charset} ) COLLATE {$collation} ) )", $key ) );
 			$wpdb->suppress_errors( $suppress );
 		}
@@ -243,7 +243,7 @@ final class Protected_Meta {
 		global $wpdb;
 		$table  = 'term' === $type ? $wpdb->termmeta : $wpdb->postmeta;
 		$column = 'term' === $type ? 'term_id' : 'post_id';
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the spellings as stored; the object cache keys them exactly
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter -- the spellings as stored; the object cache keys them exactly
 		$stored = $wpdb->get_col( $wpdb->prepare( "SELECT meta_key FROM {$table} WHERE {$column} = %d AND meta_key = %s", (int) $object_id, (string) $key ) );
 		if ( '' !== (string) $wpdb->last_error ) {
 			return true;
@@ -259,12 +259,51 @@ final class Protected_Meta {
 		// database would treat both spellings as one key.
 		$subtype    = (string) get_object_subtype( $type, (int) $object_id );
 		$registered = array_merge( array_keys( (array) get_registered_meta_keys( $type, '' ) ), '' !== $subtype ? array_keys( (array) get_registered_meta_keys( $type, $subtype ) ) : [] );
-		foreach ( $registered as $known ) {
+		foreach ( array_merge( $registered, self::keys_with_own_rule( $type ) ) as $known ) {
 			if ( (string) $known !== (string) $key && 0 === strcasecmp( remove_accents( (string) $known ), remove_accents( (string) $key ) ) && ! current_user_can( $cap, (int) $object_id, (string) $known ) ) {
 				return true;
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * Meta keys that carry their own access rule through an `auth_{type}_meta_<key>` filter
+	 * without being registered. Both hook forms are read: `..._<key>` and `..._<key>_for_<subtype>`.
+	 *
+	 * @param string $type 'post' or 'term'.
+	 * @return string[]
+	 */
+	private static function keys_with_own_rule( $type ) {
+		global $wp_filter;
+		$prefix = 'auth_' . $type . '_meta_';
+		// The older form WordPress still applies: auth_{type}_{subtype}_meta_<key>.
+		$subtypes = 'term' === $type ? get_taxonomies() : get_post_types();
+		$older    = [];
+		foreach ( (array) $subtypes as $subtype ) {
+			$older[] = 'auth_' . $type . '_' . $subtype . '_meta_';
+		}
+		$keys = [];
+		foreach ( array_keys( (array) $wp_filter ) as $hook ) {
+			$hook = (string) $hook;
+			if ( 0 !== strpos( $hook, 'auth_' . $type . '_' ) ) {
+				continue;
+			}
+			if ( 0 === strpos( $hook, $prefix ) && strlen( $hook ) > strlen( $prefix ) ) {
+				$rest   = substr( $hook, strlen( $prefix ) );
+				$keys[] = $rest;
+				$for    = strrpos( $rest, '_for_' );
+				if ( false !== $for && $for > 0 ) {
+					$keys[] = substr( $rest, 0, $for );
+				}
+			}
+			foreach ( $older as $start ) {
+				if ( 0 === strpos( $hook, $start ) && strlen( $hook ) > strlen( $start ) ) {
+					$keys[] = substr( $hook, strlen( $start ) );
+				}
+			}
+		}
+		return array_values( array_unique( $keys ) );
 	}
 
 	/**

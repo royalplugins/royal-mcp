@@ -4,6 +4,7 @@ namespace Royal_MCP\Integrations;
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 
 /**
  * Royal AI Firewall MCP Integration
@@ -172,8 +173,10 @@ class RoyalAIFirewall {
 
 		$log_table    = $wpdb->prefix . ROYAL_AI_FIREWALL_TABLE_LOG;
 		$policy_table = $wpdb->prefix . ROYAL_AI_FIREWALL_TABLE_POLICY;
+		$log_sql      = '`' . esc_sql( $log_table ) . '`';
+		$policy_sql   = '`' . esc_sql( $policy_table ) . '`';
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name built from $wpdb->prefix and escaped; values bound by prepare()
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
 				'SELECT bot_id, bot_category,
@@ -182,21 +185,24 @@ class RoyalAIFirewall {
 					SUM(response_bytes) AS bytes_total,
 					COUNT(DISTINCT ip) AS unique_ips,
 					MAX(occurred_at) AS last_seen
-				FROM %i
+				FROM ' . $log_sql . '
 				WHERE occurred_at >= %s
 				GROUP BY bot_id, bot_category
 				ORDER BY hits DESC',
-				$log_table,
 				$since
 			),
 			ARRAY_A
 		);
+		// phpcs:enable
+		// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name built from $wpdb->prefix and escaped; values bound by prepare()
 		$override_rows = (array) $wpdb->get_results(
-			$wpdb->prepare( 'SELECT bot_id, action FROM %i', $policy_table ),
+			'SELECT bot_id, action FROM ' . $policy_sql,
 			ARRAY_A
 		);
+		// phpcs:enable
+		// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 		$overrides = [];
 		foreach ( $override_rows as $r ) {
 			$overrides[ $r['bot_id'] ] = $r['action'];
@@ -237,21 +243,22 @@ class RoyalAIFirewall {
 			];
 		}
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name built from $wpdb->prefix and escaped; values bound by prepare()
 		$mcp_rows = (array) $wpdb->get_results(
 			$wpdb->prepare(
 				'SELECT source, ability_id, COUNT(*) AS hits,
 					SUM(CASE WHEN response_status >= 400 THEN 1 ELSE 0 END) AS errors
-				FROM %i
+				FROM ' . $log_sql . '
 				WHERE source IN (\'abilities\',\'mcp-server\') AND occurred_at >= %s
 				GROUP BY source, ability_id
 				ORDER BY hits DESC
 				LIMIT 20',
-				$log_table,
 				$since
 			),
 			ARRAY_A
 		);
+		// phpcs:enable
+		// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 		$mcp_total = 0;
 		foreach ( $mcp_rows as $r ) {
 			$mcp_total += (int) $r['hits'];
@@ -308,7 +315,7 @@ class RoyalAIFirewall {
 
 		$where_sql = implode( ' AND ', $where );
 
-		$sql_parts   = array_merge( [ $log_table ], $params, [ $limit ] );
+		$sql_parts   = array_merge( $params, [ $limit ] );
 		$prepared    = call_user_func_array(
 			[ $wpdb, 'prepare' ],
 			array_merge(
@@ -316,7 +323,7 @@ class RoyalAIFirewall {
 					'SELECT occurred_at, bot_id, bot_category, source, ability_id,
 						request_method, request_uri, response_status, policy_action,
 						INET6_NTOA(ip) AS ip_text
-					FROM %i
+					FROM `' . esc_sql( $log_table ) . '`
 					WHERE ' . $where_sql . '
 					ORDER BY occurred_at DESC
 					LIMIT %d',
@@ -325,7 +332,7 @@ class RoyalAIFirewall {
 			)
 		);
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQL.NotPrepared -- table name built from $wpdb->prefix; no caller values in this query
 		$rows = (array) $wpdb->get_results( $prepared, ARRAY_A );
 
 		return [
@@ -359,7 +366,7 @@ class RoyalAIFirewall {
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		$override_rows = (array) $wpdb->get_results(
-			$wpdb->prepare( 'SELECT bot_id, action, rate_limit_per_min, paywall_url, updated_at FROM %i', $policy_table ),
+			'SELECT bot_id, action, rate_limit_per_min, paywall_url, updated_at FROM `' . esc_sql( $policy_table ) . '`',
 			ARRAY_A
 		);
 		$overrides = [];
@@ -439,7 +446,7 @@ class RoyalAIFirewall {
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		$previous_row = $wpdb->get_row(
-			$wpdb->prepare( 'SELECT action FROM %i WHERE bot_id = %s', $policy_table, $bot_id ),
+			$wpdb->prepare( 'SELECT action FROM `' . esc_sql( $policy_table ) . '` WHERE bot_id = %s', $bot_id ),
 			ARRAY_A
 		);
 		$previous_action = $previous_row['action'] ?? null;
@@ -448,6 +455,7 @@ class RoyalAIFirewall {
 		if ( 'default' === $policy ) {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery
 			$wpdb->delete( $policy_table, [ 'bot_id' => $bot_id ], [ '%s' ] );
+			// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- hook owned by Royal AI Firewall
 			do_action( 'raif_policy_override_cleared', $bot_id );
 
 			return self::single_policy_reply( $bot_id, 'default', $previous_action, $prior_row );
@@ -526,35 +534,38 @@ class RoyalAIFirewall {
 
 		$rollup_table = $wpdb->prefix . ROYAL_AI_FIREWALL_TABLE_ROLLUP;
 		$since        = gmdate( 'Y-m-d', time() - ( $days * DAY_IN_SECONDS ) );
+		$rollup_sql   = '`' . esc_sql( $rollup_table ) . '`';
 
 		if ( ! empty( $args['bot_id'] ) ) {
 			$only = sanitize_key( $args['bot_id'] );
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name built from $wpdb->prefix and escaped; values bound by prepare()
 			$rows = (array) $wpdb->get_results(
 				$wpdb->prepare(
 					'SELECT rollup_date, bot_id, bot_category, hits, blocked, rate_limited, bytes_total, unique_ips, unique_paths
-					FROM %i
+					FROM ' . $rollup_sql . '
 					WHERE rollup_date >= %s AND bot_id = %s
 					ORDER BY rollup_date DESC, bot_id ASC',
-					$rollup_table,
 					$since,
 					$only
 				),
 				ARRAY_A
 			);
+			// phpcs:enable
+			// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 		} else {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name built from $wpdb->prefix and escaped; values bound by prepare()
 			$rows = (array) $wpdb->get_results(
 				$wpdb->prepare(
 					'SELECT rollup_date, bot_id, bot_category, hits, blocked, rate_limited, bytes_total, unique_ips, unique_paths
-					FROM %i
+					FROM ' . $rollup_sql . '
 					WHERE rollup_date >= %s
 					ORDER BY rollup_date DESC, hits DESC',
-					$rollup_table,
 					$since
 				),
 				ARRAY_A
 			);
+			// phpcs:enable
+			// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 		}
 
 		return [
@@ -621,17 +632,19 @@ class RoyalAIFirewall {
 	/** The bot's stored override row, or null. */
 	public static function policy_row( $bot_id ) {
 		global $wpdb;
-		$table = $wpdb->prefix . ROYAL_AI_FIREWALL_TABLE_POLICY;
+		$table = '`' . esc_sql( $wpdb->prefix . ROYAL_AI_FIREWALL_TABLE_POLICY ) . '`';
 		// policy_source and auto_reason arrived with Royal AI Firewall's auto-block; older tables lack them.
 		static $has_source = null;
 		if ( null === $has_source ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- column check on Royal AI Firewall's own table
-			$has_source = (bool) $wpdb->get_var( $wpdb->prepare( 'SHOW COLUMNS FROM %i LIKE %s', $table, 'auto_reason' ) );
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQL.NotPrepared -- column check on Royal AI Firewall's own table
+			$has_source = (bool) $wpdb->get_var( $wpdb->prepare( 'SHOW COLUMNS FROM ' . $table . ' LIKE %s', 'auto_reason' ) );
 		}
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- one row of Royal AI Firewall's own table
 		$row = $has_source
-			? $wpdb->get_row( $wpdb->prepare( 'SELECT action, rate_limit_per_min, paywall_url, policy_source, auto_reason FROM %i WHERE bot_id = %s', $table, $bot_id ), ARRAY_A )
-			: $wpdb->get_row( $wpdb->prepare( 'SELECT action, rate_limit_per_min, paywall_url FROM %i WHERE bot_id = %s', $table, $bot_id ), ARRAY_A );
+			// phpcs:ignore PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared -- table name built from $wpdb->prefix and escaped; values bound by prepare()
+			? $wpdb->get_row( $wpdb->prepare( 'SELECT action, rate_limit_per_min, paywall_url, policy_source, auto_reason FROM ' . $table . ' WHERE bot_id = %s', $bot_id ), ARRAY_A )
+			// phpcs:ignore PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQL.NotPrepared -- table name built from $wpdb->prefix and escaped; values bound by prepare()
+			: $wpdb->get_row( $wpdb->prepare( 'SELECT action, rate_limit_per_min, paywall_url FROM ' . $table . ' WHERE bot_id = %s', $bot_id ), ARRAY_A );
 		return is_array( $row ) ? $row : null;
 	}
 
@@ -772,6 +785,7 @@ class RoyalAIFirewall {
 				global $wpdb;
 				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the same delete Royal AI Firewall's own screen does
 				$wpdb->delete( $wpdb->prefix . ROYAL_AI_FIREWALL_TABLE_POLICY, [ 'bot_id' => $bot_id ], [ '%s' ] );
+				// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- hook owned by Royal AI Firewall
 				do_action( 'raif_policy_override_cleared', $bot_id );
 			} else {
 				$done = \Royal_AI_Firewall\PolicyWriter::apply( $bot_id, $policy, [ 'rate_limit_per_min' => $after['rate_limit_per_min'], 'paywall_url' => (string) $after['paywall_url'] ] );
@@ -850,6 +864,7 @@ class RoyalAIFirewall {
 					$skipped[] = [ 'bot_id' => $bot_id, 'reason' => 'restore_failed', 'error_code' => 'raif_policy_delete_failed' ];
 					continue;
 				}
+				// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- hook owned by Royal AI Firewall
 				do_action( 'raif_policy_override_cleared', $bot_id );
 			} else {
 				$done = \Royal_AI_Firewall\PolicyWriter::apply( $bot_id, (string) $prior['action'], [

@@ -53,10 +53,15 @@ class Post_Write_Hooks {
 
 		clean_post_cache( $post_id );
 		// The same hooks, in the same order, as a save in WordPress.
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress core hook
 		do_action( 'post_updated', $post_id, $post, $post );
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress core hook
 		do_action( "save_post_{$post->post_type}", $post_id, $post, true );
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress core hook
 		do_action( 'save_post', $post_id, $post, true );
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress core hook
 		do_action( 'wp_insert_post', $post_id, $post, true );
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress core hook
 		do_action( 'wp_after_insert_post', $post_id, $post, true, $post );
 
 		self::bump_modified_timestamp( $post_id );
@@ -91,6 +96,7 @@ class Post_Write_Hooks {
 		}
 		$now_local = current_time( 'mysql', 0 );
 		$now_gmt   = current_time( 'mysql', 1 );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- updates the modified dates of one post without firing save hooks again; the post cache is cleared below
 		$wpdb->update(
 			$wpdb->posts,
 			[

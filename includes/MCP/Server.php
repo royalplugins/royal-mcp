@@ -4,6 +4,7 @@ namespace Royal_MCP\MCP;
 if (!defined('ABSPATH')) {
     exit;
 }
+// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 
 use Royal_MCP\Integrations\WooCommerce as WooIntegration;
 use Royal_MCP\Integrations\GuardPress as GPIntegration;
@@ -70,6 +71,14 @@ use Royal_MCP\Integrations\Loginizer as LoginizerIntegration;
 use Royal_MCP\Integrations\AllInOneSecurity as AllInOneSecurityIntegration;
 use Royal_MCP\Integrations\Forminator as ForminatorIntegration;
 use Royal_MCP\Integrations\FluentForms as FluentFormsIntegration;
+use Royal_MCP\Integrations\SiteGroundSecurity as SiteGroundSecurityIntegration;
+use Royal_MCP\Integrations\SucuriSecurity as SucuriSecurityIntegration;
+use Royal_MCP\Integrations\SiteGuard as SiteGuardIntegration;
+use Royal_MCP\Integrations\CFDB7 as CFDB7Integration;
+use Royal_MCP\Integrations\MetForm as MetFormIntegration;
+use Royal_MCP\Integrations\SureForms as SureFormsIntegration;
+use Royal_MCP\Integrations\SimpleHistory as SimpleHistoryIntegration;
+use Royal_MCP\Integrations\WPActivityLog as WPActivityLogIntegration;
 use Royal_MCP\Integrations\Elementor_Coexistence;
 
 /**
@@ -481,6 +490,7 @@ class Server {
     /** Reads whose names don't start with a read verb. */
     const READ_ONLY_TOOLS = [
         'llar_check_ip', 'loginizer_check_ip',
+        'sg_security_get_status', 'sg_security_list_lockouts', 'sg_security_list_blocked_ips', 'sg_security_get_activity_log', 'sg_security_get_login_allowlist',
         'royal_mcp_connection_health',
         'royal_mcp_pro_diagnostics',
         'divi_library_get',
@@ -993,7 +1003,7 @@ class Server {
         'tablepress_' => 'TablePress', 'snippets_' => 'Code Snippets', 'complianz_' => 'Complianz', 'wpcode_' => 'WPCode',
         'relevanssi_' => 'Relevanssi', 'ninjaforms_' => 'Ninja Forms', 'fluentform_' => 'Fluent Forms', 'formforge_' => 'FormForge',
         'rafp_' => 'Royal Affiliate', 'mailpoet_' => 'MailPoet', 'image_optimisation_' => 'Image optimisation', 'rsssl_' => 'Really Simple Security',
-        'wpo_' => 'WP-Optimize', 'wpmailsmtp_' => 'WP Mail SMTP', 'akismet_' => 'Akismet', 'llar_' => 'Limit Login Attempts Reloaded', 'loginizer_' => 'Loginizer', 'aios_' => 'All-In-One Security', 'forminator_' => 'Forminator', 'spectra_' => 'Spectra',
+        'wpo_' => 'WP-Optimize', 'wpmailsmtp_' => 'WP Mail SMTP', 'akismet_' => 'Akismet', 'llar_' => 'Limit Login Attempts Reloaded', 'loginizer_' => 'Loginizer', 'aios_' => 'All-In-One Security', 'sg_security_' => 'SiteGround Security', 'sucuri_' => 'Sucuri Security', 'siteguard_' => 'SiteGuard', 'cfdb7_' => 'Contact Form CFDB7', 'metform_' => 'MetForm', 'sureforms_' => 'SureForms', 'simplehistory_' => 'Simple History', 'wpal_' => 'WP Activity Log', 'forminator_' => 'Forminator', 'spectra_' => 'Spectra',
         'jetengine_' => 'JetEngine', 'fluentsmtp_' => 'FluentSMTP', 'mc4wp_' => 'Mailchimp for WP',
         'wprocket_' => 'WP Rocket', 'wpfc_' => 'WP Fastest Cache', 'sgo_' => 'SiteGround Speed Optimizer', 'autoptimize_' => 'Autoptimize',
         'redis_' => 'Redis Object Cache', 'breeze_' => 'Breeze',
@@ -2274,7 +2284,7 @@ class Server {
         if ( $thumbs ) {
             $reasons[] = 'the featured image of post(s) ' . implode( ', ', $thumbs );
         }
-        // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+        // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQL.NotPrepared -- core table names from $wpdb; values bound by prepare()
         $gallery = $wpdb->get_col( self::bounded_select( $wpdb->prepare( "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = '_product_image_gallery' AND CONCAT(',', meta_value, ',') LIKE %s LIMIT 5", '%,' . $aid . ',%' ) ) );
         $lookup_failed = $lookup_failed || '' !== (string) $wpdb->last_error;
         if ( $gallery ) {
@@ -2294,13 +2304,15 @@ class Server {
         // ACF image, file and gallery fields: the value is the id (a gallery: a list holding it as text),
         // and a sibling "_<name>" row names the field. Fields of another type with the same number are left out.
         $acf_rows = $wpdb->get_results( self::bounded_select( $wpdb->prepare(
-            "SELECT pm.post_id, ref.meta_value AS field_key FROM {$wpdb->postmeta} pm JOIN {$wpdb->postmeta} ref ON ref.post_id = pm.post_id AND ref.meta_key = CONCAT('_', pm.meta_key) AND ref.meta_value LIKE 'field\\_%%' WHERE pm.meta_value = %s OR pm.meta_value LIKE %s LIMIT 20",
+            "SELECT pm.post_id, ref.meta_value AS field_key FROM {$wpdb->postmeta} pm JOIN {$wpdb->postmeta} ref ON ref.post_id = pm.post_id AND ref.meta_key = CONCAT('_', pm.meta_key) AND ref.meta_value LIKE %s WHERE pm.meta_value = %s OR pm.meta_value LIKE %s LIMIT 20",
+            $wpdb->esc_like( 'field_' ) . '%',
             $sid,
             '%' . $wpdb->esc_like( '"' . $sid . '";' ) . '%'
         ) ) );
         $scan_failed = $lookup_failed || '' !== (string) $wpdb->last_error;
         $acf_opt  = $wpdb->get_results( self::bounded_select( $wpdb->prepare(
-            "SELECT o.option_name, ref.option_value AS field_key FROM {$wpdb->options} o JOIN {$wpdb->options} ref ON ref.option_name = CONCAT('_', o.option_name) AND ref.option_value LIKE 'field\\_%%' WHERE o.option_value = %s OR o.option_value LIKE %s LIMIT 20",
+            "SELECT o.option_name, ref.option_value AS field_key FROM {$wpdb->options} o JOIN {$wpdb->options} ref ON ref.option_name = CONCAT('_', o.option_name) AND ref.option_value LIKE %s WHERE o.option_value = %s OR o.option_value LIKE %s LIMIT 20",
+            $wpdb->esc_like( 'field_' ) . '%',
             $sid,
             '%' . $wpdb->esc_like( '"' . $sid . '";' ) . '%'
         ) ) );
@@ -2322,7 +2334,7 @@ class Server {
         }
         // Gallery or image blocks and gallery shortcodes that name the id.
         $id_posts = [];
-        $cands    = $wpdb->get_results( self::bounded_select( $wpdb->prepare( "SELECT ID, post_content FROM {$wpdb->posts} WHERE post_type NOT IN ('revision', 'attachment') AND post_content LIKE %s AND (post_content LIKE '%%ids%%' OR post_content LIKE '%%\"id\"%%') LIMIT 50", '%' . $wpdb->esc_like( $sid ) . '%' ) ) );
+        $cands    = $wpdb->get_results( self::bounded_select( $wpdb->prepare( "SELECT ID, post_content FROM {$wpdb->posts} WHERE post_type NOT IN ('revision', 'attachment') AND post_content LIKE %s AND (post_content LIKE %s OR post_content LIKE %s) LIMIT 50", '%' . $wpdb->esc_like( $sid ) . '%', '%ids%', '%"id"%' ) ) );
         $scan_failed = $scan_failed || '' !== (string) $wpdb->last_error;
         foreach ( (array) $cands as $c ) {
             $body = (string) $c->post_content;
@@ -2362,7 +2374,8 @@ class Server {
                 }
             }
         }
-        // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+        // phpcs:enable
+        // phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
         $in_content = array_unique( array_merge( $id_posts, $url_posts ) );
         if ( $in_content ) {
             $reasons[] = 'in the content of post(s) ' . implode( ', ', $in_content );
@@ -2430,7 +2443,7 @@ class Server {
         $lookup = $wpdb->prefix . 'wc_order_coupon_lookup';
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
         if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $lookup ) ) ) === $lookup
-            && (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$lookup} WHERE coupon_id = %d", $cid ) ) > 0 ) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- core WooCommerce table name
+            && (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$lookup} WHERE coupon_id = %d", $cid ) ) > 0 ) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- core WooCommerce table name
             return 'order_coupon_lookup';
         }
         $code = (string) $code;
@@ -2438,7 +2451,7 @@ class Server {
             $items = $wpdb->prefix . 'woocommerce_order_items';
             // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
             if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $items ) ) ) === $items
-                && (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$items} WHERE order_item_type = 'coupon' AND order_item_name = %s", $code ) ) > 0 ) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- core WooCommerce table name
+                && (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$items} WHERE order_item_type = 'coupon' AND order_item_name = %s", $code ) ) > 0 ) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- core WooCommerce table name
                 return 'order_item';
             }
         }
@@ -3171,6 +3184,14 @@ class Server {
         $tools = array_merge( $tools, LoginizerIntegration::get_tools() );
         $tools = array_merge( $tools, AllInOneSecurityIntegration::get_tools() );
         $tools = array_merge( $tools, ForminatorIntegration::get_tools() );
+        $tools = array_merge( $tools, SiteGroundSecurityIntegration::get_tools() );
+        $tools = array_merge( $tools, SucuriSecurityIntegration::get_tools() );
+        $tools = array_merge( $tools, SiteGuardIntegration::get_tools() );
+        $tools = array_merge( $tools, CFDB7Integration::get_tools() );
+        $tools = array_merge( $tools, MetFormIntegration::get_tools() );
+        $tools = array_merge( $tools, SureFormsIntegration::get_tools() );
+        $tools = array_merge( $tools, SimpleHistoryIntegration::get_tools() );
+        $tools = array_merge( $tools, WPActivityLogIntegration::get_tools() );
         $tools = array_merge( $tools, W3TCIntegration::get_tools() );
         $tools = array_merge( $tools, WPRocketIntegration::get_tools() );
         $tools = array_merge( $tools, WPFastestCacheIntegration::get_tools() );
@@ -4488,6 +4509,7 @@ class Server {
         // then use discover_tools + get_tool_info + execute_tool to work with
         // the rest of the tool surface on demand.
         $profile_header = isset( $_SERVER['HTTP_X_MCP_PROFILE'] )
+            // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.MissingUnslash, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- only compared with one fixed value; never stored or output
             ? strtolower( trim( (string) $_SERVER['HTTP_X_MCP_PROFILE'] ) )
             : '';
         if ( 'compact' === $profile_header ) {
@@ -4851,6 +4873,14 @@ class Server {
             'loginizer_' => [ 'Loginizer', [ LoginizerIntegration::class, 'is_available' ] ],
             'aios_' => [ 'All-In-One Security', [ AllInOneSecurityIntegration::class, 'is_available' ] ],
             'forminator_' => [ 'Forminator', [ ForminatorIntegration::class, 'is_available' ] ],
+            'sg_security_' => [ 'SiteGround Security', [ SiteGroundSecurityIntegration::class, 'is_available' ] ],
+            'sucuri_' => [ 'Sucuri Security', [ SucuriSecurityIntegration::class, 'is_available' ] ],
+            'siteguard_' => [ 'SiteGuard', [ SiteGuardIntegration::class, 'is_available' ] ],
+            'cfdb7_' => [ 'Contact Form CFDB7', [ CFDB7Integration::class, 'is_available' ] ],
+            'metform_' => [ 'MetForm', [ MetFormIntegration::class, 'is_available' ] ],
+            'sureforms_' => [ 'SureForms', [ SureFormsIntegration::class, 'is_available' ] ],
+            'simplehistory_' => [ 'Simple History', [ SimpleHistoryIntegration::class, 'is_available' ] ],
+            'wpal_' => [ 'WP Activity Log', [ WPActivityLogIntegration::class, 'is_available' ] ],
             'sv_get_restore_status' => [ 'SiteVault Pro', [ \Royal_MCP\Integrations\SiteVaultHealth::class, 'has_background_restores' ] ],
             'spectra_get_global_styles' => [ 'Spectra', [ \Royal_MCP\MCP\Support\Theme_Design::class, 'spectra_active' ] ],
             'wp_get_theme_design'       => [ 'Astra, GeneratePress, Kadence or Blocksy theme', [ \Royal_MCP\MCP\Support\Theme_Design::class, 'theme_supported' ] ],
@@ -5497,6 +5527,8 @@ class Server {
             'relevanssi_get_index_status', 'relevanssi_list_top_searches', 'relevanssi_list_zero_hit_searches', 'relevanssi_update_synonyms', 'relevanssi_add_stopword',
             'akismet_get_status', 'wpmailsmtp_get_status', 'wpmailsmtp_get_email_log', 'rsssl_get_status', 'fluentsmtp_get_status', 'mc4wp_get_status',
             'redis_get_cache_status', 'cookieyes_status', 'cookie_notice_status',
+            'sg_security_get_status', 'sg_security_get_login_allowlist', 'sg_security_get_activity_log', 'sucuri_get_status', 'siteguard_get_status', 'sucuri_get_failed_logins', 'sucuri_get_last_logins',
+            'sucuri_get_audit_log', 'siteguard_get_login_history', 'siteguard_list_lockouts', 'simplehistory_list_events', 'simplehistory_get_event', 'wpal_list_events', 'wpal_get_event',
             'jetengine_get_post_fields', 'jetengine_update_post_fields', 'jetengine_list_cct_items', 'jetengine_get_cct_item', 'jetengine_update_cct_item',
         ];
         /**
@@ -6732,9 +6764,7 @@ class Server {
             case 'wp_get_posts':
                 // Per-tool capability gate. Require `read` to call at all;
                 // restricted post statuses (draft / private / trash / etc.)
-                // require read_private_posts on the target post type. Without
-                // these gates, a Subscriber-level OAuth token could pass a
-                // non-public status and receive admin-owned content.
+                // require read_private_posts on the target post type.
                 if (!current_user_can('read')) {
                     throw new \Exception('You do not have permission to list posts.');
                 }
@@ -6908,10 +6938,9 @@ class Server {
                     throw new \Exception('Invalid or non-accessible post type: ' . esc_html($post_type));
                 }
                 \Royal_MCP\MCP\Support\Post_Access::assert_theme_write($post_type, $args['content'] ?? null);
-                // Per-post-type edit + publish capability gate. Without it, a
-                // Subscriber-level OAuth token could create-as-self at
-                // status=publish. The per-PT cap object maps `edit_posts` to
-                // the correct cap for custom post types (e.g. `edit_pages`).
+                // Per-post-type edit + publish capability gate. The per-PT cap
+                // object maps `edit_posts` to the correct cap for custom post
+                // types (e.g. `edit_pages`).
                 $requested_status = isset($args['status']) ? sanitize_text_field($args['status']) : 'draft';
                 $cp_refusal = \Royal_MCP\MCP\Support\Post_Access::create_refusal($post_type, $requested_status);
                 if ('' !== $cp_refusal) {
@@ -7951,6 +7980,19 @@ class Server {
                     }
                 }
 
+                // The rows each field is stored in, read past caches and filters.
+                $media_stored = static function () use ( $media_requested, $media_id ) {
+                    $map = [ 'title' => 'post_title', 'caption' => 'post_excerpt', 'description' => 'post_content' ];
+                    $out = [];
+                    foreach ( array_keys( $media_requested ) as $mfield ) {
+                        $out[ $mfield ] = isset( $map[ $mfield ] )
+                            ? \Royal_MCP\MCP\Support\WriteVerifier::stored_post( $media_id, $map[ $mfield ] )
+                            : \Royal_MCP\MCP\Support\WriteVerifier::stored_meta( 'post', $media_id, '_wp_attachment_image_alt' );
+                    }
+                    return $out;
+                };
+                $media_stored_before = $media_stored();
+
                 // Execute the write. Post-column update first (batched), then alt.
                 $media_update = ['ID' => $media_id];
                 if ( isset($media_requested['title']) )       $media_update['post_title']   = $media_requested['title'];
@@ -7978,6 +8020,7 @@ class Server {
                     }
                 }
 
+                $media_actual = \Royal_MCP\MCP\Support\WriteVerifier::read_back_fields( $media_actual, $media_before, $media_stored_before, $media_stored() );
                 $media_diff = \Royal_MCP\MCP\Support\WriteVerifier::diff( $media_requested, $media_before, $media_actual );
                 \Royal_MCP\MCP\Support\WriteVerifier::throw_if_dropped( $media_diff, 'wp_update_media' );
 
@@ -9094,9 +9137,7 @@ class Server {
             // ==================== USERS ====================
             case 'wp_get_users':
                 // list_users is the cap WordPress core uses for the Users
-                // admin screen and the WP REST users endpoint. Without this
-                // gate a Subscriber-level OAuth token could enumerate every
-                // account on the site.
+                // admin screen and the WP REST users endpoint.
                 if (!current_user_can('list_users')) {
                     throw new \Exception('You do not have permission to list users.');
                 }
@@ -9983,6 +10024,7 @@ class Server {
                     $db_server_info = $wpdb->db_version();
                 }
                 if (empty($db_server_info)) {
+                    // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- direct read or write of stored rows that no WordPress API covers
                     $db_server_info = (string) $wpdb->get_var('SELECT VERSION()');
                 }
 
@@ -10006,6 +10048,7 @@ class Server {
                 // use the oldest post_date_gmt as a proxy (nearly always the "Hello World"
                 // seed post from install). Falls back to null if the site has no posts.
                 $oldest_ts = null;
+                // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- direct read or write of stored rows that no WordPress API covers
                 $oldest_row = $wpdb->get_var("SELECT UNIX_TIMESTAMP(MIN(post_date_gmt)) FROM {$wpdb->posts} WHERE post_status IN ('publish','private','draft','future','pending')");
                 if ($oldest_row && (int) $oldest_row > 0) {
                     $oldest_ts = (int) $oldest_row;
@@ -10096,6 +10139,7 @@ class Server {
                 $chunk_max = 1 * 1024 * 1024;
                 $offset    = ($filesize > $chunk_max) ? ($filesize - $chunk_max) : 0;
 
+                // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- reads only the tail of a possibly large log file, which needs a seek
                 $fh = @fopen($log_path, 'r');
                 if (!$fh) {
                     throw new \Exception('Could not open debug.log for reading.');
@@ -10104,6 +10148,7 @@ class Server {
                     fseek($fh, $offset);
                 }
                 $raw = stream_get_contents($fh);
+                // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- closes the handle opened above
                 fclose($fh);
 
                 // When the byte window lands mid-line, the response must not
@@ -10704,6 +10749,8 @@ class Server {
                 ];
                 $item_id = wp_update_nav_menu_item($menu_id, 0, wp_slash($item_args));
                 if (is_wp_error($item_id)) throw new \Exception(esc_html($item_id->get_error_message()));
+                // Read the new item back from a fresh copy and check each field landed.
+                clean_post_cache((int) $item_id);
                 $mi_saved = wp_setup_nav_menu_item(get_post((int) $item_id));
                 $mi_saved_row = $mi_saved ? [
                     'title'     => (string) $mi_saved->title,
@@ -10713,13 +10760,33 @@ class Server {
                     'object_id' => (int) $mi_saved->object_id,
                     'parent_id' => (int) $mi_saved->menu_item_parent,
                 ] : null;
+                $mi_requested = [
+                    'title'     => (string) $item_args['menu-item-title'],
+                    'type'      => $mi_kind,
+                    'object'    => 'custom' === $mi_kind ? 'custom' : $object_type,
+                    'object_id' => 'custom' === $mi_kind ? (int) $item_id : $mi_object_id,
+                    'parent_id' => (int) $item_args['menu-item-parent-id'],
+                ];
+                if ('custom' === $mi_kind) {
+                    $mi_requested['url'] = (string) $item_args['menu-item-url'];
+                }
+                $mi_diff = \Royal_MCP\MCP\Support\WriteVerifier::diff($mi_requested, ['title' => '', 'url' => '', 'type' => '', 'object' => '', 'object_id' => 0, 'parent_id' => 0], (array) $mi_saved_row);
+                if (!$mi_saved_row || $mi_diff['silent_drops']) {
+                    if (!wp_delete_post((int) $item_id, true)) {
+                        throw new \Exception(sprintf('Menu item %d was saved without some of the requested fields (%s) and could not be removed again; fix or delete it in Appearance > Menus.', (int) $item_id, esc_html(implode(', ', array_keys((array) $mi_diff['silent_drops'])) ?: 'unreadable')));
+                    }
+                    if (!$mi_saved_row) {
+                        throw new \Exception('The menu item could not be read back after saving, so it was removed again. Nothing was added.');
+                    }
+                    \Royal_MCP\MCP\Support\WriteVerifier::throw_if_dropped($mi_diff, 'wp_create_menu_item');
+                }
                 return \Royal_MCP\MCP\Support\Envelope::success(
                     sprintf('Created menu item %d in menu %d.', (int) $item_id, $menu_id),
                     [
                         'menu_item_id' => (int) $item_id,
                         'menu_id'      => $menu_id,
                         'saved'        => $mi_saved_row,
-                    ],
+                    ] + array_diff_key(\Royal_MCP\MCP\Support\WriteVerifier::response_partial($mi_diff), ['saved_fields' => true]),
                     \Royal_MCP\MCP\Undo_Store::store([
                         'op'           => 'wp_create_menu_item',
                         'summary'      => sprintf('Delete menu item %d while it is unchanged.', (int) $item_id),
@@ -10818,11 +10885,30 @@ class Server {
                     return null;
                 };
 
+                // The rows each field is stored in, read past caches and filters.
+                $mi_stored = function () use ( $mi_requested, $mi_item_id ) {
+                    $WV  = '\Royal_MCP\MCP\Support\WriteVerifier';
+                    $map = [ 'title' => [ 'post', 'post_title' ], 'position' => [ 'post', 'menu_order' ], 'url' => [ 'meta', '_menu_item_url' ], 'parent_id' => [ 'meta', '_menu_item_menu_item_parent' ], 'target' => [ 'meta', '_menu_item_target' ] ];
+                    $out = [];
+                    foreach ( array_keys( $mi_requested ) as $mf ) {
+                        if ( ! isset( $map[ $mf ] ) ) {
+                            continue;
+                        }
+                        $row = 'post' === $map[ $mf ][0] ? $WV::stored_post( $mi_item_id, $map[ $mf ][1] ) : $WV::stored_meta( 'post', $mi_item_id, $map[ $mf ][1] );
+                        if ( 'parent_id' === $mf && $row['found'] ) {
+                            $row['value'] = (int) $row['value'];
+                        }
+                        $out[ $mf ] = $row;
+                    }
+                    return $out;
+                };
+
                 // Snapshot BEFORE.
                 $mi_before = [];
                 foreach ( array_keys( $mi_requested ) as $mf ) {
                     $mi_before[ $mf ] = $mi_read( $mf );
                 }
+                $mi_stored_before = $mi_stored();
 
                 // Execute (existing merge+update path; preserves unspecified fields).
                 $mi_overrides = [];
@@ -10845,6 +10931,7 @@ class Server {
                 foreach ( array_keys( $mi_requested ) as $mf ) {
                     $mi_actual[ $mf ] = $mi_read( $mf );
                 }
+                $mi_actual = \Royal_MCP\MCP\Support\WriteVerifier::read_back_fields( $mi_actual, $mi_before, $mi_stored_before, $mi_stored() );
 
                 $mi_diff = \Royal_MCP\MCP\Support\WriteVerifier::diff( $mi_requested, $mi_before, $mi_actual );
                 try {
@@ -10913,6 +11000,7 @@ class Server {
                 // Every item in the menu, read from the posts (wp_get_nav_menu_items leaves out
                 // items whose object is trashed or gone; the menu delete removes them too).
                 $dm_ids   = array_map('intval', (array) get_objects_in_term($dm_id, 'nav_menu'));
+                // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.SuppressFilters_suppress_filters -- the read must see every stored row, unchanged by other plugins' query filters
                 $dm_posts = $dm_ids ? get_posts(['post_type' => 'nav_menu_item', 'post_status' => 'any', 'post__in' => $dm_ids, 'numberposts' => -1, 'orderby' => 'menu_order', 'order' => 'ASC', 'suppress_filters' => true]) : [];
                 foreach ($dm_posts as $dm_post) {
                     $dm_item = wp_setup_nav_menu_item($dm_post);
@@ -11091,7 +11179,7 @@ class Server {
                         $skipped[] = ['menu_item_id' => $iid, 'reason' => $result->get_error_message()];
                         continue;
                     }
-                    $reordered[] = $iid;
+                    $reordered[$iid] = $position;
                     $position++;
                 }
 
@@ -11107,6 +11195,15 @@ class Server {
                         ];
                     }
                 }
+                // Read-back: an item whose stored position is not the one written is reported, not counted.
+                $reo_not_saved = [];
+                foreach ($reordered as $reo_id => $reo_pos) {
+                    if ((int) ($applied_state[$reo_id]['menu_order'] ?? -1) !== (int) $reo_pos) {
+                        $reo_not_saved[] = ['menu_item_id' => (int) $reo_id, 'requested_position' => (int) $reo_pos, 'stored_position' => isset($applied_state[$reo_id]) ? (int) $applied_state[$reo_id]['menu_order'] : null];
+                        unset($reordered[$reo_id]);
+                    }
+                }
+                $reordered = array_keys($reordered);
                 // Persist the snapshot and build the undo envelope.
                 $undo_envelope = \Royal_MCP\MCP\Undo_Store::store([
                     'op'      => 'wp_reorder_menu_items',
@@ -11120,8 +11217,11 @@ class Server {
                 if (!empty($skipped)) {
                     $reorder_struct['skipped'] = $skipped;
                 }
+                if ($reo_not_saved) {
+                    $reorder_struct['not_saved'] = $reo_not_saved;
+                }
                 return \Royal_MCP\MCP\Support\Envelope::success(
-                    sprintf('Reordered %d menu item(s) in menu %d, undo available.', count($reordered), $menu_id),
+                    sprintf('Reordered %d menu item(s) in menu %d, undo available.', count($reordered), $menu_id) . ($reo_not_saved ? sprintf(' %d item(s) did not keep the new position (see not_saved).', count($reo_not_saved)) : ''),
                     $reorder_struct,
                     $undo_envelope
                 );
@@ -11780,6 +11880,7 @@ class Server {
                             }
                         }
                         // The values go back with a direct insert, so ask first whether the site lets this key be written.
+                        // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- WordPress core metadata filters
                         if ( null !== apply_filters( $dm_term ? 'add_term_metadata' : 'add_post_metadata', null, $dm_id, $dm_key, maybe_unserialize( (string) reset( $dm_raw ) ), false ) ) {
                             throw new \Royal_MCP\MCP\Support\Tool_Refusal( 'not_restored', sprintf( 'Cannot undo: the site refused the write to %s, so nothing was restored. The undo token stays valid.', $dm_key ) );
                         }
@@ -15288,10 +15389,19 @@ class Server {
                     throw self::read_is_masked_refusal( 'theme mod ' . esc_html( $mod_name ), 'Change it in the Customizer instead.' );
                 }
 
+                // The theme's mods row, read past caches and filters.
+                $tm_stored = static function () use ( $mod_name ) {
+                    $row  = \Royal_MCP\MCP\Support\WriteVerifier::stored_option( 'theme_mods_' . get_option( 'stylesheet' ) );
+                    $mods = is_array( $row['value'] ) ? $row['value'] : [];
+                    return [ 'found' => array_key_exists( $mod_name, $mods ), 'value' => $mods[ $mod_name ] ?? null ];
+                };
+                $tm_stored_before = $tm_stored();
+
                 set_theme_mod( $mod_name, $tm_value );
 
                 $tm_all_after = (array) get_theme_mods();
                 $tm_actual    = array_key_exists( $mod_name, $tm_all_after ) ? $tm_all_after[ $mod_name ] : null;
+                $tm_actual    = \Royal_MCP\MCP\Support\WriteVerifier::read_back( $tm_actual, $tm_previous, $tm_stored_before, $tm_stored() );
 
                 $tm_diff = \Royal_MCP\MCP\Support\WriteVerifier::diff(
                     [ 'value' => $tm_value ],
@@ -15413,6 +15523,8 @@ class Server {
                     throw new \Royal_MCP\MCP\Support\Tool_Refusal( $css_refusal[0], $css_refusal[1], [ 'theme_slug' => $css_theme, 'current_sha256' => $css_sha ] );
                 }
 
+                $css_post_before   = \Royal_MCP\MCP\Support\Post_Access::read_custom_css( $css_theme )[1];
+                $css_stored_before = $css_post_before ? \Royal_MCP\MCP\Support\WriteVerifier::stored_post( (int) $css_post_before->ID, 'post_content' ) : [ 'found' => false, 'value' => null ];
                 $css_result = wp_update_custom_css_post( $css_new, [ 'stylesheet' => $css_theme ] );
                 if ( is_wp_error( $css_result ) ) throw new \Exception( esc_html( $css_result->get_error_message() ) );
 
@@ -15420,6 +15532,9 @@ class Server {
                 // sanitize_hook (wp_filter_pre_kses on save_post) may transform
                 // it. Re-read via wp_get_custom_css to compare intent vs actual.
                 $css_actual = (string) wp_get_custom_css( $css_theme );
+                if ( $css_result instanceof \WP_Post ) {
+                    $css_actual = (string) \Royal_MCP\MCP\Support\WriteVerifier::read_back( $css_actual, $css_before, $css_stored_before, \Royal_MCP\MCP\Support\WriteVerifier::stored_post( (int) $css_result->ID, 'post_content' ) );
+                }
 
                 $css_diff = \Royal_MCP\MCP\Support\WriteVerifier::diff(
                     [ 'css' => $css_new ],
@@ -15881,6 +15996,23 @@ class Server {
                     }
                 }
 
+                // The meta row of each text field, read past caches and filters.
+                $seo_stored = static function () use ( $seo_requested, $field_map, $post_id, $detected ) {
+                    $out = [];
+                    foreach ( $field_map as $arg_key => $meta_key ) {
+                        if ( 'aioseo' === $detected && null !== \Royal_MCP\MCP\Support\Seo_Plugin::aioseo_value( $post_id, $arg_key ) ) {
+                            continue;
+                        }
+                        if ( array_key_exists( $arg_key, $seo_requested ) && $arg_key !== 'noindex' && $arg_key !== 'slug' && '' !== (string) $meta_key ) {
+                            $row = \Royal_MCP\MCP\Support\WriteVerifier::stored_meta( 'post', $post_id, (string) $meta_key );
+                            $row['value'] = null === $row['value'] ? null : ( is_scalar( $row['value'] ) ? (string) $row['value'] : $row['value'] );
+                            $out[ $arg_key ] = $row;
+                        }
+                    }
+                    return $out;
+                };
+                $seo_stored_before = $seo_stored();
+
                 // Execute — per-adapter write branches, unchanged from original logic.
                 foreach ( $field_map as $arg_key => $meta_key ) {
                     if ( array_key_exists( $arg_key, $seo_requested ) && $arg_key !== 'noindex' && $arg_key !== 'slug' ) {
@@ -15932,6 +16064,8 @@ class Server {
                         $seo_actual[ $arg_key ] = $seo_requested[ $arg_key ];
                     }
                 }
+
+                $seo_actual = \Royal_MCP\MCP\Support\WriteVerifier::read_back_fields( $seo_actual, $seo_before, $seo_stored_before, $seo_stored() );
 
                 // Diff. Slug is a well-known silent-modify (WP appends -2, -3
                 // on collision), tracked via modified_by_wp. Other adapter
@@ -16094,12 +16228,12 @@ class Server {
                         $pl_ts       = (int) strtotime( $pl_post->post_date );
                         $pl_nicename = (string) get_the_author_meta( 'user_nicename', (int) $pl_post->post_author );
                         $pl_url_path = strtr( $pl_structure, [
-                            '%year%'     => date( 'Y', $pl_ts ),
-                            '%monthnum%' => date( 'm', $pl_ts ),
-                            '%day%'      => date( 'd', $pl_ts ),
-                            '%hour%'     => date( 'H', $pl_ts ),
-                            '%minute%'   => date( 'i', $pl_ts ),
-                            '%second%'   => date( 's', $pl_ts ),
+                            '%year%'     => gmdate( 'Y', $pl_ts ),
+                            '%monthnum%' => gmdate( 'm', $pl_ts ),
+                            '%day%'      => gmdate( 'd', $pl_ts ),
+                            '%hour%'     => gmdate( 'H', $pl_ts ),
+                            '%minute%'   => gmdate( 'i', $pl_ts ),
+                            '%second%'   => gmdate( 's', $pl_ts ),
                             '%postname%' => (string) $pl_post->post_name,
                             '%post_id%'  => (string) $pl_pid,
                             '%category%' => $pl_cat_slug,
@@ -16137,6 +16271,7 @@ class Server {
                 }
 
                 global $wp_rewrite;
+                $pl_stored_before = \Royal_MCP\MCP\Support\WriteVerifier::stored_option('permalink_structure');
                 $pl_server_rules = null;
                 if ($wp_rewrite) {
                     $wp_rewrite->set_permalink_structure($pl_structure);
@@ -16145,6 +16280,7 @@ class Server {
                     update_option('permalink_structure', $pl_structure);
                 }
                 $pl_actual = (string) get_option('permalink_structure', '');
+                $pl_actual = (string) \Royal_MCP\MCP\Support\WriteVerifier::read_back($pl_actual, $pl_previous, $pl_stored_before, \Royal_MCP\MCP\Support\WriteVerifier::stored_option('permalink_structure'));
 
                 // Permalink structures require strict input fidelity — any %<token>%
                 // altered by the sanitizer breaks rewrite rules. Pass raw input into
@@ -16665,6 +16801,30 @@ class Server {
                 if ( strpos( $name, 'forminator_' ) === 0 ) {
                     return ForminatorIntegration::execute_tool( $name, $args );
                 }
+                if ( strpos( $name, 'sg_security_' ) === 0 ) {
+                    return SiteGroundSecurityIntegration::execute_tool( $name, $args );
+                }
+                if ( strpos( $name, 'sucuri_' ) === 0 ) {
+                    return SucuriSecurityIntegration::execute_tool( $name, $args );
+                }
+                if ( strpos( $name, 'siteguard_' ) === 0 ) {
+                    return SiteGuardIntegration::execute_tool( $name, $args );
+                }
+                if ( strpos( $name, 'cfdb7_' ) === 0 ) {
+                    return CFDB7Integration::execute_tool( $name, $args );
+                }
+                if ( strpos( $name, 'metform_' ) === 0 ) {
+                    return MetFormIntegration::execute_tool( $name, $args );
+                }
+                if ( strpos( $name, 'sureforms_' ) === 0 ) {
+                    return SureFormsIntegration::execute_tool( $name, $args );
+                }
+                if ( strpos( $name, 'simplehistory_' ) === 0 ) {
+                    return SimpleHistoryIntegration::execute_tool( $name, $args );
+                }
+                if ( strpos( $name, 'wpal_' ) === 0 ) {
+                    return WPActivityLogIntegration::execute_tool( $name, $args );
+                }
 
                 throw new \Exception('Unknown tool: ' . esc_html($name));
         }
@@ -16872,12 +17032,31 @@ class Server {
     }
 
     /**
-     * Check one address the download is about to request: https (http only for a local host on
+     * Check one address the download is about to request: https (http only for a local host, on a local site, on
      * the first request, or when the caller allows it), and every IPv4 and IPv6 address the host
      * resolves to is public.
      *
      * @return array [ host, first checked address or '' for a local host ]
      */
+    /**
+     * Whether this site itself runs on a local address (a development copy), the only case in
+     * which a download from localhost is allowed.
+     */
+    private static function site_runs_locally() {
+        foreach ([home_url(), site_url()] as $own) {
+            $own_host = strtolower(trim((string) wp_parse_url($own, PHP_URL_HOST), '[]'));
+            if ('' === $own_host) {
+                return false;
+            }
+            $local = in_array($own_host, ['localhost', '127.0.0.1', '::1'], true)
+                || (bool) preg_match('/\.(localhost|local|test)$/', $own_host);
+            if (!$local) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private static function check_download_url($url, $first_request, $allow_http = false) {
         $parts = wp_parse_url($url);
         if (!is_array($parts) || empty($parts['scheme']) || empty($parts['host'])) {
@@ -16886,7 +17065,7 @@ class Server {
         $scheme = strtolower($parts['scheme']);
         $host   = strtolower($parts['host']);
         $bare   = trim($host, '[]');
-        $is_local_host = $first_request && in_array($host, ['localhost', '127.0.0.1'], true);
+        $is_local_host = $first_request && in_array($host, ['localhost', '127.0.0.1'], true) && self::site_runs_locally();
         if ($scheme !== 'https' && !($scheme === 'http' && ($is_local_host || $allow_http))) {
             throw new \Exception($first_request ? ($allow_http ? 'Only http:// and https:// URLs are allowed.' : 'Only https:// URLs are allowed.') : 'The link redirected to a non-https address; nothing was downloaded.');
         }
@@ -17676,9 +17855,10 @@ class Server {
         }
         $where = implode(' OR ', $clauses);
 
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name built from $wpdb->prefix and fixed SQL fragments; values bound by prepare()
         $rows = $wpdb->get_results(
             $wpdb->prepare(
+                // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- table name built from $wpdb->prefix and fixed SQL fragments; values bound by prepare()
                 "SELECT option_name, option_value FROM {$wpdb->options} WHERE {$where} ORDER BY option_name ASC",
                 $values
             )
@@ -18152,6 +18332,7 @@ class Server {
         setup_postdata($post);
         ob_start();
         try {
+            // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress core hook
             $html = (string) apply_filters('the_content', (string) $post->post_content);
         } finally {
             ob_end_clean();

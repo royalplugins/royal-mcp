@@ -288,7 +288,7 @@ class Wordfence {
 		$table = self::table( 'wfLogins' );
 		$where = empty( $args['include_successful'] ) ? 'WHERE fail = 1' : '';
 
-		// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name comes from Wordfence's own helper; no caller input is interpolated.
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name comes from Wordfence's own helper; no caller input is interpolated.
 		$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT id, ctime, fail, action, username, userID, IP, UA FROM {$table} {$where} ORDER BY ctime DESC LIMIT %d OFFSET %d", $limit, $offset ) );
 		$total = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table} {$where}" );
 		// phpcs:enable
@@ -321,7 +321,7 @@ class Wordfence {
 		$table = self::table( 'wfHits' );
 		$where = "WHERE ( action LIKE 'blocked:%' OR action = 'lockedOut' )";
 
-		// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name comes from Wordfence's own helper; no caller input is interpolated.
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name comes from Wordfence's own helper; no caller input is interpolated.
 		$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT id, ctime, IP, statusCode, userID, URL, UA, action, actionDescription FROM {$table} {$where} ORDER BY ctime DESC LIMIT %d OFFSET %d", $limit, $offset ) );
 		$total = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table} {$where}" );
 		// phpcs:enable
@@ -366,7 +366,7 @@ class Wordfence {
 			$where = '';
 		}
 
-		// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name comes from Wordfence's own helper; $where is one of three fixed strings.
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name comes from Wordfence's own helper; $where is one of three fixed strings.
 		$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT id, time, lastUpdated, status, type, severity, shortMsg, longMsg FROM {$table} {$where} ORDER BY severity DESC, id DESC LIMIT %d OFFSET %d", $limit, $offset ) );
 		$total = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table} {$where}" );
 		// phpcs:enable
@@ -465,7 +465,7 @@ class Wordfence {
 	private static function issue_counts() {
 		global $wpdb;
 		$table = self::table( 'wfIssues' );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name comes from Wordfence's own helper.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name comes from Wordfence's own helper.
 		$rows   = $wpdb->get_results( "SELECT status, COUNT(*) AS n FROM {$table} GROUP BY status" );
 		$counts = [ 'new' => 0, 'ignored' => 0 ];
 		foreach ( (array) $rows as $row ) {
@@ -482,7 +482,7 @@ class Wordfence {
 		global $wpdb;
 		$table = \wfBlock::blocksTable();
 		$types = implode( ',', array_map( 'intval', self::IP_BLOCK_TYPES ) );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name comes from Wordfence's own helper; $types is a fixed integer list.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name comes from Wordfence's own helper; $types is a fixed integer list.
 		return (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table} WHERE type IN ( {$types} ) AND ( expiration = 0 OR expiration > UNIX_TIMESTAMP() )" );
 	}
 
@@ -491,7 +491,7 @@ class Wordfence {
 		$table = \wfBlock::blocksTable();
 		$types = implode( ',', array_map( 'intval', self::IP_BLOCK_TYPES ) );
 		$hex   = \wfDB::binaryValueToSQLHex( \wfUtils::inet_pton( $ip ) );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name and hex literal come from Wordfence's own helpers; the address was validated first.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name and hex literal come from Wordfence's own helpers; the address was validated first.
 		return (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table} WHERE type IN ( {$types} ) AND IP = {$hex}" );
 	}
 
@@ -501,7 +501,7 @@ class Wordfence {
 		$table = \wfBlock::blocksTable();
 		$types = implode( ',', array_map( 'intval', self::IP_BLOCK_TYPES ) );
 		$hex   = \wfDB::binaryValueToSQLHex( \wfUtils::inet_pton( $ip ) );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name and hex literal come from Wordfence's own helpers; the address was validated first.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name and hex literal come from Wordfence's own helpers; the address was validated first.
 		$rows = (array) $wpdb->get_results( "SELECT id, type, blockedTime, reason, lastAttempt, blockedHits, expiration FROM {$table} WHERE type IN ( {$types} ) AND IP = {$hex} ORDER BY id ASC LIMIT 50" );
 		$out  = [];
 		foreach ( $rows as $row ) {
@@ -516,7 +516,7 @@ class Wordfence {
 		global $wpdb;
 		$table = \wfBlock::blocksTable();
 		$hex   = \wfDB::binaryValueToSQLHex( \wfUtils::inet_pton( $ip ) );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name and hex literal come from Wordfence's own helpers; the address was validated first.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name and hex literal come from Wordfence's own helpers; the address was validated first.
 		$row = $wpdb->get_row( "SELECT id, type, blockedTime, reason, lastAttempt, blockedHits, expiration FROM {$table} WHERE expiration = 0 AND IP = {$hex} ORDER BY id ASC LIMIT 1" );
 		if ( ! $row ) {
 			return null;

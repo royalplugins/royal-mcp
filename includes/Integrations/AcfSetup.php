@@ -7,6 +7,7 @@ use Royal_MCP\MCP\Support\Tool_Refusal;
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 
 /**
  * Advanced Custom Fields, setup tools: create, copy, change, delete, import
@@ -1466,6 +1467,7 @@ class AcfSetup {
 		unset( $field_snapshot['ID'] );
 
 		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- direct read or write of stored rows that no WordPress API covers
 		$sub_field_count = (int) $wpdb->get_var( $wpdb->prepare(
 			"SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type = 'acf-field' AND post_parent = %d",
 			$field_id
@@ -1475,6 +1477,7 @@ class AcfSetup {
 		$meta_purge_capped = false;
 
 		$owned_posts = static function ( $limit ) use ( $wpdb, $field_name, $field_key ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- direct read or write of stored rows that no WordPress API covers
 			return array_map( 'intval', (array) $wpdb->get_col( $wpdb->prepare(
 				"SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = %s AND meta_value = %s LIMIT %d",
 				'_' . $field_name,
@@ -1483,6 +1486,7 @@ class AcfSetup {
 			) ) );
 		};
 		if ( $force && $field_name !== '' && ! empty( $args['dry_run'] ) ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- direct read or write of stored rows that no WordPress API covers
 			$would = (int) $wpdb->get_var( $wpdb->prepare(
 				"SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE meta_key = %s AND meta_value = %s",
 				'_' . $field_name,
@@ -1499,7 +1503,9 @@ class AcfSetup {
 					break;
 				}
 				$in       = implode( ',', $ids );
+				// phpcs:ignore PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.DirectDatabaseQuery.DirectQuery -- table name built from $wpdb->prefix and fixed SQL fragments; values bound by prepare()
 				$affected = $wpdb->query( $wpdb->prepare(
+					// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- IN list is placeholders or integers cast above; table name built from $wpdb->prefix; values bound by prepare()
 					"DELETE FROM {$wpdb->postmeta} WHERE post_id IN ({$in}) AND ( meta_key = %s OR ( meta_key = %s AND meta_value = %s ) )",
 					$field_name,
 					'_' . $field_name,
@@ -3354,14 +3360,14 @@ class AcfSetup {
 				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- core table names.
 				$hit = $wpdb->get_var( $wpdb->prepare( "SELECT 1 FROM {$table} WHERE meta_key = %s AND meta_value = %s LIMIT 1", '_' . $name, $key ) );
 			} else {
-				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- core table names; $value_sql is one of two fixed fragments.
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- core table names; $value_sql is one of two fixed fragments.
 				$hit = $wpdb->get_var( $wpdb->prepare( "SELECT 1 FROM {$table} WHERE meta_key LIKE %s AND meta_value {$value_sql} LIMIT 1", $ref_like, $value_arg ) );
 			}
 			if ( $hit ) {
 				return true;
 			}
 		}
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $value_sql is one of two fixed fragments.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- $value_sql is one of two fixed fragments.
 		if ( $wpdb->get_var( $wpdb->prepare( "SELECT 1 FROM {$wpdb->options} WHERE option_name LIKE %s AND option_value {$value_sql} LIMIT 1", $ref_like, $value_arg ) ) ) {
 			return true;
 		}

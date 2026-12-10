@@ -110,7 +110,7 @@ $royal_mcp_help_logs_url     = class_exists( '\\Royal_MCP_Pro\\Tool_Registry', f
 		</div>
 
 		<p class="royal-mcp-help-section-cta">
-			<?php echo \Royal_MCP\Admin\Help_Page::full_guide_link( 'claude_web', __( 'Full Claude Connection Guide (with screenshots)', 'royal-mcp' ) ); ?>
+			<?php echo wp_kses( \Royal_MCP\Admin\Help_Page::full_guide_link( 'claude_web', __( 'Full Claude Connection Guide (with screenshots)', 'royal-mcp' ) ), \Royal_MCP\Admin\Help_Page::GUIDE_LINK_HTML ); ?>
 		</p>
 	</div>
 

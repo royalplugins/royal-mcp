@@ -602,7 +602,7 @@ class Settings_Page {
         $settings['api_key_user_id'] = $user_id;
         self::save_programmatically( $settings );
         // One-time key reveal, removed when the settings page shows it.
-        \Royal_MCP\MCP\Support\Durable::set( 'royal_mcp_reveal_api_key_' . $user_id, $plaintext, 15 * MINUTE_IN_SECONDS );
+        \Royal_MCP\MCP\Support\Key_Reveal::keep( $user_id, $plaintext );
 
         global $wpdb;
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Intentional direct insert to the logs table.
@@ -639,7 +639,7 @@ class Settings_Page {
         $settings['api_key']         = '';
         $settings['api_key_user_id'] = 0;
         self::save_programmatically( $settings );
-        \Royal_MCP\MCP\Support\Durable::delete( 'royal_mcp_reveal_api_key_' . (int) get_current_user_id() );
+        \Royal_MCP\MCP\Support\Key_Reveal::forget( (int) get_current_user_id() );
 
         global $wpdb;
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Intentional direct insert to the logs table.

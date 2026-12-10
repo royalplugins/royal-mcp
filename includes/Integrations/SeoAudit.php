@@ -832,6 +832,7 @@ class SeoAudit {
 					//   'seopress_titles_template_replace_array'   — resolved values
 					// Same mechanism SEOPress uses internally for oembed titles,
 					// og:title, twitter:title, etc. Stable across versions.
+					// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- hook owned by SEOPress
 					$variables = apply_filters( 'seopress_dyn_variables_fn', null, $post, true );
 					if ( is_array( $variables )
 						&& isset( $variables['seopress_titles_template_variables_array'], $variables['seopress_titles_template_replace_array'] )

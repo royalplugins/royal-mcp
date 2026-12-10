@@ -2,6 +2,7 @@
 if (!defined('ABSPATH')) {
     exit;
 }
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- template included inside a method; its variables are local to that call.
 
 $royal_mcp_settings = isset($settings) ? $settings : get_option('royal_mcp_settings', []);
 $royal_mcp_abilities_raw = get_option('royal_mcp_abilities_registration_enabled', null);
@@ -19,7 +20,7 @@ $royal_mcp_is_localhost = strpos($royal_mcp_url, 'localhost') !== false || strpo
 // request so the same admin doesn't see it again on the next page load.
 $royal_mcp_reveal_key_uid = (int) get_current_user_id();
 $royal_mcp_reveal_key     = ( $royal_mcp_reveal_key_uid > 0 && 'safety' !== ( $royal_mcp_view ?? '' ) )
-    ? \Royal_MCP\MCP\Support\Durable::take( 'royal_mcp_reveal_api_key_' . $royal_mcp_reveal_key_uid )
+    ? \Royal_MCP\MCP\Support\Key_Reveal::take( $royal_mcp_reveal_key_uid )
     : false;
 if ( ! is_string( $royal_mcp_reveal_key ) || '' === $royal_mcp_reveal_key ) {
     $royal_mcp_reveal_key = '';

@@ -1272,13 +1272,13 @@ class Well_Known_Notice {
             <p>
                 <?php
                 printf(
-                    /* translators: 1: discovery URL, 2: comma-separated list of missing field code tags */
                     wp_kses(
+                        /* translators: 1: discovery URL, 2: comma-separated list of missing field code tags */
                         __( 'Your %1$s file is being served but is missing the following required field(s): %2$s. Discovery clients like Claude.ai read this file, find no URL to reach these endpoints, and fail to connect silently.', 'royal-mcp' ),
                         [ 'code' => [] ]
                     ),
                     '<code>/.well-known/oauth-authorization-server</code>',
-                    $missing_pretty // already HTML-safe (values escaped in closure above)
+                    wp_kses( $missing_pretty, [ 'code' => [] ] )
                 );
                 ?>
             </p>

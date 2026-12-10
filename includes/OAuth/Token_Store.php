@@ -265,6 +265,7 @@ class Token_Store {
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table name from safe helper method.
         $claimed = $wpdb->query(
             $wpdb->prepare(
+                // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name built from $wpdb->prefix and fixed SQL fragments; values bound by prepare()
                 "UPDATE `{$table}` SET used = 1 WHERE code_hash = %s AND used = 0 AND expires_at > %s",
                 $hash,
                 $now
@@ -279,6 +280,7 @@ class Token_Store {
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table name from safe helper method.
         $row = $wpdb->get_row(
             $wpdb->prepare(
+                // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name built from $wpdb->prefix and fixed SQL fragments; values bound by prepare()
                 "SELECT user_id, client_id, redirect_uri, code_challenge, code_challenge_method, scope" . ( self::has_resource_columns() ? ', resource' : '' ) . " FROM `{$table}` WHERE code_hash = %s LIMIT 1",
                 $hash
             ),
@@ -298,13 +300,13 @@ class Token_Store {
     private static function revoke_after_code_replay( $hash ) {
         global $wpdb;
         $codes = self::auth_codes_table();
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from a safe helper
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name from a safe helper
         $row = $wpdb->get_row( $wpdb->prepare( "SELECT user_id, client_id, created_at FROM `{$codes}` WHERE code_hash = %s AND used = 1 LIMIT 1", $hash ), ARRAY_A );
         if ( ! is_array( $row ) || (int) $row['user_id'] <= 0 || '' === (string) $row['client_id'] ) {
             return 0;
         }
         $tokens = self::tokens_table();
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from a safe helper
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name from a safe helper
         return (int) $wpdb->query( $wpdb->prepare( "UPDATE `{$tokens}` SET revoked = 1 WHERE client_id = %s AND user_id = %d AND created_at >= %s AND created_at <= DATE_ADD( %s, INTERVAL %d SECOND ) AND revoked IN (0, 2)", (string) $row['client_id'], (int) $row['user_id'], (string) $row['created_at'], (string) $row['created_at'], self::AUTH_CODE_TTL + 60 ) );
     }
 
@@ -417,6 +419,7 @@ class Token_Store {
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table name from safe helper method.
         $row = $wpdb->get_row(
             $wpdb->prepare(
+                // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name built from $wpdb->prefix and fixed SQL fragments; values bound by prepare()
                 "SELECT * FROM `{$table}` WHERE token_hash = %s AND token_type = 'access' AND revoked = 0 AND expires_at > %s LIMIT 1",
                 $hash,
                 gmdate( 'Y-m-d H:i:s' )
@@ -447,6 +450,7 @@ class Token_Store {
             // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table name from safe helper method.
             $row = $wpdb->get_row(
                 $wpdb->prepare(
+                    // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name built from $wpdb->prefix and fixed SQL fragments; values bound by prepare()
                     "SELECT * FROM `{$table}` WHERE token_hash = %s AND token_type = 'refresh' AND revoked IN ( 0, 2 ) AND expires_at > %s LIMIT 1",
                     $hash,
                     gmdate( 'Y-m-d H:i:s' )
@@ -490,6 +494,7 @@ class Token_Store {
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table name from safe helper method.
         $row = $wpdb->get_row(
             $wpdb->prepare(
+                // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name built from $wpdb->prefix and fixed SQL fragments; values bound by prepare()
                 "SELECT * FROM `{$table}` WHERE token_hash = %s AND token_type = 'refresh' AND revoked = 0 AND expires_at > %s LIMIT 1",
                 $hash,
                 gmdate( 'Y-m-d H:i:s' )
@@ -559,6 +564,7 @@ class Token_Store {
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table name from safe helper method.
         $row = $wpdb->get_row(
             $wpdb->prepare(
+                // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name built from $wpdb->prefix and fixed SQL fragments; values bound by prepare()
                 "SELECT client_id, user_id FROM `{$table}` WHERE token_hash = %s AND token_type = 'refresh' AND revoked IN ( 0, 2 ) AND expires_at > %s LIMIT 1",
                 hash( 'sha256', (string) $raw_refresh_token ),
                 gmdate( 'Y-m-d H:i:s' )
@@ -580,6 +586,7 @@ class Token_Store {
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table name from safe helper method.
         $row = $wpdb->get_row(
             $wpdb->prepare(
+                // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name built from $wpdb->prefix and fixed SQL fragments; values bound by prepare()
                 "SELECT client_id, user_id FROM `{$table}` WHERE code_hash = %s AND used = 0 AND expires_at > %s LIMIT 1",
                 hash( 'sha256', (string) $code ),
                 gmdate( 'Y-m-d H:i:s' )
@@ -622,6 +629,7 @@ class Token_Store {
         $table = self::tokens_table();
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table name from safe helper method.
         $count = (int) $wpdb->query(
+            // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name built from $wpdb->prefix; no caller values in this query
             "UPDATE `{$table}` SET revoked = 1 WHERE revoked <> 1"
         );
         return $count;
@@ -640,7 +648,7 @@ class Token_Store {
         }
         $table = self::tokens_table();
         // Active tokens and refresh tokens still inside their reuse grace window (revoked = 2).
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from a safe helper
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name from a safe helper
         return (int) $wpdb->query( $wpdb->prepare( "UPDATE `{$table}` SET revoked = 1 WHERE user_id = %d AND revoked IN (0, 2)", $user_id ) );
     }
 
@@ -725,6 +733,7 @@ class Token_Store {
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table name from safe helper method.
         $row = $wpdb->get_row(
             $wpdb->prepare(
+                // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name built from $wpdb->prefix and fixed SQL fragments; values bound by prepare()
                 "SELECT client_id, user_id, revoked FROM `{$table}` WHERE token_hash = %s LIMIT 1",
                 hash( 'sha256', (string) $raw_token )
             ),
@@ -789,7 +798,7 @@ class Token_Store {
             return 0;
         }
         $table = self::tokens_table();
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from a safe helper
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name from a safe helper
         return (int) $wpdb->query( $wpdb->prepare( "UPDATE `{$table}` SET revoked = 1 WHERE client_id = %s AND revoked <> 1", $client_id ) );
     }
 
@@ -809,7 +818,7 @@ class Token_Store {
         // A registered client with the same id is a different application; leave its tokens alone.
         global $wpdb;
         $clients = self::clients_table();
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from a safe helper
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name from a safe helper
         if ( $wpdb->get_var( $wpdb->prepare( "SELECT 1 FROM `{$clients}` WHERE client_id = %s LIMIT 1", $old_id ) ) ) {
             return;
         }
@@ -831,6 +840,7 @@ class Token_Store {
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table name from safe helper method.
         return (int) $wpdb->query(
             $wpdb->prepare(
+                // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name built from $wpdb->prefix and fixed SQL fragments; values bound by prepare()
                 "UPDATE `{$table}` SET revoked = 1 WHERE client_id = %s AND user_id = %d AND revoked <> 1",
                 (string) $client_id,
                 (int) $user_id
@@ -852,7 +862,7 @@ class Token_Store {
             return false;
         }
         $table = self::tokens_table();
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from a safe helper
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name from a safe helper
         return (bool) $wpdb->get_var( $wpdb->prepare( "SELECT 1 FROM `{$table}` WHERE client_id = %s AND user_id = %d AND revoked IN ( 0, 2 ) AND expires_at > %s LIMIT 1", (string) $client_id, (int) $user_id, gmdate( 'Y-m-d H:i:s' ) ) );
     }
 
@@ -874,7 +884,7 @@ class Token_Store {
         $tokens  = self::tokens_table();
         $clients = self::clients_table();
 
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table name from safe helper method.
+        // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table name from safe helper method.
         $rows = $wpdb->get_results(
             $wpdb->prepare(
                 "SELECT client_id, user_id, COUNT(*) AS live_tokens, MIN( TIMESTAMPDIFF( SECOND, created_at, NOW() ) ) AS last_issued_age
@@ -888,6 +898,7 @@ class Token_Store {
             ),
             ARRAY_A
         );
+        // phpcs:enable
         if ( ! $rows ) {
             return [];
         }
@@ -897,6 +908,7 @@ class Token_Store {
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table name from safe helper method; one %s placeholder per id.
         $registered = $wpdb->get_results(
             $wpdb->prepare(
+                // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- IN list is placeholders or integers cast above; table name built from $wpdb->prefix; values bound by prepare()
                 "SELECT client_id, client_name, TIMESTAMPDIFF( SECOND, created_at, NOW() ) AS registered_age FROM `{$clients}` WHERE client_id IN ( {$placeholders} )",
                 $ids
             ),
@@ -1013,7 +1025,7 @@ class Token_Store {
         $tokens_table     = self::tokens_table();
         $auth_codes_table = self::auth_codes_table();
 
-        // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+        // phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name built from $wpdb->prefix and fixed SQL fragments; values bound by prepare()
         $stale_ids = $wpdb->get_col(
             $wpdb->prepare(
                 "SELECT c.client_id
@@ -1026,6 +1038,7 @@ class Token_Store {
                 $ttl_days
             )
         );
+        // phpcs:enable
 
         if ( empty( $stale_ids ) ) {
             return 0;
@@ -1035,17 +1048,19 @@ class Token_Store {
 
         // Drop orphan auth codes first so the client row deletion doesn't leave
         // dangling FK-like references for anyone reading the auth_codes table.
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name built from $wpdb->prefix and fixed SQL fragments; values bound by prepare()
         $wpdb->query(
             $wpdb->prepare(
+                // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- IN list is placeholders or integers cast above; table name built from $wpdb->prefix; values bound by prepare()
                 "DELETE FROM `{$auth_codes_table}` WHERE client_id IN ({$placeholders})",
                 $stale_ids
             )
         );
 
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name built from $wpdb->prefix and fixed SQL fragments; values bound by prepare()
         $deleted = $wpdb->query(
             $wpdb->prepare(
+                // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- IN list is placeholders or integers cast above; table name built from $wpdb->prefix; values bound by prepare()
                 "DELETE FROM `{$clients_table}` WHERE client_id IN ({$placeholders})",
                 $stale_ids
             )
@@ -1067,6 +1082,7 @@ class Token_Store {
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
         $wpdb->query(
             $wpdb->prepare(
+                // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name built from $wpdb->prefix and fixed SQL fragments; values bound by prepare()
                 "DELETE FROM `{$tokens_table}` WHERE revoked = 1 OR expires_at < %s",
                 $now
             )
@@ -1075,6 +1091,7 @@ class Token_Store {
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
         $wpdb->query(
             $wpdb->prepare(
+                // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name built from $wpdb->prefix and fixed SQL fragments; values bound by prepare()
                 "DELETE FROM `{$auth_codes_table}` WHERE used = 1 OR expires_at < %s",
                 $now
             )
@@ -1334,6 +1351,7 @@ class Token_Store {
 
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table name from safe helper method.
         $row = $wpdb->get_row(
+            // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name built from $wpdb->prefix and fixed SQL fragments; values bound by prepare()
             $wpdb->prepare( "SELECT * FROM `{$table}` WHERE client_id = %s LIMIT 1", $client_id ),
             ARRAY_A
         );
@@ -1989,7 +2007,7 @@ class Token_Store {
         ];
         $settings         = get_option( 'royal_mcp_settings', [] );
         $require_approval = is_array( $settings ) && ! empty( $settings['require_client_approval'] );
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from $wpdb->prefix
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name from $wpdb->prefix
         $existing = $wpdb->get_row( $wpdb->prepare( "SELECT status, redirect_uris FROM `{$table}` WHERE client_id = %s LIMIT 1", $client_id ), ARRAY_A );
         if ( is_array( $existing ) ) {
             // A refreshed document updates the row and its status stays, except that on a
@@ -2011,7 +2029,7 @@ class Token_Store {
             $replaced = $wpdb->update( $table, $fields, [ 'client_id' => $client_id ], $format, [ '%s' ] );
             if ( false !== $replaced && isset( $fields['status'] ) ) {
                 // The queue's expiry counts from when the client started waiting.
-                // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from $wpdb->prefix
+                // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name from $wpdb->prefix
                 $wpdb->query( $wpdb->prepare( "UPDATE `{$table}` SET created_at = NOW() WHERE client_id = %s", $client_id ) );
             }
         } else {
@@ -2023,7 +2041,7 @@ class Token_Store {
                 [ '%s', '%s', '%s', '%s', '%s', '%s', '%s' ]
             );
             // Another request registered the same client a moment earlier: that row serves.
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from $wpdb->prefix
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name from $wpdb->prefix
             if ( false === $replaced && null !== $wpdb->get_var( $wpdb->prepare( "SELECT status FROM `{$table}` WHERE client_id = %s LIMIT 1", $client_id ) ) ) {
                 $replaced = 0;
             }
@@ -2132,7 +2150,7 @@ class Token_Store {
     public static function get_pending_clients() {
         global $wpdb;
         $table = self::clients_table();
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+        // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name built from $wpdb->prefix; no caller values in this query
         $rows = $wpdb->get_results(
             "SELECT client_id, client_name, redirect_uris, ip_address, user_agent, created_at
              FROM `{$table}`
@@ -2140,6 +2158,7 @@ class Token_Store {
              ORDER BY created_at ASC",
             ARRAY_A
         );
+        // phpcs:enable
         if ( ! is_array( $rows ) ) {
             return [];
         }
@@ -2155,8 +2174,9 @@ class Token_Store {
     public static function count_pending_clients() {
         global $wpdb;
         $table = self::clients_table();
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name built from $wpdb->prefix; no caller values in this query
         return (int) $wpdb->get_var(
+            // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name built from $wpdb->prefix; no caller values in this query
             "SELECT COUNT(*) FROM `{$table}` WHERE status = 'pending_approval'"
         );
     }
@@ -2177,9 +2197,10 @@ class Token_Store {
             $ttl_hours = 1;
         }
         $table = self::clients_table();
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name built from $wpdb->prefix and fixed SQL fragments; values bound by prepare()
         return (int) $wpdb->query(
             $wpdb->prepare(
+                // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name built from $wpdb->prefix and fixed SQL fragments; values bound by prepare()
                 "DELETE FROM `{$table}`
                  WHERE status = 'pending_approval'
                    AND created_at < DATE_SUB(NOW(), INTERVAL %d HOUR)",

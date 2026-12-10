@@ -4,6 +4,7 @@ namespace Royal_MCP\Integrations;
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 
 /**
  * Elementor MCP Integration
@@ -1016,7 +1017,9 @@ class Elementor {
 		$sql .= ' ORDER BY p.ID ASC LIMIT %d';
 		$params[] = $dry_run ? 200 : $limit;
 
+		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- $sql is fixed SQL with placeholders; values bound by prepare()
 		$prepared = $wpdb->prepare( $sql, $params );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQL.NotPrepared -- $prepared comes from prepare() on the line above
 		$candidate_ids = array_map( 'intval', (array) $wpdb->get_col( $prepared ) );
 		// The query stops at its limit, so a full page means there may be more after its last ID.
 		$may_be_more  = count( $candidate_ids ) >= ( $dry_run ? 200 : $limit );

@@ -113,6 +113,7 @@ class MaintenanceMode {
 			$try( 'forgecache', static function () { \ForgeCache_Cache::clear_all_cache_static(); } );
 		}
 		if ( defined( 'LSCWP_V' ) || class_exists( '\\LiteSpeed\\Core' ) ) {
+			// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- hook owned by LiteSpeed Cache
 			$try( 'litespeed', static function () { do_action( 'litespeed_purge_all' ); } );
 		}
 		if ( function_exists( 'w3tc_flush_all' ) ) {
@@ -128,6 +129,7 @@ class MaintenanceMode {
 			$try( $cache_layer, static function () use ( $cache_purge ) {
 				$r = $cache_purge();
 				if ( false === $r[0] ) {
+					// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- caught by $try; the text only goes into the tool's JSON reply
 					throw new \Exception( (string) ( $r[1] ?? '' ) );
 				}
 			} );

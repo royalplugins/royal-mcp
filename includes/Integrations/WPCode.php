@@ -6,6 +6,7 @@ use Royal_MCP\MCP\Support\Code_Redactor;
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 
 /**
  * WPCode (Lite and Pro) MCP integration, read only: list snippets, read one

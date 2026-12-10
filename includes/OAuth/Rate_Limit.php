@@ -117,7 +117,11 @@ class Rate_Limit {
         $retry  = max( 1, $start + $window - time() );
         if ( \Royal_MCP\MCP\Support\Durable::cache_persists() ) {
             $key = md5( (string) $bucket ) . ':' . $start;
-            wp_cache_add( $key, 0, self::GROUP, $window + 5 );
+            // A new cache counter starts from what the database counted in this window (a request
+            // right after a cache flush counts there), so the switch does not reset the count.
+            if ( false === wp_cache_get( $key, self::GROUP ) ) {
+                wp_cache_add( $key, self::db_count( $bucket, $window ), self::GROUP, $window + 5 );
+            }
             $n = wp_cache_incr( $key, 1, self::GROUP );
             if ( false === $n ) {
                 wp_cache_set( $key, 1, self::GROUP, $window + 5 );
@@ -158,17 +162,27 @@ class Rate_Limit {
      * @return array{0:int,1:int} [ count, seconds until the window ends ].
      */
     public static function peek( $bucket, $window ) {
-        global $wpdb;
         $window = max( 1, (int) $window );
         $start  = self::window_start( $window );
         $retry  = max( 1, $start + $window - time() );
         if ( \Royal_MCP\MCP\Support\Durable::cache_persists() ) {
-            return [ (int) wp_cache_get( md5( (string) $bucket ) . ':' . $start, self::GROUP ), $retry ];
+            $cached = wp_cache_get( md5( (string) $bucket ) . ':' . $start, self::GROUP );
+            if ( false !== $cached ) {
+                return [ (int) $cached, $retry ];
+            }
         }
+        return [ self::db_count( $bucket, $window ), $retry ];
+    }
+
+    /** Requests the database row holds for the current window of a bucket. */
+    private static function db_count( $bucket, $window ) {
+        global $wpdb;
+        $window = max( 1, (int) $window );
+        $start  = self::window_start( $window );
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- atomic counter row
         $value = (string) $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", self::PREFIX . md5( (string) $bucket ) ) );
         $parts = explode( ':', $value );
-        return [ ( isset( $parts[1] ) && (string) ( $start + $window ) === $parts[0] ) ? (int) $parts[1] : 0, $retry ];
+        return ( isset( $parts[1] ) && (string) ( $start + $window ) === $parts[0] ) ? (int) $parts[1] : 0;
     }
 
     /**
@@ -181,7 +195,6 @@ class Rate_Limit {
         global $wpdb;
         if ( \Royal_MCP\MCP\Support\Durable::cache_persists() ) {
             wp_cache_delete( md5( (string) $bucket ) . ':' . self::window_start( max( 1, (int) $window ) ), self::GROUP );
-            return;
         }
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- atomic counter row
         $wpdb->delete( $wpdb->options, [ 'option_name' => self::PREFIX . md5( (string) $bucket ) ] );

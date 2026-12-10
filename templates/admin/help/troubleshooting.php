@@ -105,7 +105,7 @@ $royal_mcp_unknown_client_url = $royal_mcp_help_support_urls['unknown_client_id'
 		</ol>
 
 		<p class="royal-mcp-help-section-cta">
-			<?php echo \Royal_MCP\Admin\Help_Page::full_guide_link( 'troubleshooting_start', __( 'Full troubleshooting walkthrough', 'royal-mcp' ) ); ?>
+			<?php echo wp_kses( \Royal_MCP\Admin\Help_Page::full_guide_link( 'troubleshooting_start', __( 'Full troubleshooting walkthrough', 'royal-mcp' ) ), \Royal_MCP\Admin\Help_Page::GUIDE_LINK_HTML ); ?>
 		</p>
 	</div>
 
@@ -149,7 +149,7 @@ $royal_mcp_unknown_client_url = $royal_mcp_help_support_urls['unknown_client_id'
 				<?php esc_html_e( 'Usually cosmetic — verify before treating as broken. (1) Is your Plugin listed in ChatGPT → Settings → Plugins? (2) In a new conversation with the Plugin toggled on, does ChatGPT respond to a WordPress-specific prompt with real site data? If both yes, ignore the banner.', 'royal-mcp' ); ?>
 			</p>
 			<p class="royal-mcp-help-issue-guide">
-				<?php echo \Royal_MCP\Admin\Help_Page::full_guide_link( 'chatgpt', __( 'Full ChatGPT connection guide', 'royal-mcp' ) ); ?>
+				<?php echo wp_kses( \Royal_MCP\Admin\Help_Page::full_guide_link( 'chatgpt', __( 'Full ChatGPT connection guide', 'royal-mcp' ) ), \Royal_MCP\Admin\Help_Page::GUIDE_LINK_HTML ); ?>
 			</p>
 		</div>
 
@@ -164,7 +164,7 @@ $royal_mcp_unknown_client_url = $royal_mcp_help_support_urls['unknown_client_id'
 				<?php esc_html_e( 'Two most common causes: (1) Plain permalinks — see Quick Fix Rung 2 above. (2) Plugin conflict blocking REST — deactivate other plugins one at a time until tools appear.', 'royal-mcp' ); ?>
 			</p>
 			<p class="royal-mcp-help-issue-guide">
-				<?php echo \Royal_MCP\Admin\Help_Page::full_guide_link( 'diagnose_curl', __( 'curl diagnostic walkthrough', 'royal-mcp' ) ); ?>
+				<?php echo wp_kses( \Royal_MCP\Admin\Help_Page::full_guide_link( 'diagnose_curl', __( 'curl diagnostic walkthrough', 'royal-mcp' ) ), \Royal_MCP\Admin\Help_Page::GUIDE_LINK_HTML ); ?>
 			</p>
 		</div>
 
@@ -179,7 +179,7 @@ $royal_mcp_unknown_client_url = $royal_mcp_help_support_urls['unknown_client_id'
 				<?php esc_html_e( 'Managed hosts (SiteGround, WP Engine, Kinsta) sometimes serve /.well-known/ as static files or block it via .htaccess. Fix is host-specific — the linked guide covers the SiteGround case and the general pattern that applies to any managed host doing the same thing.', 'royal-mcp' ); ?>
 			</p>
 			<p class="royal-mcp-help-issue-guide">
-				<?php echo \Royal_MCP\Admin\Help_Page::full_guide_link( 'well_known_404', __( 'Full .well-known 404 guide', 'royal-mcp' ) ); ?>
+				<?php echo wp_kses( \Royal_MCP\Admin\Help_Page::full_guide_link( 'well_known_404', __( 'Full .well-known 404 guide', 'royal-mcp' ) ), \Royal_MCP\Admin\Help_Page::GUIDE_LINK_HTML ); ?>
 			</p>
 		</div>
 

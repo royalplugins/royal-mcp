@@ -520,7 +520,9 @@ class WPForms {
 				'message' => 'Reading WPForms Pro entries is not supported yet. Use the WPForms Entries screen in the dashboard.',
 			];
 		} catch ( \Throwable $e ) {
-			error_log( 'Royal MCP WPForms list_submissions Pro fallback: ' . $e->getMessage() );
+			if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+				error_log( 'Royal MCP WPForms list_submissions Pro fallback: ' . $e->getMessage() ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- debug-only note that a fallback path ran
+			}
 			return [
 				'state'   => 'error',
 				'reason'  => 'enumeration_failed',
@@ -566,7 +568,9 @@ class WPForms {
 				'message' => 'Reading WPForms Pro entries is not supported yet. Use the WPForms Entries screen in the dashboard.',
 			];
 		} catch ( \Throwable $e ) {
-			error_log( 'Royal MCP WPForms get_submission Pro fallback: ' . $e->getMessage() );
+			if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+				error_log( 'Royal MCP WPForms get_submission Pro fallback: ' . $e->getMessage() ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- debug-only note that a fallback path ran
+			}
 			return [
 				'state'   => 'error',
 				'reason'  => 'fetch_failed',

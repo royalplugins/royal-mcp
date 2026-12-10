@@ -6,6 +6,7 @@ use Royal_MCP\MCP\Support\Tool_Refusal;
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 
 /**
  * Limit Login Attempts Reloaded: status, current lockouts, the lockout log,
@@ -178,9 +179,25 @@ class LimitLoginAttempts {
 					}
 					$clear = $args['clear_retries'];
 				}
-				return self::unlock_ip( self::ip_arg( $args ), $clear );
+				$ip = self::ip_arg( $args );
+				return self::logged( $name, $ip, self::unlock_ip( $ip, $clear ) );
 		}
 		throw new \Exception( 'Unknown Limit Login Attempts Reloaded tool: ' . esc_html( $name ) );
+	}
+
+	/** Records a change this integration made in Royal MCP's activity log, as the other security integrations do. */
+	private static function logged( $tool, $ip, array $out ) {
+		if ( false === ( $out['changed'] ?? null ) ) {
+			return $out; // nothing was written
+		}
+		$facts = array_intersect_key( $out, array_flip( [ 'changed', 'unlocked', 'blocked', 'unblocked', 'was_already_blocked', 'was_already_blacklisted' ] ) );
+		$data = [ 'ip' => (string) $ip ] + $facts;
+		if ( class_exists( __NAMESPACE__ . '\\GuardPressControls' ) ) {
+			GuardPressControls::log_security_write( $tool, $data );
+		} elseif ( method_exists( '\Royal_MCP_Pro\Integrations\GuardPress_Controls', 'log_security_write' ) ) {
+			\Royal_MCP_Pro\Integrations\GuardPress_Controls::log_security_write( $tool, $data );
+		}
+		return $out;
 	}
 
 	// ============ Access ============

@@ -121,6 +121,7 @@ class Breeze {
 			throw new Tool_Refusal( 'plugin_not_ready', 'Breeze has not finished loading in this request. Try again.' );
 		}
 		CachePlugins::quietly( static function () {
+			// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- hook owned by Breeze
 			do_action( 'breeze_clear_all_cache' );
 		} );
 		return [ null, 'Breeze took the request but does not report whether the caches were cleared.' ];
@@ -136,6 +137,7 @@ class Breeze {
 			return [ false, 'Breeze\'s page cache is switched off, so there was nothing to clear.' ];
 		}
 		CachePlugins::quietly( static function () use ( $post_id ) {
+			// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- hook owned by Breeze
 			do_action( 'purge_post_cache', (int) $post_id );
 		} );
 		return [ null, 'Breeze took the request but does not report whether the page was cleared.' ];

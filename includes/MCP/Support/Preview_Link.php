@@ -193,6 +193,7 @@ class Preview_Link {
 	/** Keep every preview answer, refusals included, out of page caches and CDNs. */
 	private static function send_no_cache() {
 		if ( ! defined( 'DONOTCACHEPAGE' ) ) {
+			// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- constant read by page cache plugins
 			define( 'DONOTCACHEPAGE', true );
 		}
 		if ( ! headers_sent() ) {
@@ -211,6 +212,7 @@ class Preview_Link {
 	 * request only, and only for that post.
 	 */
 	public static function maybe_handle_preview_redirect() {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- the preview token in the URL is the credential; it is validated below
 		if ( empty( $_GET[ self::QUERY_VAR ] ) ) {
 			return;
 		}
@@ -219,6 +221,7 @@ class Preview_Link {
 			return;
 		}
 		self::send_no_cache();
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- the preview token in the URL is the credential; it is validated below
 		$token = sanitize_text_field( wp_unslash( $_GET[ self::QUERY_VAR ] ) );
 		$data  = self::get_token_data( $token );
 		if ( null === $data ) {

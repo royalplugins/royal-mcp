@@ -7,6 +7,7 @@ use Royal_MCP\MCP\Support\Form_Entry_Privacy;
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception messages go into MCP/REST JSON replies, never into HTML.
 
 /**
  * WP Mail SMTP: sending status, a rate-limited test email, and the email log
