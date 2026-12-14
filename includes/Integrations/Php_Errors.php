@@ -132,15 +132,20 @@ class Php_Errors {
 		}
 		// A full path that is left starts outside WordPress: it begins at a drive letter or at one of the
 		// folders a server keeps sites and system files in, and does not follow a word character, colon,
-		// slash or dot (so addresses and class names are not touched).
+		// slash or dot (so addresses and class names are not touched). Folder names of up to three words may hold
+		// spaces (no word in them a file name); so may the last part when it ends in a file extension or a bracket or quote closes it.
 		$out = preg_replace_callback(
-			'#(?<![\w:/.\\\\])(?:[A-Za-z]:[\\\\/]|/(?:home|var|usr|opt|srv|tmp|etc|mnt|www|data|users|applications|private|library|kunden|customers|web|sites|vhosts|chroot|nas|storage|hosting|htdocs)/)[^\s"\'<>()\[\],;:]*#iu',
+			'#(?<![\w:/.\\\\])(?:[A-Za-z]:[\\\\/]|/(?:home|var|usr|opt|srv|tmp|etc|mnt|www|data|users|applications|private|library|kunden|customers|web|sites|vhosts|chroot|nas|storage|hosting|htdocs)/)(?:(?:(?![^\s/\\\\"\'<>()\[\],;:]*\.[A-Za-z0-9]{1,8}\x20)[^\s/\\\\"\'<>()\[\],;:]+\x20){0,2}[^\s/\\\\"\'<>()\[\],;:]+[\\\\/])*(?:(?:(?![^\s/\\\\"\'<>()\[\],;:]*\.[A-Za-z0-9]{1,8}\x20)[^\s/\\\\"\'<>()\[\],;:]+\x20){0,2}[^\s/\\\\"\'<>()\[\],;:]*\.[A-Za-z0-9]{1,8}(?=$|[\s"\'<>()\[\],;:])|(?:(?![^\s/\\\\"\'<>()\[\],;:]*\.[A-Za-z0-9]{1,8}\x20)[^\s/\\\\"\'<>()\[\],;:]+\x20){1,2}[^\s/\\\\"\'<>()\[\],;:]+(?=[)"\'\]])|[^\s"\'<>()\[\],;:]*)#iu',
 			static function ( $m ) {
 				return '(outside WordPress)/' . wp_basename( str_replace( '\\', '/', rtrim( $m[0], '/\\.' ) ) );
 			},
 			$message
 		);
-		return null === $out ? $message : $out;
+		if ( null === $out ) {
+			// A message the pattern cannot read whole is not kept with its paths in it.
+			return '(message not kept: it holds file paths too long to shorten)';
+		}
+		return $out;
 	}
 
 	/** [ plugin slug, theme slug ] for a file, either may be null. */

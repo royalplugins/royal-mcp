@@ -860,6 +860,11 @@ class Coexistence_Check {
 		'metform/' => [ 'plugin' => 'MetForm', 'royal_mcp_tools' => 'metform_*' ],
 		'sureforms/' => [ 'plugin' => 'SureForms', 'royal_mcp_tools' => 'sureforms_*' ],
 		'simple-history/' => [ 'plugin' => 'Simple History', 'royal_mcp_tools' => 'simplehistory_*' ],
+		'disable-comments/' => [ 'plugin' => 'Disable Comments', 'royal_mcp_tools' => 'disable_comments_*' ],
+		'easy-wp-smtp/' => [ 'plugin' => 'Easy WP SMTP', 'royal_mcp_tools' => 'easywpsmtp_*' ],
+		'gosmtp-settings/' => [ 'plugin' => 'GoSMTP', 'royal_mcp_tools' => 'gosmtp_*' ],
+		'gosmtp-mailer/' => [ 'plugin' => 'GoSMTP', 'royal_mcp_tools' => 'gosmtp_*' ],
+		'gosmtp-test/' => [ 'plugin' => 'GoSMTP', 'royal_mcp_tools' => 'gosmtp_send_test_email' ],
 		'wp-security-audit-log/' => [ 'plugin' => 'WP Activity Log', 'royal_mcp_tools' => 'wpal_*' ],
 		'woocommerce/' => [ 'plugin' => 'WooCommerce', 'royal_mcp_tools' => 'wc_*' ],
 	];

@@ -849,8 +849,9 @@ class Token_Store {
     }
 
     /**
-     * Whether a client still holds a usable token (access, or refresh that can
-     * still be exchanged) for a user. False once the connection is revoked.
+     * Whether a client still holds a live token (access or refresh) for a user.
+     * False once the connection is revoked. A refresh token already exchanged
+     * does not count: its exchange left a live pair behind.
      *
      * @param string $client_id Client identifier.
      * @param int    $user_id   User the tokens act as.
@@ -863,7 +864,7 @@ class Token_Store {
         }
         $table = self::tokens_table();
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name from a safe helper
-        return (bool) $wpdb->get_var( $wpdb->prepare( "SELECT 1 FROM `{$table}` WHERE client_id = %s AND user_id = %d AND revoked IN ( 0, 2 ) AND expires_at > %s LIMIT 1", (string) $client_id, (int) $user_id, gmdate( 'Y-m-d H:i:s' ) ) );
+        return (bool) $wpdb->get_var( $wpdb->prepare( "SELECT 1 FROM `{$table}` WHERE client_id = %s AND user_id = %d AND revoked = 0 AND expires_at > %s LIMIT 1", (string) $client_id, (int) $user_id, gmdate( 'Y-m-d H:i:s' ) ) );
     }
 
     /**
@@ -1302,15 +1303,24 @@ class Token_Store {
         global $wpdb;
         $new_hash = self::hash_client_secret( $secret );
         if ( ! empty( $client['is_static'] ) ) {
-            $settings = get_option( 'royal_mcp_settings', [] );
+            // Written only if the stored settings are still the ones read here, so a settings save
+            // made at the same moment is never overwritten; the next sign-in tries again.
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- compare-and-swap on one option row
+            $raw = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", 'royal_mcp_settings' ) );
+            if ( ! is_string( $raw ) ) {
+                return;
+            }
+            $settings = maybe_unserialize( $raw );
             if ( ! is_array( $settings ) || ! hash_equals( (string) $old_hash, (string) ( $settings['oauth_client_secret_hash'] ?? '' ) ) ) {
                 return;
             }
             $settings['oauth_client_secret_hash'] = $new_hash;
-            if ( class_exists( '\\Royal_MCP\\Admin\\Settings_Page' ) ) {
-                \Royal_MCP\Admin\Settings_Page::save_programmatically( $settings );
-            } else {
-                update_option( 'royal_mcp_settings', $settings );
+            // BINARY: the column's collation would treat a change of letter case as no change.
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- compare-and-swap on one option row
+            $changed = $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND BINARY option_value = %s", maybe_serialize( $settings ), 'royal_mcp_settings', $raw ) );
+            if ( $changed ) {
+                wp_cache_delete( 'royal_mcp_settings', 'options' );
+                wp_cache_delete( 'alloptions', 'options' );
             }
             return;
         }
@@ -2031,6 +2041,8 @@ class Token_Store {
                 // The queue's expiry counts from when the client started waiting.
                 // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name from $wpdb->prefix
                 $wpdb->query( $wpdb->prepare( "UPDATE `{$table}` SET created_at = NOW() WHERE client_id = %s", $client_id ) );
+                // Tokens issued under the approved destinations stop working; the client signs in again once approved.
+                self::revoke_client_tokens( $client_id );
             }
         } else {
             $status = $require_approval ? 'pending_approval' : 'active';

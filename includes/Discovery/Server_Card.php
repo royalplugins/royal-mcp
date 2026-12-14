@@ -376,6 +376,8 @@ class Server_Card {
             'redis'           => 'redis-object-cache',
             'breeze'          => 'breeze',
             'cookieyes'       => 'cookieyes',
+            'disable'         => 'disable-comments',
+            'wpstatistics'    => 'wp-statistics',
             'cookie'          => 'cookie-notice',
             'cptui'           => 'custom-post-type-ui',
             'sv'              => 'sitevault',

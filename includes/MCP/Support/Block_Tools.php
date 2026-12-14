@@ -1394,11 +1394,7 @@ class Block_Tools {
 	 * @return string
 	 */
 	private static function replace_in_markup( $html, array $map, &$count, array $raw_map = [] ) {
-		// A script or style element is one part, because its text is code that may hold "<" and ">".
-		$parts = preg_split( '/(<!--.*?-->|<(?:script|style)\b(?:[^>"\']|"[^"]*"|\'[^\']*\')*>.*?<\/(?:script|style)\s*>|<(?:[^>"\']|"[^"]*"|\'[^\']*\')*>)/is', (string) $html, -1, PREG_SPLIT_DELIM_CAPTURE );
-		if ( ! is_array( $parts ) ) {
-			return (string) $html;
-		}
+		$parts = self::markup_parts( (string) $html );
 		foreach ( $parts as $i => $part ) {
 			if ( '' === $part ) {
 				continue;
@@ -1414,26 +1410,124 @@ class Block_Tools {
 			// The code of a script or style element is replaced as written, not as HTML text.
 			$code = '';
 			$end  = '';
-			if ( preg_match( '/^(<(?:script|style)\b(?:[^>"\']|"[^"]*"|\'[^\']*\')*>)(.*)(<\/(?:script|style)\s*>)$/is', $part, $el ) ) {
+			$el   = self::split_code_element( $part );
+			if ( $el ) {
 				$use   = $raw_map ? $raw_map : $map;
-				$count += self::count_forms( $el[2], $use );
-				$part  = $el[1];
-				$code  = strtr( $el[2], $use );
-				$end   = $el[3];
+				$count += self::count_forms( $el[1], $use );
+				$part  = $el[0];
+				$code  = strtr( $el[1], $use );
+				$end   = $el[2];
 			}
-			$parts[ $i ] = (string) preg_replace_callback(
+			$tag_count = 0;
+			$tag       = preg_replace_callback(
 				'/(\s([^\s=\/>"\']+)\s*=\s*)("[^"]*"|\'[^\']*\'|[^\s"\'=<>`]+)/',
-				static function ( $m ) use ( $map, &$count ) {
+				static function ( $m ) use ( $map, &$tag_count ) {
 					if ( in_array( strtolower( $m[2] ), [ 'class', 'id' ], true ) ) {
 						return $m[0];
 					}
-					$count += self::count_forms( $m[3], $map );
+					$tag_count += self::count_forms( $m[3], $map );
 					return $m[1] . strtr( $m[3], $map );
 				},
 				$part
-			) . $code . $end;
+			);
+			if ( null === $tag ) {
+				// A tag the pattern cannot read whole is kept as it is.
+				$tag       = $part;
+				$tag_count = 0;
+			}
+			$count      += $tag_count;
+			$parts[ $i ] = $tag . $code . $end;
 		}
 		return implode( '', $parts );
+	}
+
+	/**
+	 * Markup cut into text, comments, tags and whole script / style elements, by scanning,
+	 * so an element of any size is one part. Joined back, the parts are the input.
+	 *
+	 * @param string $html Markup.
+	 * @return string[]
+	 */
+	private static function markup_parts( $html ) {
+		$parts   = [];
+		$text    = '';
+		$len     = strlen( $html );
+		$pos     = 0;
+		$lower   = null;
+		$last_gt = strrpos( $html, '>' );
+		while ( $pos < $len ) {
+			$lt = strpos( $html, '<', $pos );
+			if ( false === $lt || false === $last_gt || $lt > $last_gt ) {
+				// No tag can close after this point: the rest is text.
+				$text .= substr( $html, $pos );
+				break;
+			}
+			$text .= substr( $html, $pos, $lt - $pos );
+			$piece = null;
+			if ( 0 === substr_compare( $html, '<!--', $lt, 4 ) ) {
+				$close = strpos( $html, '-->', $lt + 4 );
+				if ( false !== $close ) {
+					$piece = substr( $html, $lt, $close + 3 - $lt );
+				}
+			}
+			if ( null === $piece && 1 === preg_match( '/\G<(?:[^>"\']|"[^"]*"|\'[^\']*\')*>/', $html, $m, 0, $lt ) ) {
+				$piece = $m[0];
+				if ( 1 === preg_match( '/^<(script|style)(?=[\s\/>])/i', $piece, $name ) ) {
+					// The element runs to its first closing tag, found by a plain search; with
+					// none, to the end of the markup, as a browser reads it.
+					if ( null === $lower ) {
+						$lower = strtolower( $html );
+					}
+					$from = $lt + strlen( $piece );
+					$stop = $len;
+					while ( false !== ( $c = strpos( $lower, '</' . strtolower( $name[1] ), $from ) ) ) {
+						if ( 1 === preg_match( '/\G<\/' . $name[1] . '(?=[\s\/>])[^>]*>/i', $html, $cm, 0, $c ) ) {
+							$stop = $c + strlen( $cm[0] );
+							break;
+						}
+						$from = $c + 2;
+					}
+					$piece = substr( $html, $lt, $stop - $lt );
+				}
+			}
+			if ( null === $piece ) {
+				$text .= '<';
+				$pos   = $lt + 1;
+				continue;
+			}
+			if ( '' !== $text ) {
+				$parts[] = $text;
+				$text    = '';
+			}
+			$parts[] = $piece;
+			$pos     = $lt + strlen( $piece );
+		}
+		if ( '' !== $text ) {
+			$parts[] = $text;
+		}
+		return $parts;
+	}
+
+	/**
+	 * A script or style element as [ opening tag, code, closing tag (empty when not closed) ], or null.
+	 *
+	 * @param string $part One markup part.
+	 * @return array|null
+	 */
+	private static function split_code_element( $part ) {
+		if ( 1 !== preg_match( '/^<(script|style)(?=[\s\/>])(?:[^>"\']|"[^"]*"|\'[^\']*\')*>/i', $part, $open ) ) {
+			return null;
+		}
+		$close = [ '' ]; // Not closed: the rest of the markup is its code.
+		$at    = strripos( $part, '</' . $open[1] );
+		if ( false !== $at && $at >= strlen( $open[0] ) && 1 === preg_match( '/\G<\/' . $open[1] . '(?=[\s\/>])[^>]*>\z/i', $part, $cm, 0, $at ) ) {
+			$close = $cm;
+		}
+		$code_len = strlen( $part ) - strlen( $open[0] ) - strlen( $close[0] );
+		if ( $code_len < 0 ) {
+			return null;
+		}
+		return [ $open[0], (string) substr( $part, strlen( $open[0] ), $code_len ), $close[0] ];
 	}
 
 	/**

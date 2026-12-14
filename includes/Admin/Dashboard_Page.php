@@ -320,6 +320,7 @@ class Dashboard_Page {
 		echo '<li><a href="' . esc_url( self::url( Help_Page::SLUG ) ) . '">' . esc_html__( 'Setup guides and troubleshooting', 'royal-mcp' ) . '</a></li>';
 		echo '<li><a href="' . esc_url( self::url( 'royal-mcp-logs' ) ) . '">' . esc_html__( 'Activity Log', 'royal-mcp' ) . '</a></li>';
 		echo '<li><a target="_blank" rel="noopener" href="https://wordpress.org/support/plugin/royal-mcp/">' . esc_html__( 'Support forum', 'royal-mcp' ) . '</a></li>';
+		echo '<li><a target="_blank" rel="noopener" href="' . esc_url( 'https://royalplugins.com/support/royal-mcp/add-your-plugin-tools/' ) . '">' . esc_html__( 'Add your own plugin\'s tools', 'royal-mcp' ) . '</a></li>';
 		echo '</ul></div>';
 
 		self::review_card( $btn );

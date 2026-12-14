@@ -243,6 +243,7 @@ class Core {
 					'route'          => array( 'type' => 'string' ),
 					'auth_method'    => array( 'type' => 'string' ),
 					'access_level'   => array( 'type' => 'string', 'enum' => array( 'full', 'read-only', 'drafts-only' ) ),
+					'access_reason'  => array( 'type' => array( 'string', 'null' ) ),
 					'relay'          => array( 'type' => array( 'string', 'null' ) ),
 					'token_ttl'      => array( 'type' => array( 'integer', 'null' ) ),
 					'session_id'     => array( 'type' => array( 'string', 'null' ) ),

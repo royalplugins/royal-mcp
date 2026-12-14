@@ -261,8 +261,8 @@ class Undo_Store {
         if ( ! hash_equals( (string) ( $data['pre_op_state']['_sha256'] ?? '' ), hash( 'sha256', $blob ) ) ) {
             return null;
         }
-        $raw = @gzuncompress( base64_decode( $blob ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a damaged row reads as missing
-        $pre = false === $raw ? null : json_decode( $raw, true );
+        $raw = self::inflate( $blob );
+        $pre = null === $raw ? null : json_decode( $raw, true );
         if ( ! is_array( $pre ) ) {
             return null;
         }
@@ -691,12 +691,32 @@ class Undo_Store {
         if ( '' === $stored ) {
             return null;
         }
-        $raw = @gzuncompress( base64_decode( $stored ) );
-        if ( false === $raw ) {
+        $raw = self::inflate( $stored );
+        if ( null === $raw ) {
             return null;
         }
         $data = json_decode( $raw, true );
         return is_array( $data ) ? $data : null;
+    }
+
+    /** Base64 zlib data back to text; null for anything that is not a zlib stream, without a PHP warning. */
+    private static function inflate( string $b64 ): ?string {
+        $bin = base64_decode( $b64, true );
+        if ( false === $bin || strlen( $bin ) < 2 ) {
+            return null;
+        }
+        $b0 = ord( $bin[0] );
+        if ( 8 !== ( $b0 & 0x0F ) || 0 !== ( ( $b0 << 8 ) | ord( $bin[1] ) ) % 31 ) {
+            return null;
+        }
+        // A damaged stream behind a valid header reads as missing; its warning goes to no handler.
+        set_error_handler( static function () { return true; } ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_set_error_handler
+        try {
+            $raw = gzuncompress( $bin );
+        } finally {
+            restore_error_handler();
+        }
+        return false === $raw ? null : $raw;
     }
 
     /**

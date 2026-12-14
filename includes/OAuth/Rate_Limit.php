@@ -123,11 +123,12 @@ class Rate_Limit {
                 wp_cache_add( $key, self::db_count( $bucket, $window ), self::GROUP, $window + 5 );
             }
             $n = wp_cache_incr( $key, 1, self::GROUP );
-            if ( false === $n ) {
-                wp_cache_set( $key, 1, self::GROUP, $window + 5 );
-                $n = 1;
+            if ( false !== $n ) {
+                return [ (int) $n, $retry ];
             }
-            return [ (int) $n, $retry ];
+            // A cache that does not keep the counter: count in the database instead, and drop
+            // the seeded key so peek() reads the same database count.
+            wp_cache_delete( $key, self::GROUP );
         }
         // A row is stamped with the end of its window, so the sweep can tell a finished window
         // from a long one that is still running.

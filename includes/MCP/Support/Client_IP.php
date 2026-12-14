@@ -53,6 +53,46 @@ final class Client_IP {
     }
 
     /**
+     * An address in one comparable form: binary, with IPv4-mapped IPv6 reduced to IPv4.
+     * False when it is not an address.
+     */
+    private static function packed( $ip ) {
+        $bin = @inet_pton( trim( (string) $ip ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- an unparsable address is simply not one
+        if ( false === $bin ) {
+            return false;
+        }
+        if ( 16 === strlen( $bin ) && str_repeat( "\0", 10 ) . "\xff\xff" === substr( $bin, 0, 12 ) ) {
+            $bin = substr( $bin, 12 );
+        }
+        return $bin;
+    }
+
+    /** Whether an address is one of the trusted proxies, whatever way either is written. */
+    private static function is_trusted_proxy( $ip, array $trusted ) {
+        $bin = self::packed( $ip );
+        if ( false === $bin ) {
+            return false;
+        }
+        foreach ( $trusted as $proxy ) {
+            if ( self::packed( $proxy ) === $bin ) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** One X-Forwarded-For entry as a plain address: a port ("a.b.c.d:port", "[v6]:port") is dropped. */
+    private static function forwarded_address( $entry ) {
+        $entry = trim( (string) $entry );
+        if ( 1 === preg_match( '/^\[([0-9a-fA-F:.]+)\](?::\d+)?$/', $entry, $m ) ) {
+            $entry = $m[1];
+        } elseif ( 1 === preg_match( '/^(\d{1,3}(?:\.\d{1,3}){3}):\d+$/', $entry, $m ) ) {
+            $entry = $m[1];
+        }
+        return filter_var( $entry, FILTER_VALIDATE_IP ) ? $entry : '';
+    }
+
+    /**
      * @return string The client address, or 127.0.0.1 when nothing usable was sent.
      */
     public static function resolve() {
@@ -65,35 +105,40 @@ final class Client_IP {
         // with royal_mcp_trust_cloudflare_ip or lists the address in the
         // trusted-proxies list also used by X-Forwarded-For below.
         $cf_ip           = isset($_SERVER['HTTP_CF_CONNECTING_IP']) ? sanitize_text_field(wp_unslash($_SERVER['HTTP_CF_CONNECTING_IP'])) : '';
-        $trusted_proxies = (array) apply_filters('royal_mcp_trusted_proxies', []);
+        $trusted_proxies = array_values(array_filter(array_map('strval', (array) apply_filters('royal_mcp_trusted_proxies', [])), static function ($p) { return '' !== trim($p); }));
         $remote_addr     = isset($_SERVER['REMOTE_ADDR']) ? sanitize_text_field(wp_unslash($_SERVER['REMOTE_ADDR'])) : '';
         // A request that reaches the site from Cloudflare's own published addresses is
         // Cloudflare's: its CF-Connecting-IP is trusted with no setting. Anyone else who
         // sends the header directly is not trusted.
         $trust_cf        = apply_filters('royal_mcp_trust_cloudflare_ip', self::is_cloudflare_ip( $remote_addr ))
-                           || ( ! empty( $trusted_proxies ) && in_array( $remote_addr, $trusted_proxies, true ) );
+                           || self::is_trusted_proxy( $remote_addr, $trusted_proxies );
         if ('' !== $cf_ip && $trust_cf && filter_var($cf_ip, FILTER_VALIDATE_IP)) {
             return $cf_ip;
         }
 
-        // X-Forwarded-For: only trust when caller opts in via the trusted-proxies
-        // filter (list of upstream proxy IPs whose XFF header we accept).
-        // Variables declared above so no redeclaration.
-        // Each proxy appends the address it received the request from, so the
-        // header is read from the right: the first hop that is not one of the
-        // trusted proxies is the client. Hops further left were written by the
-        // client itself and are not trusted.
-        if (!empty($trusted_proxies) && in_array($remote_addr, $trusted_proxies, true)) {
+        // X-Forwarded-For: only trusted when the connection comes from a proxy on the
+        // trusted-proxies filter. Each proxy appends the address it received the request
+        // from, so the list is read from the right: the first valid entry that is not a
+        // trusted proxy is the client. Entries to its left were written by the client.
+        // A list of trusted proxies only gives its leftmost entry, the furthest address the
+        // trusted chain vouches for; a malformed entry falls back to the connection's own address.
+        if (self::is_trusted_proxy($remote_addr, $trusted_proxies)) {
             $xff = isset($_SERVER['HTTP_X_FORWARDED_FOR']) ? sanitize_text_field(wp_unslash($_SERVER['HTTP_X_FORWARDED_FOR'])) : '';
             $hops = '' !== $xff ? array_reverse(array_map('trim', explode(',', $xff))) : [];
+            $furthest = '';
             foreach ($hops as $hop) {
-                if (in_array($hop, $trusted_proxies, true)) {
-                    continue;
+                $hop = self::forwarded_address($hop);
+                if ('' === $hop) {
+                    $furthest = '';
+                    break;
                 }
-                if (filter_var($hop, FILTER_VALIDATE_IP)) {
+                if (!self::is_trusted_proxy($hop, $trusted_proxies)) {
                     return $hop;
                 }
-                break;
+                $furthest = $hop;
+            }
+            if ('' !== $furthest) {
+                return $furthest;
             }
         }
 
