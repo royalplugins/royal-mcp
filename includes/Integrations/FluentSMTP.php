@@ -2,6 +2,7 @@
 namespace Royal_MCP\Integrations;
 
 use Royal_MCP\MCP\Support\Tool_Refusal;
+use Royal_MCP\MCP\Support\Test_Email_Quota;
 use Royal_MCP\MCP\Support\Form_Entry_Privacy;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -55,7 +56,7 @@ class FluentSMTP {
 			],
 			[
 				'name'        => 'fluentsmtp_send_test_email',
-				'description' => 'Send one FluentSMTP test email to the single address given in "to", through FluentSMTP\'s default connection, using FluentSMTP\'s own test email (fixed content; no subject or body can be supplied). This sends a real email and cannot be undone. Refused when no connection is set up and in read-only mode. Limited to ' . self::TEST_SENDS_PER_HOUR . ' test emails per site per hour; every attempt counts, sent or not. Returns sent (true or false) and the error text when sending failed.' . $admins,
+				'description' => 'Send one FluentSMTP test email to the single address given in "to", through FluentSMTP\'s default connection, using FluentSMTP\'s own test email (fixed content; no subject or body can be supplied). This sends a real email and cannot be undone. Refused when no connection is set up and in read-only mode. ' . Test_Email_Quota::shared_note() . ' Returns sent (true or false) and the error text when sending failed.' . $admins,
 				'inputSchema' => [
 					'type'                 => 'object',
 					'properties'           => [
@@ -356,72 +357,11 @@ class FluentSMTP {
 		];
 	}
 
-	/**
-	 * Counts one send against the hourly limit, or refuses. Returns the sends left this hour.
-	 * The read, count and write run under a lock, so calls made at the same moment cannot
-	 * all take the last slot.
-	 */
+	/** Counts one send against the per-site test email limit shared by all mail plugins, or refuses. Returns the sends left this hour. */
 	private static function take_test_quota() {
-		$lock = self::take_lock( self::TEST_LOCK_OPTION, self::TEST_LOCK_STALE_SECONDS );
-		if ( ! $lock ) {
-			throw new Tool_Refusal( 'busy', 'Another FluentSMTP test send is being counted right now, so no test email was sent. Try again in a few seconds.', [ 'retry_after_seconds' => 5 ] );
-		}
-		try {
-			self::forget_cached_option( self::TEST_SENDS_OPTION );
-			$now   = time();
-			$times = array_values( array_filter( array_map( 'intval', (array) get_option( self::TEST_SENDS_OPTION, [] ) ), static function ( $t ) use ( $now ) {
-				return $t > $now - HOUR_IN_SECONDS && $t <= $now + 60;
-			} ) );
-			sort( $times );
-			if ( count( $times ) >= self::TEST_SENDS_PER_HOUR ) {
-				$retry = max( 60, $times[ count( $times ) - self::TEST_SENDS_PER_HOUR ] + HOUR_IN_SECONDS - $now );
-				throw new Tool_Refusal(
-					'rate_limited',
-					sprintf( 'Royal MCP sends up to %d FluentSMTP test emails per site per hour, and %d were sent in the last hour. Try again in about %d minutes.', self::TEST_SENDS_PER_HOUR, count( $times ), (int) ceil( $retry / 60 ) ),
-					[ 'retry_after_seconds' => $retry ]
-				);
-			}
-			$times[] = $now;
-			update_option( self::TEST_SENDS_OPTION, $times, false );
-			return self::TEST_SENDS_PER_HOUR - count( $times );
-		} finally {
-			self::release_lock( self::TEST_LOCK_OPTION, $lock );
-		}
+		return Test_Email_Quota::take_mail_test( 'FluentSMTP' );
 	}
 
-	/** Takes a lock row in the options table; returns the value to release it with, or 0. */
-	private static function take_lock( $name, $stale ) {
-		global $wpdb;
-		$now = time();
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- a lock, not data
-		$got = 1 === (int) $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} ( option_name, option_value, autoload ) VALUES ( %s, %s, 'no' )", $name, (string) $now ) );
-		if ( ! $got ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- a lock, not data
-			$held = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $name ) );
-			if ( null !== $held && ( ! ctype_digit( (string) $held ) || (int) $held < $now - (int) $stale ) ) {
-				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- a lock, not data
-				$got = 1 === (int) $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value = %s", (string) $now, $name, (string) $held ) );
-			}
-		}
-		self::forget_cached_option( $name );
-		return $got ? $now : 0;
-	}
 
-	/** Removes the lock row, only while it still holds this request's value. */
-	private static function release_lock( $name, $value ) {
-		global $wpdb;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- a lock, not data
-		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s AND option_value = %s", $name, (string) $value ) );
-		self::forget_cached_option( $name );
-	}
 
-	/** Drops any cached copy of an option written directly, so get_option() reads the table. */
-	private static function forget_cached_option( $name ) {
-		wp_cache_delete( $name, 'options' );
-		$not = wp_cache_get( 'notoptions', 'options' );
-		if ( is_array( $not ) && isset( $not[ $name ] ) ) {
-			unset( $not[ $name ] );
-			wp_cache_set( 'notoptions', $not, 'options' );
-		}
-	}
 }

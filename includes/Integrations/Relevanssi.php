@@ -247,6 +247,9 @@ class Relevanssi {
 
 		$results = [];
 		$hidden  = 0;
+		// Relevanssi can build its excerpt from custom fields and comments; callers who are not
+		// administrators get the post's own excerpt or text instead.
+		$engine_excerpt = current_user_can( 'manage_options' );
 		foreach ( (array) $posts as $hit ) {
 			$id = is_object( $hit ) && isset( $hit->ID ) ? (int) $hit->ID : ( is_numeric( $hit ) ? (int) $hit : 0 );
 			$post = $id > 0 ? get_post( $id ) : null;
@@ -254,7 +257,7 @@ class Relevanssi {
 				$hidden++;
 				continue;
 			}
-			$excerpt = is_object( $hit ) && ! empty( $hit->post_excerpt ) ? (string) $hit->post_excerpt : (string) $post->post_excerpt;
+			$excerpt = $engine_excerpt && is_object( $hit ) && ! empty( $hit->post_excerpt ) ? (string) $hit->post_excerpt : (string) $post->post_excerpt;
 			if ( '' === trim( wp_strip_all_tags( $excerpt ) ) ) {
 				$excerpt = wp_trim_words( wp_strip_all_tags( strip_shortcodes( (string) $post->post_content ) ), 40 );
 			}

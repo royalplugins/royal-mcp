@@ -21,6 +21,23 @@ final class Term_Language {
 	private $back = null;
 
 	/**
+	 * False when the term exists in the taxonomy and the current user lacks $cap on it. Callers
+	 * check this before enter(), so a caller without the right never causes a language switch;
+	 * a missing term answers true; the caller's own not-found check handles it.
+	 *
+	 * @param int    $term_id  Term ID.
+	 * @param string $taxonomy Taxonomy.
+	 * @param string $cap      edit_term or delete_term.
+	 * @return bool
+	 */
+	public static function allowed( $term_id, $taxonomy, $cap ) {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- one indexed read, must not be translated
+		$exists = (int) $wpdb->get_var( $wpdb->prepare( "SELECT term_taxonomy_id FROM {$wpdb->term_taxonomy} WHERE term_id = %d AND taxonomy = %s", (int) $term_id, (string) $taxonomy ) );
+		return ! $exists || current_user_can( (string) $cap, (int) $term_id );
+	}
+
+	/**
 	 * Switch to the language of a term. Keep the returned object in a local
 	 * variable: the earlier language is restored when it goes out of scope, or
 	 * when leave() is called.

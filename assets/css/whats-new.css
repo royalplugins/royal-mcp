@@ -2201,3 +2201,278 @@
     font-size: 10.5px;
     color: rgba(250, 248, 245, 0.55);
 }
+
+/* Slide: comment-mode switch over a week of visits as bars */
+.rmcp-wn-stats {
+    background: #fff;
+    border: 1px solid #ECE4CC;
+    border-radius: 12px;
+    padding: 12px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.05);
+}
+.rmcp-wn-stats-switch {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 2px;
+    padding: 3px;
+    border-radius: 999px;
+    background: #F2EDDF;
+    margin-bottom: 12px;
+}
+.rmcp-wn-stats-switch span {
+    padding: 4px 0;
+    border-radius: 999px;
+    font-size: 9.5px;
+    font-weight: 700;
+    text-align: center;
+    color: #8a7a4a;
+    white-space: nowrap;
+}
+.rmcp-wn-stats-switch span.is-on {
+    background: #C9A227;
+    color: #fff;
+    box-shadow: 0 2px 6px rgba(201, 162, 39, 0.35);
+}
+.rmcp-wn-stats-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: #8a8a8a;
+}
+.rmcp-wn-stats-head b {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 20px;
+    letter-spacing: 0;
+    color: #2C2C2C;
+}
+.rmcp-wn-stats-bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 5px;
+    height: 58px;
+    margin-top: 8px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid #ECE4CC;
+}
+.rmcp-wn-stats-bars i {
+    flex: 1;
+    display: block;
+    border-radius: 3px 3px 0 0;
+    background: #E8D9A8;
+}
+.rmcp-wn-stats-bars i.is-peak { background: #C9A227; }
+.rmcp-wn-stats-live {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 9px;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: #1e8a3c;
+}
+.rmcp-wn-stats-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #1e8a3c;
+    box-shadow: 0 0 0 3px rgba(30, 138, 60, 0.18);
+}
+
+/* Slide: mail plugin chips, a delivered test email and the hourly test allowance as dots */
+.rmcp-wn-mail {
+    background: #FAF8F5;
+    border: 1px solid #ECE4CC;
+    border-radius: 12px;
+    padding: 12px;
+}
+.rmcp-wn-mail-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-bottom: 10px;
+}
+.rmcp-wn-mail-chips span {
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1px solid #d9cfae;
+    background: #fff;
+    font-size: 9.5px;
+    font-weight: 700;
+    color: #2C2C2C;
+    white-space: nowrap;
+}
+.rmcp-wn-mail-env {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 11px;
+    border-radius: 9px;
+    background: #fff;
+    border: 1px solid #ece7da;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.05);
+}
+.rmcp-wn-vis .rmcp-wn-mail-env svg { width: 22px; height: 22px; color: #C9A227; }
+.rmcp-wn-vis .rmcp-wn-mail-env svg.rmcp-wn-mail-ok {
+    width: 18px;
+    height: 18px;
+    padding: 3px;
+    border-radius: 50%;
+    background: #e6f4ea;
+    color: #1e8a3c;
+}
+.rmcp-wn-mail-env > span {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+.rmcp-wn-mail-env b { font-size: 12px; color: #2C2C2C; }
+.rmcp-wn-mail-env em {
+    font-style: normal;
+    font-size: 10.5px;
+    color: #8a8a8a;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.rmcp-wn-mail-quota {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 10px;
+    font-size: 10.5px;
+    color: #6b5a1e;
+    font-weight: 700;
+}
+.rmcp-wn-mail-quota > span:first-child { flex: 1; min-width: 0; }
+.rmcp-wn-mail-dots { display: inline-flex; gap: 4px; }
+.rmcp-wn-mail-dots i {
+    display: block;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    border: 1.5px solid #C9A227;
+    background: transparent;
+}
+.rmcp-wn-mail-dots i.is-used { background: #C9A227; }
+.rmcp-wn-mail-quota b {
+    font-family: Consolas, Monaco, monospace;
+    font-size: 10.5px;
+    color: #2C2C2C;
+    white-space: nowrap;
+}
+
+/* Slide: a restored post card with its custom fields ticked off and system fields set aside */
+.rmcp-wn-restore {
+    background: #fff;
+    border: 1px solid #e6e6e6;
+    border-top: 3px solid #1e8a3c;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
+}
+.rmcp-wn-restore-head {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 10px 12px;
+    border-bottom: 1px solid #f0f0f0;
+}
+.rmcp-wn-vis .rmcp-wn-restore-head svg { width: 18px; height: 18px; color: #1e8a3c; }
+.rmcp-wn-restore-head > span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.rmcp-wn-restore-head b { font-size: 12px; color: #2C2C2C; }
+.rmcp-wn-restore-head em {
+    font-style: normal;
+    font-size: 10.5px;
+    color: #8a8a8a;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.rmcp-wn-restore-fields {
+    list-style: none;
+    margin: 0;
+    padding: 6px 12px 10px;
+}
+.rmcp-wn-restore-fields li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 0;
+    padding: 5px 0;
+    font-size: 10.5px;
+}
+.rmcp-wn-restore-fields li + li { border-top: 1px dashed #eee; }
+.rmcp-wn-restore-fields code {
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: #F2EDDF;
+    color: #6b5a1e;
+    font-family: Consolas, Monaco, monospace;
+    font-size: 10.5px;
+}
+.rmcp-wn-restore-fields li span { font-weight: 700; white-space: nowrap; }
+.rmcp-wn-restore-fields li.is-back span { color: #1e8a3c; }
+.rmcp-wn-restore-fields li.is-skip code { background: #f3f3f3; color: #9a9a9a; }
+.rmcp-wn-restore-fields li.is-skip span { color: #9a9a9a; font-weight: 600; }
+
+/* Slide: a short code card with the developer filter (the one dark visual) */
+.rmcp-wn-dev {
+    border-radius: 12px;
+    overflow: hidden;
+    background: #2C2C2C;
+    color: #FAF8F5;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+}
+.rmcp-wn-dev-bar {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 8px 12px;
+    background: #232323;
+}
+.rmcp-wn-dev-bar i {
+    display: block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #4a4a4a;
+}
+.rmcp-wn-dev-bar i:first-child { background: #C9A227; }
+.rmcp-wn-dev-bar span {
+    margin-left: 6px;
+    font-family: Consolas, Monaco, monospace;
+    font-size: 10px;
+    color: rgba(250, 248, 245, 0.55);
+}
+.rmcp-wn-dev-code {
+    margin: 0;
+    padding: 12px 14px;
+    font-family: Consolas, Monaco, monospace;
+    font-size: 10.5px;
+    line-height: 1.6;
+    color: #d9d4c8;
+    white-space: pre;
+    overflow: hidden;
+    background: transparent;
+    border: 0;
+}
+.rmcp-wn-dev-code .k { color: #E8D48A; }
+.rmcp-wn-dev-code .s { color: #9fd3a8; }
+.rmcp-wn-dev-foot {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 12px;
+    border-top: 1px solid rgba(250, 248, 245, 0.1);
+    font-size: 10.5px;
+    font-weight: 700;
+    color: #E8D48A;
+}
+.rmcp-wn-vis .rmcp-wn-dev-foot svg { width: 12px; height: 12px; color: #C9A227; }

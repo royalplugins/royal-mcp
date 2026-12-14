@@ -283,6 +283,14 @@ class Tool_Capabilities {
 		if ( strpos( $tool_name, 'metform_' ) === 0 ) return 'manage_options';
 		if ( strpos( $tool_name, 'sureforms_' ) === 0 ) return 'manage_options';
 		if ( strpos( $tool_name, 'simplehistory_' ) === 0 ) return 'edit_pages';
+		if ( strpos( $tool_name, 'disable_comments_' ) === 0 ) return 'manage_options';
+		if ( strpos( $tool_name, 'easywpsmtp_' ) === 0 ) return 'manage_options';
+		if ( strpos( $tool_name, 'gosmtp_' ) === 0 ) return 'manage_options';
+		if ( strpos( $tool_name, 'postsmtp_' ) === 0 ) return 'manage_options';
+		if ( strpos( $tool_name, 'wpstatistics_' ) === 0 ) {
+			// Administrators, or the capability WP Statistics' "view statistics" setting names.
+			return ( current_user_can( 'manage_options' ) || ! class_exists( '\\Royal_MCP\\Integrations\\WPStatistics' ) ) ? 'manage_options' : \Royal_MCP\Integrations\WPStatistics::cap();
+		}
 		if ( strpos( $tool_name, 'wpal_' ) === 0 ) return 'manage_options';
 		if ( strpos( $tool_name, 'snippets_' ) === 0 ) {
 			if ( function_exists( '\Code_Snippets\code_snippets' ) ) {

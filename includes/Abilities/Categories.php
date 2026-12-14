@@ -248,6 +248,26 @@ class Categories {
 				'label'       => __( 'Royal MCP: Simple History', 'royal-mcp' ),
 				'description' => __( 'Simple History activity log, single events and summaries.', 'royal-mcp' ),
 			),
+			'disable-comments' => array(
+				'label'       => __( 'Royal MCP: Disable Comments', 'royal-mcp' ),
+				'description' => __( 'Disable Comments: where comments are switched off and the plugin settings; switch comments off everywhere, on chosen post types, or back on, with undo.', 'royal-mcp' ),
+			),
+			'wp-statistics' => array(
+				'label'       => __( 'Royal MCP: WP Statistics', 'royal-mcp' ),
+				'description' => __( 'WP Statistics traffic totals: visitors and views, top pages, traffic sources and visitors online now, as totals only.', 'royal-mcp' ),
+			),
+			'easywpsmtp' => array(
+				'label'       => __( 'Royal MCP: Easy WP SMTP', 'royal-mcp' ),
+				'description' => __( 'Easy WP SMTP sending status and last error, a rate-limited test email, and email log availability.', 'royal-mcp' ),
+			),
+			'gosmtp' => array(
+				'label'       => __( 'Royal MCP: GoSMTP', 'royal-mcp' ),
+				'description' => __( 'GoSMTP connections, sender and backup connection, a rate-limited test email, and email log availability.', 'royal-mcp' ),
+			),
+			'postsmtp' => array(
+				'label'       => __( 'Royal MCP: Post SMTP', 'royal-mcp' ),
+				'description' => __( 'Post SMTP sending status, run mode and fallback, a rate-limited test email, and the email log with recipients masked.', 'royal-mcp' ),
+			),
 			'wp-activity-log' => array(
 				'label'       => __( 'Royal MCP: WP Activity Log', 'royal-mcp' ),
 				'description' => __( 'WP Activity Log events, single events and summaries.', 'royal-mcp' ),

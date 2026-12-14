@@ -4,19 +4,21 @@ Donate link: https://www.royalplugins.com
 Tags: mcp, ai, claude, chatgpt, elementor
 Requires at least: 5.8
 Tested up to: 7.2
-Stable tag: 2.0.5
+Stable tag: 2.0.6
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Preview-On-WordPress-Playground: yes
 
-Connect Claude, ChatGPT or any AI app to WordPress. Drafts only mode, access levels per app and a 72-hour undo. 510+ tools, self-hosted.
+Connect Claude, ChatGPT or any AI app to WordPress. Drafts only mode, access levels per app and a 72-hour undo. 530+ tools, self-hosted.
 
 == Description ==
 
-**Let Claude, ChatGPT or any AI Agent work on your WordPress site, while you decide what it may touch. Free and 100% self-hosted. 510+ MCP tools.**
+**Let Claude, ChatGPT or any AI Agent work on your WordPress site, while you decide what it may touch. Free and 100% self-hosted. 530+ MCP tools.**
 
 [Royal MCP](https://royalplugins.com/royal-mcp/) is a free WordPress MCP plugin. It turns your site into an MCP server, so the AI app you already use can write and edit posts, update products, fill in SEO fields and edit Elementor or Divi pages when you ask it to. You choose how far each app can go, you can see what it changed, and tracked changes can be undone for 72 hours.
+
+Royal MCP has 530+ MCP tools: 147 for WordPress and 387 across 74 plugins, including WooCommerce, Advanced Custom Fields, Yoast SEO, Rank Math, Wordfence and WPForms. Your AI only sees the tools for plugins you run, the full list is further down this page.
 
 = You stay in control =
 
@@ -27,15 +29,11 @@ Connect Claude, ChatGPT or any AI app to WordPress. Drafts only mode, access lev
 * **Risky tools start off** - affiliate payouts, mail sends and bulk store changes stay off on new sites until you switch them on under Royal MCP → Safety → What AI clients may do.
 * **No middleman** - no relay server, no account, no telemetry and no license check. Your AI app talks to your site directly.
 
-= New in 2.0 =
+= Dashboard, site context and Connection Doctor =
 
-* **Dashboard** - your MCP address with connect steps, what is connected, what AI clients changed lately and which Royal plugins are on the site.
-* **Context** - write down what your site is for, its tone and what to leave alone. Every connected AI client gets it when it connects.
-* **Skills** - switch on a playbook for Elementor, Divi, WooCommerce or SiteVault and connected AI clients read it before that kind of work. Nothing to download.
-* **A shorter tool list** - tools for plugins that are not active on your site are left out, so the AI sees only what it can use.
-* **100 more tools** - plugin and theme management, launch and maintenance reports, page checks, theme colours and fonts, and new plugin integrations.
-* **Safer setting changes** - an AI client can change one part of a plugin setting, and a change that would overwrite a hidden value is refused.
-* **Clearer tools** - every tool has a plain title, long lists come in pages, and dates include their time zone.
+* **Dashboard** - your MCP address with connect steps, what is connected and what AI apps changed lately.
+* **Context and Skills** - tell every AI app what your site is for and what to leave alone, and switch on playbooks for Elementor, Divi, WooCommerce or SiteVault.
+* **Connection Doctor** - follows the sign-in path an AI app takes, checks your host's speed, security plugins and security keys, names any plugin that answers in place of Royal MCP and tells you how to fix it.
 
 = What you can ask for =
 
@@ -46,8 +44,6 @@ Connect Claude, ChatGPT or any AI app to WordPress. Drafts only mode, access lev
 * "Change the phone number on every Elementor page that shows the old one."
 * "Why did the site throw a PHP error this morning?"
 * "Show me what you changed today, then undo the last one."
-
-Royal MCP has 510+ MCP tools: 147 for WordPress itself and 370 across 69 plugins, including WooCommerce, Elementor, Divi, Advanced Custom Fields and Yoast SEO. Your AI only sees the tools for plugins you actually run. The full list is further down this page.
 
 = Connect Claude to WordPress =
 
@@ -81,7 +77,7 @@ https://youtu.be/iTZU8h3Tx-s
 
 = Plugins with dedicated MCP tools =
 
-69 plugins have their own tools. Each one is listed below with what your AI can do in it.
+74 plugins have their own tools. Each one is listed below with what your AI can do in it.
 
 **Not seeing yours?** The core tools still cover most work: posts on any custom post type, custom fields (ACF included, even without its own tools), menus, options and comments. The shared SEO tools also work with Rank Math, AIOSEO, SEOPress and SEObolt. Ask for a new integration on the [support forum](https://wordpress.org/support/plugin/royal-mcp/).
 
@@ -95,23 +91,26 @@ Connect once, then work on your site from whichever AI app you prefer, and switc
 * **Local models** - LM Studio and other local MCP clients, so prompts and site data can stay on your own machine.
 * **Scripts and agent frameworks** - any MCP-compatible framework, or plain HTTP with `Authorization: Bearer <key>`.
 
+= Built on the WordPress Abilities API =
+
+* **Every tool is a WordPress ability** - on WordPress 6.9 and later, so the WordPress MCP Adapter and other ability-aware apps can use them with the same permission checks.
+* **Other plugins' abilities, on your terms** - turn on a plugin's abilities, or single ones, under Royal MCP → Plugin Abilities and your AI can call them through Royal MCP. They follow your read-only, drafts-only and access-level settings, and stay off until you turn them on.
+* **One switch** - switching Royal MCP off stops its abilities on every route.
+
 = Built to work alongside other MCP tools =
 
-Royal MCP runs next to the MCP tools other plugins ship, and it checks for conflicts so you do not have to.
+Royal MCP runs next to the MCP tools other plugins ship and never switches them off.
 
-* **Elementor MCP** - when Elementor's own MCP is on, Royal MCP tells your AI to use Elementor's builder for new layouts and Royal MCP's Elementor tools for edits to the pages you already have.
+* **Elementor MCP** - your AI uses Elementor's builder for new layouts and Royal MCP's tools to edit the pages you already have.
 * **WooCommerce and the WordPress MCP Adapter** - their abilities keep working, and Royal MCP adds coupons, variations, attributes, customers and store stats.
 * **Conflict check** - the Dashboard warns you when another MCP plugin is active (AI Engine, Easy MCP AI, miniOrange Secure MCP Server and others), because an AI app may connect to it instead.
-* **Sign-in check** - Connection Doctor follows the sign-in path an AI app takes, names any plugin that answers in place of Royal MCP and tells you how to fix it.
-* **Coexistence report** - ask your AI for the coexistence report to see what else on the site speaks MCP and which plugin answers the addresses AI apps and crawlers read, such as llms.txt and robots.txt.
-
-Royal MCP answers on its own endpoint and never switches off another plugin's tools.
+* **Coexistence report** - ask your AI which plugins on the site speak MCP and which one answers llms.txt and robots.txt.
 
 = See what AI agents do to your site =
 
 The free [Royal AI Firewall](https://wordpress.org/plugins/royal-ai-firewall/) companion shows every AI agent hitting your site at the HTTP layer (training crawlers, retrieval bots, AI search engines), not just the ones connected through Royal MCP. Install both for a unified view across MCP tool calls and HTTP-layer bot hits.
 
-= 147 Core Tools + 370 Integration Tools =
+= 147 Core Tools + 387 Integration Tools =
 
 **WordPress Core (147 tools):**
 
@@ -161,10 +160,12 @@ When one of these plugins is active, its tools register automatically. Every too
 * **MailPoet** - lists, subscribers, drafts, stats and scheduled sends confirmed with the exact recipient count
 * **Mailchimp for WP** - audiences, forms and which audiences a form adds people to, with undo
 * **WP Mail SMTP** and **FluentSMTP** - mailer status, last error and a test email
+* **Easy WP SMTP**, **GoSMTP** and **Post SMTP** - mailer status, last error, a test email and Post SMTP's email log
 * **Wordfence** and **Solid Security** - security status, scan results, blocked IPs, block an IP
 * **Limit Login Attempts Reloaded**, **Loginizer** and **All-In-One Security** - login protection status, lockouts and failed logins, unlock or block an address
 * **SiteGround Security**, **Sucuri Security** and **SiteGuard** - security status, lockouts, blocked addresses and login history
 * **Simple History** and **WP Activity Log** - read the activity log, single events and summaries
+* **Disable Comments** - where comments are switched off and the plugin settings; switch comments off everywhere, on chosen post types or back on, with dry run and undo
 * **Really Simple Security** - SSL, hardening and vulnerability status
 * **Akismet** - spam status, check pending comments, spam stats
 * **Jetpack** - site stats and modules
@@ -175,6 +176,7 @@ When one of these plugins is active, its tools register automatically. Every too
 * **WP Rocket**, **WP Fastest Cache**, **SiteGround Speed Optimizer**, **Autoptimize**, **Redis Object Cache** and **Breeze** - cache status, clear everything or one page, WP Rocket preload
 * **Smush**, **EWWW Image Optimizer**, **Imagify** and **ShortPixel** - image optimisation status
 * **MonsterInsights** - traffic overview, top pages, sources and search queries
+* **WP Statistics** - visitors and views, top pages, traffic sources and visitors online now, as totals only
 * **Redirection** - list, create, update and export redirects
 * **Relevanssi** - search, index status, reindexing, synonyms and stopwords
 * **TablePress** - read, create, edit, copy and export tables
@@ -198,17 +200,7 @@ When one of these plugins is active, its tools register automatically. Every too
 
 = MCP Spec Compliance =
 
-Royal MCP implements the [MCP Streamable HTTP transport](https://modelcontextprotocol.io/specification/) across every published spec revision — [2024-11-05](https://modelcontextprotocol.io/specification/2024-11-05/), [2025-06-18](https://modelcontextprotocol.io/specification/2025-06-18/), [2025-11-25](https://modelcontextprotocol.io/specification/2025-11-25/), and [2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28/) — negotiated on the initialize handshake so every client gets the wire behavior it expects:
-
-* Single `/mcp` endpoint for all JSON-RPC communication
-* POST for client messages, GET for server-sent events, DELETE for session termination
-* Stateless per-request transport — sessions still supported for backwards compatibility but not required
-* Cryptographically secure session IDs with transient-based storage when clients do use them
-* Origin header validation to prevent DNS rebinding attacks
-* Proper CORS handling for browser-based MCP clients
-* W3C WebMCP browser-agent standard supported on the server side
-* Machine-readable Agent Readiness signals published at the standard well-known paths
-* RFC 8288 Link headers on every MCP response pointing agent runtimes at the discovery documents
+Royal MCP implements the [MCP Streamable HTTP transport](https://modelcontextprotocol.io/specification/) for every published spec revision, from 2024-11-05 to 2026-07-28, negotiated per client. It also supports the W3C WebMCP standard and publishes Agent Readiness signals.
 
 == External Services ==
 
@@ -246,7 +238,7 @@ Security. Many MCP servers have no authentication at all. Royal MCP requires sig
 
 = Does Royal MCP duplicate what WordPress core now does? =
 
-No. WordPress 6.9 added the Abilities API (a primitive for registering AI-callable functions), and the `wordpress/mcp-adapter` package bridges abilities to the MCP protocol. Royal MCP is a full MCP server with the security layer, connector flows, and plugin integrations the bare primitive does not include: enforced API key auth, OAuth 2.1 for Claude Desktop, per-IP rate limiting, audit logging, sensitive-data redaction, 147 ready-to-use WordPress core tools, and 370 integration tools for WooCommerce, GuardPress, Royal AI Firewall, SiteVault, ForgeCache, Royal Ledger, Royal Links, Elementor, Divi, ACF, Yoast SEO, UpdraftPlus, WPForms, Ninja Forms, Fluent Forms, Redirection, Solid Security, Wordfence, Contact Form 7, MailPoet, Mailchimp for WP, FluentSMTP, JetEngine, Relevanssi, MonsterInsights, W3 Total Cache, LiteSpeed Cache, WP Rocket, WP Fastest Cache, SiteGround Speed Optimizer, Autoptimize, Redis Object Cache, Breeze, Duplicator, BuddyPress, TablePress, Code Snippets, WPCode, Complianz, CookieYes, Cookie Notice, Custom Post Type UI, SiteGround Security, Sucuri Security, SiteGuard, Contact Form 7 Database Addon, MetForm, SureForms, Simple History, and WP Activity Log.
+No. WordPress 6.9 added the Abilities API (a primitive for registering AI-callable functions), and the `wordpress/mcp-adapter` package bridges abilities to the MCP protocol. Royal MCP is a full MCP server with the security layer, connector flows, and plugin integrations the bare primitive does not include: enforced API key auth, OAuth 2.1 for Claude Desktop, per-IP rate limiting, audit logging, sensitive-data redaction, 147 ready-to-use WordPress core tools, and 387 integration tools for WooCommerce, GuardPress, Royal AI Firewall, SiteVault, ForgeCache, Royal Ledger, Royal Links, Elementor, Divi, ACF, Yoast SEO, UpdraftPlus, WPForms, Ninja Forms, Fluent Forms, Redirection, Solid Security, Wordfence, Contact Form 7, MailPoet, Mailchimp for WP, FluentSMTP, JetEngine, Relevanssi, MonsterInsights, W3 Total Cache, LiteSpeed Cache, WP Rocket, WP Fastest Cache, SiteGround Speed Optimizer, Autoptimize, Redis Object Cache, Breeze, Duplicator, BuddyPress, TablePress, Code Snippets, WPCode, Complianz, CookieYes, Cookie Notice, Custom Post Type UI, SiteGround Security, Sucuri Security, SiteGuard, Contact Form 7 Database Addon, MetForm, SureForms, Simple History, WP Activity Log, Disable Comments, WP Statistics, Easy WP SMTP, GoSMTP, and Post SMTP.
 
 = Does Royal MCP work with WooCommerce? =
 
@@ -372,6 +364,15 @@ Every authenticated MCP request is logged to the Royal MCP activity log with tim
 18. Royal MCP tool list in ChatGPT after connection
 
 == Changelog ==
+
+= 2.0.6 =
+* New: Disable Comments and WP Statistics tools show where comments are off, switch them off or back on with undo, and read traffic totals, top pages, traffic sources and visitors online now.
+* New: Easy WP SMTP, GoSMTP and Post SMTP tools show mailer status and the last error, send a test email and read Post SMTP's email log.
+* New: The Dashboard links to the guide for adding your own plugin's tools.
+* Enhancement: Undoing a permanent delete restores custom fields one by one and lists any it left alone.
+* Enhancement: The connection health check now says why a connection is read-only or limited to drafts.
+* Fix: Undo of a deleted coupon keeps its description text exactly as it was.
+* Fix: Elementor text replacement no longer saves the page when nothing matched.
 
 = 2.0.5 =
 * New: SiteGround Security, Sucuri Security and SiteGuard tools show security status, lockouts and login history.

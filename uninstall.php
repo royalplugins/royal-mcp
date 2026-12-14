@@ -67,6 +67,8 @@ function royal_mcp_uninstall_site() {
     delete_option('royal_mcp_wpmailsmtp_test_lock');
     delete_option('royal_mcp_fluentsmtp_test_sends');
     delete_option('royal_mcp_fluentsmtp_test_lock');
+    delete_option('royal_mcp_mail_test_sends');
+    delete_option('royal_mcp_mail_test_lock');
     delete_option('royal_mcp_mc4wp_refresh_at');
     delete_option('royal_mcp_mc4wp_refresh_lock');
     delete_option('royal_mcp_akismet_recheck_lock');

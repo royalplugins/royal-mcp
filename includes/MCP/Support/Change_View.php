@@ -59,7 +59,7 @@ class Change_View {
 	}
 
 	/** Snapshot fields never shown: commenter contact and device details. */
-	const HIDDEN_FIELDS = [ 'comment_author_email', 'comment_author_IP', 'comment_agent' ];
+	const HIDDEN_FIELDS = [ 'comment_author_email', 'comment_author_IP', 'comment_agent', 'meta_encoding' ];
 
 	/** Ops whose undo refuses when the object changed after the tracked write. */
 	const DRIFT_CHECKED = [
@@ -71,7 +71,7 @@ class Change_View {
 		'tablepress_update_cells', 'tablepress_create_table', 'tablepress_copy_table', 'snippets_update_metadata',
 		'complianz_update_banner_text', 'complianz_update_cookie_description',
 		'cookieyes_update_banner_text', 'cookieyes_update_cookie_description', 'cookieyes_update_category_description',
-		'cookie_notice_update_banner_text',
+		'cookie_notice_update_banner_text', 'disable_comments_set_mode',
 		'cptui_register_post_type', 'cptui_register_taxonomy', 'cptui_update_post_type_labels', 'cptui_update_taxonomy_labels',
 		'redirection_create_redirect', 'redirection_update_redirect',
 		'relevanssi_reindex_post', 'relevanssi_update_synonyms', 'relevanssi_add_stopword',
@@ -244,6 +244,7 @@ class Change_View {
 			case 'cookieyes_update_banner_text':
 			case 'cookieyes_update_cookie_description':
 			case 'cookieyes_update_category_description':
+			case 'disable_comments_set_mode':
 			case 'cptui_register_post_type':
 			case 'cptui_register_taxonomy':
 			case 'cptui_update_post_type_labels':

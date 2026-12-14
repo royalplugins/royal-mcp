@@ -57,7 +57,7 @@ Royal MCP answers on its own endpoint and never switches off another plugin's to
 
 ## Capabilities
 
-455 tools: 147 core tools that are always available, plus 308 integration tools across 60 plugins that load only when the matching plugin is active. Your AI only sees the tools for plugins you actually run.
+534 tools: 147 core tools that are always available, plus 387 integration tools across 74 plugins that load only when the matching plugin is active. Your AI only sees the tools for plugins you actually run.
 
 ### WordPress core (147 tools)
 
@@ -77,7 +77,7 @@ Royal MCP answers on its own endpoint and never switches off another plugin's to
 - **Plugins and themes** - Every installed plugin, including must-use plugins and drop-ins, with versions, active status and last-modified dates; installed themes
 - **Diagnostics** - Site status (WordPress, PHP, MySQL, plugins, themes and cron in one call), PHP error-log tail, a record of PHP fatal errors kept by Royal MCP (credentials hidden), cron schedule, and `royal_mcp_connection_health`
 
-### Plugin integrations (308 tools)
+### Plugin integrations (387 tools)
 
 | Plugin | Tools | What's covered |
 |---|---|---|
@@ -88,40 +88,70 @@ Royal MCP answers on its own endpoint and never switches off another plugin's to
 | GuardPress | 12 | Security score and summary, vulnerability scans, hardening, malware and file-integrity results, failed logins, blocked IPs, block an IP |
 | MailPoet | 12 | Lists, subscribers, newsletter drafts, test sends and stats; schedule a send confirmed with the exact recipient count |
 | SiteVault | 11 | Start backups, monitor progress, list backups and schedules, backup health, check that a backup file opens |
-| Divi | 9 | Format detection (Divi 4 or Divi 5), page outline, layout validation, library list and read, find and replace, clone, image swap, apply a library item |
-| Wordfence | 8 | Security status, firewall mode and scan findings, blocked IPs, block or unblock an IP, failed logins, blocked requests, start a scan |
+| All-In-One Security | 10 | Security status, locked and blocked IPs, failed logins, audit log, file changes, firewall settings; unlock, block or unblock an IP |
+| JetEngine | 10 | Post types, meta boxes and custom content types; read and update post fields and content-type items; relations and related items |
+| Divi | 8 | Format detection (Divi 4 or Divi 5), page outline, library list and read, find and replace, clone, image swap, apply a library item |
 | Royal AI Firewall | 8 | Dashboard stats, recent bot hits, per-bot policies (allow, block, log-only, rate-limit, paywall), several bots at once with a preview and one undo, daily rollups |
-| Relevanssi | 7 | Ranked search, index status, search totals, reindex a post, synonyms and stopwords with undo |
+| Wordfence | 8 | Security status, firewall mode and scan findings, blocked IPs, block or unblock an IP, failed logins, blocked requests, start a scan |
 | Complianz | 7 | Consent setup status, cookies, services, banner texts and legal documents; change banner texts and cookie descriptions, with undo |
-| TablePress | 6 | List, read, create, copy and export tables, change cells, with undo |
+| CookieYes | 7 | Consent status, banner, cookies and categories; change banner text and cookie or category descriptions |
+| Loginizer | 7 | Security status, failed logins, lockouts, IP ranges, check an IP, block an IP, clear a lockout |
+| Relevanssi | 7 | Ranked search, index status, search totals, reindex a post, synonyms and stopwords with undo |
+| Custom Post Type UI | 6 | List post types and taxonomies, register new ones, change their labels |
 | FormForge | 6 | Forms, entries, entry counts and analytics; duplicate a form or create one from a template |
-| Yoast SEO | 5 | Meta read and write, JSON-LD schema graph, indexed internal links, Premium redirects |
-| Redirection | 5 | List, create and update redirects; list groups; export |
+| Limit Login Attempts Reloaded | 6 | Status, lockouts and lockout log, allow and deny lists, check an IP, unlock an IP |
+| TablePress | 6 | List, read, create, copy and export tables, change cells, with undo |
 | Code Snippets | 5 | List and read snippets (credentials in code are masked), recent deactivations, deactivate a snippet, edit its name, description and tags |
-| Ninja Forms | 5 | Forms and entries, personal details hidden by default |
 | Fluent Forms | 5 | Forms and entries, personal details hidden by default |
+| Forminator | 5 | Forms and entries, personal details hidden by default |
+| Ninja Forms | 5 | Forms and entries, personal details hidden by default |
+| Redirection | 5 | List, create and update redirects; list groups; export |
+| SiteGround Security | 5 | Security status, lockouts, blocked IPs, activity log, login allowlist |
+| Sucuri Security | 5 | Status, failed and last logins, audit log, trusted IPs |
+| WP Activity Log | 5 | Activity log, single events, summaries and event types |
+| WP Statistics | 5 | Status, traffic summary, top pages, traffic sources, visitors online now |
+| Yoast SEO | 5 | Meta read and write, JSON-LD schema graph, indexed internal links, Premium redirects |
+| All-in-One WP Migration, WPvivid, BackWPup, Jetpack Backup | 4 | When the last backup ran and whether it finished (1 tool each) |
+| BuddyPress | 4 | Members, a member profile, groups, activity feed (BuddyBoss Platform too) |
+| Contact Form CFDB7 | 4 | Forms and entries, personal details hidden by default |
+| Cookie Notice & Compliance | 4 | Consent status, banner and categories; change banner text |
+| ForgeCache | 4 | Cache stats, clear cache, purge a URL, real-user Core Web Vitals |
+| LiteSpeed Cache | 4 | Cache status and settings, purge everything or specific pages |
+| Mailchimp for WP | 4 | Status, audiences and forms; change which lists a form signs people up to |
+| MetForm | 4 | Forms and entries, personal details hidden by default |
+| MonsterInsights | 4 | Analytics overview, top pages, traffic sources, top Search Console queries |
 | Royal Ledger | 4 | Software costs, renewal dates, license keys (values never exposed) |
 | Royal Links | 4 | Branded short links, click stats, most-clicked links |
-| UpdraftPlus | 4 | Backup history, per-backup status, start a backup, schedule |
-| WPForms | 4 | Forms, a form's fields, entries (WPForms Pro) |
+| Simple History | 4 | Activity log, single events, summaries and status |
 | Solid Security | 4 | Security status, locked-out IPs, security log, ban an IP |
-| MonsterInsights | 4 | Analytics overview, top pages, traffic sources, top Search Console queries |
-| BuddyPress | 4 | Members, a member profile, groups, activity feed (BuddyBoss Platform too) |
-| LiteSpeed Cache | 4 | Cache status and settings, purge everything or specific pages |
-| ForgeCache | 4 | Cache stats, clear cache, purge a URL, real-user Core Web Vitals |
-| All-in-One WP Migration, WPvivid, BackWPup, Jetpack Backup | 4 | When the last backup ran and whether it finished (1 tool each) |
+| SureForms | 4 | Forms and entries, personal details hidden by default |
+| UpdraftPlus | 4 | Backup history, per-backup status, start a backup, schedule |
+| WP Rocket | 4 | Cache status, clear the cache, purge a URL, preload |
+| WPForms | 4 | Forms, a form's fields, entries (WPForms Pro) |
 | Akismet | 3 | Key and spam status, run Akismet's spam check on pending comments, spam stats |
-| Jetpack | 3 | Site stats, list modules, switch a module on or off with undo (protection and sign-in modules need a confirm) |
-| WP Mail SMTP | 3 | Mailer status and last error, send a test email (5 an hour), email log where the plugin keeps one |
+| Breeze | 3 | Cache status, clear the cache, purge a URL |
 | Contact Form 7 | 3 | Forms, a form's fields, submissions (with Flamingo), personal details hidden by default |
-| W3 Total Cache | 3 | Cache configuration, purge (all, by URL or by post), usage statistics |
+| Disable Comments | 3 | Where comments are off, settings, switch comments off or back on with undo |
 | Duplicator | 3 | Migration packages, package status, installer URL |
+| Easy WP SMTP | 3 | Mailer status and last error, send a test email (5 an hour), email log |
+| GoSMTP | 3 | Mailer status and last error, send a test email (5 an hour), email log |
+| Jetpack | 3 | Site stats, list modules, switch a module on or off with undo (protection and sign-in modules need a confirm) |
+| Post SMTP | 3 | Mailer status and last error, send a test email (5 an hour), email log |
+| SiteGround Speed Optimizer | 3 | Cache status, clear the cache, purge a URL |
+| SiteGuard | 3 | Status, lockouts, login history |
+| W3 Total Cache | 3 | Cache configuration, purge (all, by URL or by post), usage statistics |
+| WP Fastest Cache | 3 | Cache status, clear the cache, purge a URL |
+| WP Mail SMTP | 3 | Mailer status and last error, send a test email (5 an hour), email log where the plugin keeps one |
 | WPCode | 3 | Read only: snippets, a snippet (credentials masked), its status and last error |
-| WP-Optimize | 2 | Page cache status, purge the whole cache or listed pages |
-| Really Simple Security | 2 | SSL, hardening and certificate status, stored vulnerability results |
+| Autoptimize | 2 | Cache status, clear the cache |
+| FluentSMTP | 2 | Mailer status, send a test email (5 an hour) |
 | Rank Math | 2 | A post's SEO score, the 404 log |
+| Really Simple Security | 2 | SSL, hardening and certificate status, stored vulnerability results |
+| Redis Object Cache | 2 | Object cache status, flush the cache |
+| WP-Optimize | 2 | Page cache status, purge the whole cache or listed pages |
 | SEObolt | 1 | Search performance |
 | Smush, EWWW Image Optimizer, Imagify, ShortPixel | 1 | Optimised and unoptimised images, space saved, auto-optimise and bulk-run state |
+| Spectra | 1 | Global styles |
 
 Not seeing your plugin? The core tools still cover posts on any custom post type, any plugin's custom fields through post meta, and any plugin's comments. Request an integration on the [WordPress.org support forum](https://wordpress.org/support/plugin/royal-mcp/). If you build that plugin, you can [add its tools to Royal MCP yourself](https://royalplugins.com/support/royal-mcp/add-your-plugin-tools/) or [partner with us](CONTRIBUTING.md#integrate-your-plugin).
 
@@ -220,7 +250,7 @@ Found a security issue? Report it privately through [royalplugins.com/contact](h
 
 ## Royal MCP Pro
 
-**Royal MCP gives one site owner a safe AI connection. [Royal MCP Pro](https://royalplugins.com/royal-mcp-pro/) is for running AI across real client work:** 560+ tools, bulk operations across many pages and products, deeper Elementor, Divi, WooCommerce and ACF authoring, cross-plugin workflows that run a whole job in one call, and a full audit trail.
+**Royal MCP gives one site owner a safe AI connection. [Royal MCP Pro](https://royalplugins.com/royal-mcp-pro/) is for running AI across real client work:** 690+ tools, bulk operations across many pages and products, deeper Elementor, Divi, WooCommerce and ACF authoring, cross-plugin workflows that run a whole job in one call, and a full audit trail.
 
 Pro is one plugin that includes everything in Royal MCP; tools new in Royal MCP 2.0 come to Pro in its next update. When Pro is active, you run Pro on its own.
 
@@ -281,7 +311,7 @@ Royal MCP works with the rest of the Royal Plugins family. Each one adds its own
 
 | Plugin | What it does |
 |---|---|
-| [Royal MCP Pro](https://royalplugins.com/royal-mcp-pro/) | 560+ tools for agencies: bulk operations, deep builder and store authoring, audit log |
+| [Royal MCP Pro](https://royalplugins.com/royal-mcp-pro/) | 690+ tools for agencies: bulk operations, deep builder and store authoring, audit log |
 | [GuardPress](https://royalplugins.com/guardpress/) | Security: firewall, malware scanner, 2FA, login protection, activity log |
 | [SiteVault](https://royalplugins.com/sitevault/) | Automated backups, staging, encryption, migration ([free version](https://wordpress.org/plugins/sitevault-backup-restore-migration/)) |
 | [ForgeCache](https://royalplugins.com/forgecache/) | Page caching, CSS and JS optimization, lazy loading, CDN, Core Web Vitals |

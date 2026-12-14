@@ -129,9 +129,8 @@ class Divi {
 	/**
 	 * Detect the Divi format of a post.
 	 *
-	 * Delegates to Divi_Safety::get_post_builder_version: Divi's own
-	 * `_et_builder_version` stamp decides when it is there, then the shape of
-	 * the content, then the older stamp. Never inferred from the active theme
+	 * Delegates to Divi_Safety::get_post_builder_version: the markup the page
+	 * holds decides; Divi's version stamp is used only for an empty page. Never inferred from the active theme
 	 * version: a theme can be updated many times without a post being saved
 	 * again.
 	 *

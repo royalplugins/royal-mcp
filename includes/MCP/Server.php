@@ -78,6 +78,11 @@ use Royal_MCP\Integrations\CFDB7 as CFDB7Integration;
 use Royal_MCP\Integrations\MetForm as MetFormIntegration;
 use Royal_MCP\Integrations\SureForms as SureFormsIntegration;
 use Royal_MCP\Integrations\SimpleHistory as SimpleHistoryIntegration;
+use Royal_MCP\Integrations\DisableComments as DisableCommentsIntegration;
+use Royal_MCP\Integrations\WPStatistics as WPStatisticsIntegration;
+use Royal_MCP\Integrations\EasyWPSMTP as EasyWPSMTPIntegration;
+use Royal_MCP\Integrations\GoSMTP as GoSMTPIntegration;
+use Royal_MCP\Integrations\PostSMTP as PostSMTPIntegration;
 use Royal_MCP\Integrations\WPActivityLog as WPActivityLogIntegration;
 use Royal_MCP\Integrations\Elementor_Coexistence;
 
@@ -327,6 +332,7 @@ class Server {
     /** Write tools whose dry run is known to change nothing: with dry_run true they count as reads. */
     const DRY_RUN_READS = [ 'wp_replace_in_post', 'wp_replace_in_page', 'elementor_replace_text', 'elementor_rebuild_post_content_bulk',
         'cookieyes_update_banner_text', 'cookieyes_update_cookie_description', 'cookieyes_update_category_description', 'cookie_notice_update_banner_text',
+        'disable_comments_set_mode',
         'cptui_register_post_type', 'cptui_register_taxonomy', 'cptui_update_post_type_labels', 'cptui_update_taxonomy_labels',
     ];
 
@@ -505,6 +511,12 @@ class Server {
         'complianz_status',
         'cookieyes_status',
         'cookie_notice_status',
+        'disable_comments_status',
+        'disable_comments_get_settings',
+        'wpstatistics_status',
+        'wpstatistics_top_pages',
+        'wpstatistics_traffic_sources',
+        'wpstatistics_online_now',
         'cookie_notice_get_banner',
         'cookie_notice_list_categories',
         'wp_security_triage',
@@ -1007,7 +1019,7 @@ class Server {
         'jetengine_' => 'JetEngine', 'fluentsmtp_' => 'FluentSMTP', 'mc4wp_' => 'Mailchimp for WP',
         'wprocket_' => 'WP Rocket', 'wpfc_' => 'WP Fastest Cache', 'sgo_' => 'SiteGround Speed Optimizer', 'autoptimize_' => 'Autoptimize',
         'redis_' => 'Redis Object Cache', 'breeze_' => 'Breeze',
-        'cookieyes_' => 'CookieYes', 'cookie_notice_' => 'Cookie Notice', 'cptui_' => 'Custom Post Type UI',
+        'cookieyes_' => 'CookieYes', 'cookie_notice_' => 'Cookie Notice', 'disable_comments_' => 'Disable Comments', 'wpstatistics_' => 'WP Statistics', 'easywpsmtp_' => 'Easy WP SMTP', 'gosmtp_' => 'GoSMTP', 'postsmtp_' => 'Post SMTP', 'cptui_' => 'Custom Post Type UI',
         'royal_mcp_' => '', 'mcp_' => '', 'wp_' => '',
     ];
 
@@ -3191,6 +3203,11 @@ class Server {
         $tools = array_merge( $tools, MetFormIntegration::get_tools() );
         $tools = array_merge( $tools, SureFormsIntegration::get_tools() );
         $tools = array_merge( $tools, SimpleHistoryIntegration::get_tools() );
+        $tools = array_merge( $tools, DisableCommentsIntegration::get_tools() );
+        $tools = array_merge( $tools, WPStatisticsIntegration::get_tools() );
+        $tools = array_merge( $tools, EasyWPSMTPIntegration::get_tools() );
+        $tools = array_merge( $tools, GoSMTPIntegration::get_tools() );
+        $tools = array_merge( $tools, PostSMTPIntegration::get_tools() );
         $tools = array_merge( $tools, WPActivityLogIntegration::get_tools() );
         $tools = array_merge( $tools, W3TCIntegration::get_tools() );
         $tools = array_merge( $tools, WPRocketIntegration::get_tools() );
@@ -4880,6 +4897,11 @@ class Server {
             'metform_' => [ 'MetForm', [ MetFormIntegration::class, 'is_available' ] ],
             'sureforms_' => [ 'SureForms', [ SureFormsIntegration::class, 'is_available' ] ],
             'simplehistory_' => [ 'Simple History', [ SimpleHistoryIntegration::class, 'is_available' ] ],
+            'disable_comments_' => [ 'Disable Comments', [ DisableCommentsIntegration::class, 'is_available' ] ],
+            'wpstatistics_' => [ 'WP Statistics', [ WPStatisticsIntegration::class, 'is_available' ] ],
+            'easywpsmtp_'          => [ 'Easy WP SMTP', [ EasyWPSMTPIntegration::class, 'is_available' ] ],
+            'gosmtp_'              => [ 'GoSMTP', [ GoSMTPIntegration::class, 'is_available' ] ],
+            'postsmtp_'            => [ 'Post SMTP', [ PostSMTPIntegration::class, 'is_available' ] ],
             'wpal_' => [ 'WP Activity Log', [ WPActivityLogIntegration::class, 'is_available' ] ],
             'sv_get_restore_status' => [ 'SiteVault Pro', [ \Royal_MCP\Integrations\SiteVaultHealth::class, 'has_background_restores' ] ],
             'spectra_get_global_styles' => [ 'Spectra', [ \Royal_MCP\MCP\Support\Theme_Design::class, 'spectra_active' ] ],
@@ -5184,10 +5206,13 @@ class Server {
      * @return array
      */
     private function connection_health_data() {
+        $access = $this->connection_access_level();
         $data = [
             'route'          => rest_url('royal-mcp/v1/mcp'),
             'auth_method'    => $this->request_auth_method ?? 'unauthenticated',
-            'access_level'   => $this->connection_access_level()[0],
+            'access_level'   => $access[0],
+            // Why the connection is limited, in the words a refusal uses; null at full access.
+            'access_reason'  => 'full' === $access[0] || '' === (string) $access[1] ? null : (string) $access[1] . ' ' . $access[0] . '.',
             'relay'          => null,
             'token_ttl'      => $this->request_token_ttl,
             'session_id'     => $this->request_session_id,
@@ -5281,10 +5306,7 @@ class Server {
             $dp_meta_raw = get_post_meta($dp_pid);  // [key => [val, val, ...]]
             $dp_meta = [];
             foreach ($dp_meta_raw as $mk => $mvals) {
-                // meta values come back serialized-string from get_post_meta;
-                // maybe_unserialize each one so add_post_meta on restore
-                // stores them the same shape as before.
-                $dp_meta[$mk] = array_map('maybe_unserialize', (array) $mvals);
+                $dp_meta[$mk] = array_map([self::class, 'snapshot_meta_raw'], (array) $mvals);
             }
             // Term relationships per taxonomy the post_type supports.
             $dp_taxonomies = get_object_taxonomies($dp_existing->post_type);
@@ -5312,6 +5334,7 @@ class Server {
                 'post_date_gmt'  => (string) $dp_existing->post_date_gmt,
                 'post_mime_type' => (string) $dp_existing->post_mime_type,
                 'meta'           => $dp_meta,
+                'meta_encoding'  => 'raw',
                 'terms'          => $dp_terms,
             ];
         }
@@ -5526,7 +5549,7 @@ class Server {
             'wp_get_term', 'wp_get_theme_mod', 'wp_get_widget',
             'relevanssi_get_index_status', 'relevanssi_list_top_searches', 'relevanssi_list_zero_hit_searches', 'relevanssi_update_synonyms', 'relevanssi_add_stopword',
             'akismet_get_status', 'wpmailsmtp_get_status', 'wpmailsmtp_get_email_log', 'rsssl_get_status', 'fluentsmtp_get_status', 'mc4wp_get_status',
-            'redis_get_cache_status', 'cookieyes_status', 'cookie_notice_status',
+            'redis_get_cache_status', 'cookieyes_status', 'cookie_notice_status', 'disable_comments_status', 'disable_comments_get_settings', 'wpstatistics_status', 'easywpsmtp_get_status', 'easywpsmtp_get_email_log', 'gosmtp_get_status', 'gosmtp_get_email_log', 'postsmtp_get_status', 'postsmtp_get_email_log',
             'sg_security_get_status', 'sg_security_get_login_allowlist', 'sg_security_get_activity_log', 'sucuri_get_status', 'siteguard_get_status', 'sucuri_get_failed_logins', 'sucuri_get_last_logins',
             'sucuri_get_audit_log', 'siteguard_get_login_history', 'siteguard_list_lockouts', 'simplehistory_list_events', 'simplehistory_get_event', 'wpal_list_events', 'wpal_get_event',
             'jetengine_get_post_fields', 'jetengine_update_post_fields', 'jetengine_list_cct_items', 'jetengine_get_cct_item', 'jetengine_update_cct_item',
@@ -6051,8 +6074,9 @@ class Server {
          * this hook for richer observability + risk-classification context.
          *
          * The payload NEVER contains raw argument values or raw result content —
-         * `tool_args_hash` (SHA-256 of sanitized args) enables dedupe / replay
-         * detection without leaking argument data; `response_size_bytes` is a
+         * `tool_args_hash` (HMAC-SHA-256 of sanitized args, keyed with a secret of
+         * this site) enables dedupe / replay detection on this site; it cannot be
+         * checked against guessed values off the site. `response_size_bytes` is a
          * length only, not a body.
          *
          * @param string $tool_name The MCP tool that was called.
@@ -6062,7 +6086,7 @@ class Server {
          *                          - error_class: string|null — exception class on failure
          *                          - latency_ms: int
          *                          - response_size_bytes: int
-         *                          - tool_args_hash: string — sha256 hex of sanitized args
+         *                          - tool_args_hash: string — keyed sha256 hex of sanitized args, stable per site
          *                          - arg_keys: string[] — argument keys (no values)
          *                          - is_destructive: bool — tool name matches destructive allowlist
          */
@@ -6080,7 +6104,7 @@ class Server {
         if ( is_array( $args ) ) {
             $args_encoded = wp_json_encode( $args );
             if ( is_string( $args_encoded ) ) {
-                $args_hash = hash( 'sha256', $args_encoded );
+                $args_hash = hash_hmac( 'sha256', $args_encoded, wp_salt( 'auth' ) . '|royal_mcp_tool_context' );
             }
         }
 
@@ -8182,6 +8206,9 @@ class Server {
                 $term_id = intval(self::required_arg($args, 'id'));
                 self::assert_term_taxonomy_editable($taxonomy);
                 // On a multilingual site the term is read and saved in its own language.
+                if (!\Royal_MCP\MCP\Support\Term_Language::allowed($term_id, $taxonomy, 'edit_term')) {
+                    throw new \Exception('You do not have permission to edit this term.');
+                }
                 $term_lang_guard = \Royal_MCP\MCP\Support\Term_Language::enter( $term_id, $taxonomy );
                 $term_obj = get_term($term_id, $taxonomy);
                 if (!$term_obj || is_wp_error($term_obj)) throw new \Exception('Term not found in taxonomy ' . esc_html($taxonomy));
@@ -8286,6 +8313,9 @@ class Server {
                 self::assert_term_taxonomy_editable($dt_tax);
                 $dt_tid = intval(self::required_arg($args, 'id'));
                 // On a multilingual site the term is read and saved in its own language.
+                if (!\Royal_MCP\MCP\Support\Term_Language::allowed($dt_tid, $dt_tax, 'delete_term')) {
+                    throw new \Exception('You do not have permission to delete this term.');
+                }
                 $term_lang_guard = \Royal_MCP\MCP\Support\Term_Language::enter( $dt_tid, $dt_tax );
                 $dt_term = get_term($dt_tid, $dt_tax);
                 if (!$dt_term || is_wp_error($dt_term)) throw new \Exception('Term not found in taxonomy ' . esc_html($dt_tax));
@@ -8300,7 +8330,7 @@ class Server {
                 $dt_meta_raw = get_term_meta( $dt_tid );  // [key => [val, val, ...]]
                 $dt_meta = [];
                 foreach ( $dt_meta_raw as $mk => $mvals ) {
-                    $dt_meta[ $mk ] = array_map( 'maybe_unserialize', (array) $mvals );
+                    $dt_meta[ $mk ] = array_map( [ self::class, 'snapshot_meta_raw' ], (array) $mvals );
                 }
                 $dt_objects = get_objects_in_term( $dt_tid, $dt_tax );
                 $dt_objects = is_wp_error( $dt_objects ) ? [] : array_values( array_unique( array_map( 'intval', (array) $dt_objects ) ) );
@@ -8325,6 +8355,7 @@ class Server {
                     'description' => (string) $dt_term->description,
                     'parent'      => (int)    $dt_term->parent,
                     'meta'        => $dt_meta,
+                    'meta_encoding' => 'raw',
                     'objects'     => $dt_relink_ids,
                     'sole'        => $dt_sole,
                     'children'    => $dt_children,
@@ -9981,6 +10012,7 @@ class Server {
                     return $ar_recent + [ 'reused_recent_result' => true ];
                 }
                 $ar_result = \Royal_MCP\MCP\Support\Agent_Readiness::run();
+                // The kept result is a cache that limits how often the check runs, so it is kept on read-only connections too.
                 \Royal_MCP\MCP\Support\Durable::set( 'royal_mcp_readiness_recent', $ar_result, 2 * MINUTE_IN_SECONDS );
                 // The dashboard copy is a write: skipped when the site or this connection is read-only.
                 if (!self::read_only_mode() && 'read-only' !== $this->connection_access_level()[0]) {
@@ -10374,15 +10406,9 @@ class Server {
                 if ($this->is_denylisted_option($name)) {
                     throw new \Exception('Option is permanently denylisted (its name looks like a credential or a protected setting): ' . esc_html($name));
                 }
-                if (1 === preg_match('/^(?:theme_)?mods_/i', (string) $name)) {
-                    throw new \Exception('Theme mods are not written as options: use wp_update_theme_mod.');
-                }
-                // Widgets and automatic-update choices have their own tools, which check what they store.
-                if (1 === preg_match('/^(?:sidebars_widgets$|widget_)/i', (string) $name)) {
-                    throw new \Exception('Widgets are not written as options: use wp_update_widget.');
-                }
-                if (1 === preg_match('/^auto_update_(?:plugins|themes)$/i', (string) $name)) {
-                    throw new \Exception('Automatic updates are not set by writing this option: use wp_set_plugin_auto_update or wp_set_theme_auto_update.');
+                $tool_owned = self::option_tool_owned_refusal( (string) $name );
+                if ( null !== $tool_owned ) {
+                    throw new \Exception( $tool_owned );
                 }
 
                 // Gates 3 and 4: readable and writable allowlists.
@@ -12054,6 +12080,9 @@ class Server {
                         // on a missing term returns false (do_not_allow), which
                         // would mask the true "target vanished" signal with a
                         // misleading cap error.
+                        if ( ! \Royal_MCP\MCP\Support\Term_Language::allowed( $undo_tid, $undo_ttax, 'edit_term' ) ) {
+                            throw new \Exception('edit_term capability required to undo this operation.');
+                        }
                         $term_lang_guard = \Royal_MCP\MCP\Support\Term_Language::enter( $undo_tid, $undo_ttax );
                         $tundo_term = get_term( $undo_tid, $undo_ttax );
                         if ( ! $tundo_term || is_wp_error( $tundo_term ) ) {
@@ -12565,7 +12594,7 @@ class Server {
                         if ( isset( $dcf_row['product_categories'] ) )          $dcf_new->set_product_categories( (array) $dcf_row['product_categories'] );
                         if ( isset( $dcf_row['excluded_product_categories'] ) ) $dcf_new->set_excluded_product_categories( (array) $dcf_row['excluded_product_categories'] );
                         if ( isset( $dcf_row['email_restrictions'] ) )          $dcf_new->set_email_restrictions( (array) $dcf_row['email_restrictions'] );
-                        $dcf_new_id = $dcf_new->save();
+                        $dcf_new_id = \Royal_MCP\Integrations\WooCommerce::save_coupon_exact( $dcf_new );
                         if ( ! $dcf_new_id ) {
                             throw new \Exception('Failed to recreate coupon via wc_create.');
                         }
@@ -12584,8 +12613,9 @@ class Server {
                         );
 
                     case 'wc_empty_coupon_trash':
-                        if ( ! current_user_can( 'manage_woocommerce' ) ) {
-                            throw new \Exception('manage_woocommerce capability required to undo this operation.');
+                        // The undo creates coupons again, so it needs the rights a coupon create needs.
+                        if ( ! current_user_can( 'manage_woocommerce' ) || ! current_user_can( 'edit_shop_coupons' ) || ! current_user_can( 'publish_shop_coupons' ) ) {
+                            throw new \Exception('manage_woocommerce, edit_shop_coupons and publish_shop_coupons capabilities required to undo this operation.');
                         }
                         $ect_pre  = ( isset( $undo_snapshot['pre_op_state'] ) && is_array( $undo_snapshot['pre_op_state'] ) ) ? $undo_snapshot['pre_op_state'] : [];
                         $ect_rows = ( isset( $ect_pre['rows'] ) && is_array( $ect_pre['rows'] ) ) ? $ect_pre['rows'] : [];
@@ -12640,7 +12670,7 @@ class Server {
                             if ( isset( $row['product_categories'] ) )          $c->set_product_categories( (array) $row['product_categories'] );
                             if ( isset( $row['excluded_product_categories'] ) ) $c->set_excluded_product_categories( (array) $row['excluded_product_categories'] );
                             if ( isset( $row['email_restrictions'] ) )          $c->set_email_restrictions( (array) $row['email_restrictions'] );
-                            $new_id = $c->save();
+                            $new_id = \Royal_MCP\Integrations\WooCommerce::save_coupon_exact( $c );
                             if ( $new_id ) {
                                 $ect_recreated[] = [ 'code' => (string) $row['code'], 'original_id' => (int) $row['original_id'], 'new_id' => (int) $new_id ];
                             } else {
@@ -13243,7 +13273,7 @@ class Server {
                         if ( isset( $dt_row['meta'] ) && is_array( $dt_row['meta'] ) ) {
                             foreach ( $dt_row['meta'] as $mk => $mvals ) {
                                 foreach ( (array) $mvals as $mv ) {
-                                    add_term_meta( $dt_new_tid, (string) $mk, wp_slash( $mv ), false );
+                                    self::restore_snapshot_meta( 'term', $dt_new_tid, (string) $mk, $mv, $dt_row );
                                 }
                             }
                         }
@@ -13384,9 +13414,6 @@ class Server {
 
                     case 'wp_delete_post_force':
                         $dpf_target = $undo_snapshot['target'] ?? [];
-                        if ( ! current_user_can( 'delete_posts' ) ) {
-                            throw new \Exception('delete_posts capability required to undo this operation.');
-                        }
                         $dpf_pre = ( isset( $undo_snapshot['pre_op_state'] ) && is_array( $undo_snapshot['pre_op_state'] ) ) ? $undo_snapshot['pre_op_state'] : [];
                         $dpf_row = ( isset( $dpf_pre['row'] ) && is_array( $dpf_pre['row'] ) ) ? $dpf_pre['row'] : [];
                         if ( empty( $dpf_row ) ) {
@@ -13457,13 +13484,25 @@ class Server {
                         // Replay postmeta (each key can have multiple values).
                         // Use add_post_meta with $unique=false so multi-row keys
                         // (like ACF Pro repeaters, _elementor_data replicas) survive.
+                        // Each key goes through the per-key rule first; keys it holds back are reported.
+                        $dpf_meta_done    = 0;
+                        $dpf_meta_skipped = [];
                         if ( isset( $dpf_row['meta'] ) && is_array( $dpf_row['meta'] ) ) {
                             foreach ( $dpf_row['meta'] as $mk => $mvals ) {
-                                foreach ( (array) $mvals as $mv ) {
-                                    add_post_meta( $dpf_new_id, (string) $mk, wp_slash( $mv ), false );
+                                $dpf_skip = \Royal_MCP\MCP\Support\Protected_Meta::recreate_skip_reason( (int) $dpf_new_id, (string) $mk, (array) $mvals );
+                                if ( '' !== $dpf_skip ) {
+                                    $dpf_meta_skipped[] = [ 'key' => (string) $mk, 'reason' => $dpf_skip ];
+                                    continue;
                                 }
+                                foreach ( (array) $mvals as $mv ) {
+                                    self::restore_snapshot_meta( 'post', $dpf_new_id, (string) $mk, $mv, $dpf_row );
+                                }
+                                $dpf_meta_done++;
                             }
                         }
+                        $dpf_skip_text = $dpf_meta_skipped
+                            ? sprintf( ' Custom fields not put back (%d): %s.', count( $dpf_meta_skipped ), implode( ', ', array_map( static function ( $s ) { return $s['key'] . ' (' . $s['reason'] . ')'; }, array_slice( $dpf_meta_skipped, 0, 20 ) ) ) . ( count( $dpf_meta_skipped ) > 20 ? ', ...' : '' ) )
+                            : '';
                         // Replay term relationships per taxonomy.
                         if ( isset( $dpf_row['terms'] ) && is_array( $dpf_row['terms'] ) ) {
                             foreach ( $dpf_row['terms'] as $tax => $slugs ) {
@@ -13477,12 +13516,12 @@ class Server {
                         $dpf_id_kept = $dpf_orig_id > 0 && (int) $dpf_new_id === $dpf_orig_id;
                         return \Royal_MCP\MCP\Support\Envelope::success(
                             $dpf_id_kept
-                                ? sprintf( 'Recreated force-deleted %s with its original post ID %d. Not restored: its comments and revisions, and the links to it from child pages, menu items and featured images of other posts.', (string) $dpf_row['post_type'], (int) $dpf_new_id )
+                                ? sprintf( 'Recreated force-deleted %s with its original post ID %d. Not restored: its comments and revisions, and the links to it from child pages, menu items and featured images of other posts.', (string) $dpf_row['post_type'], (int) $dpf_new_id ) . $dpf_skip_text
                                 : sprintf( 'Recreated force-deleted %s. New post ID: %d (original was %d). Not restored: its comments and revisions, and the links to it from child pages, menu items and featured images of other posts.',
                                     (string) $dpf_row['post_type'],
                                     (int) $dpf_new_id,
                                     $dpf_orig_id
-                                ),
+                                ) . $dpf_skip_text,
                             [
                                 'id_kept'          => $dpf_id_kept,
                                 'undone'           => true,
@@ -13491,7 +13530,8 @@ class Server {
                                 'restored'         => true,
                                 'new_post_id'      => (int) $dpf_new_id,
                                 'original_post_id' => (int) ( $dpf_target['original_post_id'] ?? 0 ),
-                                'meta_keys_replayed' => count( $dpf_row['meta'] ?? [] ),
+                                'meta_keys_replayed' => $dpf_meta_done,
+                                'meta_keys_skipped'  => $dpf_meta_skipped,
                                 'taxonomies_replayed' => count( $dpf_row['terms'] ?? [] ),
                                 'not_restored'     => [ 'comments', 'revisions', 'child_page_links', 'menu_item_links', 'featured_image_uses' ],
                             ]
@@ -14449,6 +14489,10 @@ class Server {
                         if ( $this->is_denylisted_option( $undo_opt_name ) ) {
                             throw new \Exception( 'Option is permanently denylisted, so this undo was not applied: ' . esc_html( $undo_opt_name ) );
                         }
+                        $oundo_owned = self::option_tool_owned_refusal( $undo_opt_name );
+                        if ( null !== $oundo_owned ) {
+                            throw new \Exception( 'This undo was not applied. ' . $oundo_owned );
+                        }
                         $this->assert_option_allowlisted( $undo_opt_name );
                         $oundo_pre     = ( isset( $undo_snapshot['pre_op_state'] ) && is_array( $undo_snapshot['pre_op_state'] ) ) ? $undo_snapshot['pre_op_state'] : [];
                         if ( ! array_key_exists( 'prior_value', $oundo_pre ) ) {
@@ -15117,6 +15161,11 @@ class Server {
                         $cky_undone = CookieYesIntegration::undo( $undo_snapshot );
                         \Royal_MCP\MCP\Undo_Store::consume( $undo_token );
                         return $cky_undone;
+
+                    case 'disable_comments_set_mode':
+                        $dc_undone = DisableCommentsIntegration::undo( $undo_snapshot );
+                        \Royal_MCP\MCP\Undo_Store::consume( $undo_token );
+                        return $dc_undone;
 
                     case 'cookie_notice_update_banner_text':
                         $cn_undone = CookieNoticeIntegration::undo( $undo_snapshot );
@@ -16822,6 +16871,21 @@ class Server {
                 if ( strpos( $name, 'simplehistory_' ) === 0 ) {
                     return SimpleHistoryIntegration::execute_tool( $name, $args );
                 }
+                if ( strpos( $name, 'disable_comments_' ) === 0 ) {
+                    return DisableCommentsIntegration::execute_tool( $name, $args );
+                }
+                if ( strpos( $name, 'wpstatistics_' ) === 0 ) {
+                    return WPStatisticsIntegration::execute_tool( $name, $args );
+                }
+                if ( strpos( $name, 'easywpsmtp_' ) === 0 ) {
+                    return EasyWPSMTPIntegration::execute_tool( $name, $args );
+                }
+                if ( strpos( $name, 'gosmtp_' ) === 0 ) {
+                    return GoSMTPIntegration::execute_tool( $name, $args );
+                }
+                if ( strpos( $name, 'postsmtp_' ) === 0 ) {
+                    return PostSMTPIntegration::execute_tool( $name, $args );
+                }
                 if ( strpos( $name, 'wpal_' ) === 0 ) {
                     return WPActivityLogIntegration::execute_tool( $name, $args );
                 }
@@ -17057,6 +17121,16 @@ class Server {
         return true;
     }
 
+    /** The ports this site itself answers on (home and site address; 80 or 443 when none is given). */
+    private static function site_own_ports() {
+        $ports = [];
+        foreach ([home_url(), site_url()] as $own) {
+            $port = (int) wp_parse_url($own, PHP_URL_PORT);
+            $ports[] = $port > 0 ? $port : ('https' === strtolower((string) wp_parse_url($own, PHP_URL_SCHEME)) ? 443 : 80);
+        }
+        return array_values(array_unique($ports));
+    }
+
     private static function check_download_url($url, $first_request, $allow_http = false) {
         $parts = wp_parse_url($url);
         if (!is_array($parts) || empty($parts['scheme']) || empty($parts['host'])) {
@@ -17065,7 +17139,10 @@ class Server {
         $scheme = strtolower($parts['scheme']);
         $host   = strtolower($parts['host']);
         $bare   = trim($host, '[]');
-        $is_local_host = $first_request && in_array($host, ['localhost', '127.0.0.1'], true) && self::site_runs_locally();
+        // A local address is allowed only on a local site, and only on the port the site itself runs on.
+        $url_port      = isset($parts['port']) ? (int) $parts['port'] : ('https' === $scheme ? 443 : 80);
+        $is_local_host = $first_request && in_array($host, ['localhost', '127.0.0.1'], true) && self::site_runs_locally()
+            && in_array($url_port, self::site_own_ports(), true);
         if ($scheme !== 'https' && !($scheme === 'http' && ($is_local_host || $allow_http))) {
             throw new \Exception($first_request ? ($allow_http ? 'Only http:// and https:// URLs are allowed.' : 'Only https:// URLs are allowed.') : 'The link redirected to a non-https address; nothing was downloaded.');
         }
@@ -17119,6 +17196,47 @@ class Server {
             }
         }
         return $out;
+    }
+
+    /**
+     * One stored meta string for a permanent-delete snapshot: as is when it is valid UTF-8
+     * (JSON carries it unchanged), otherwise base64 under a b64 key.
+     */
+    private static function snapshot_meta_raw( $raw ) {
+        $raw = (string) $raw;
+        return 1 === preg_match( '//u', $raw ) ? $raw : [ 'b64' => base64_encode( $raw ) ];
+    }
+
+    /**
+     * Puts one meta value from a permanent-delete snapshot back. Snapshots marked raw hold the
+     * stored database string: a serialized value that holds an object goes back byte for byte,
+     * since unserializing it here could fail (class not loaded, read-only property) or lose
+     * backslashes in the slashing round trip; anything else goes through add_*_meta. Older
+     * snapshots hold the value itself.
+     */
+    private static function restore_snapshot_meta( $type, $object_id, $key, $value, array $row ) {
+        $add = 'term' === $type ? 'add_term_meta' : 'add_post_meta';
+        if ( 'raw' !== ( $row['meta_encoding'] ?? '' ) ) {
+            return false !== $add( $object_id, $key, wp_slash( $value ), false );
+        }
+        if ( is_array( $value ) && isset( $value['b64'] ) && is_string( $value['b64'] ) ) {
+            $value = base64_decode( $value['b64'], true );
+        }
+        if ( ! is_string( $value ) ) {
+            return false;
+        }
+        if ( is_serialized( $value ) && 1 === preg_match( '/(?:^|[;{])[OC]:\d+:"/', $value ) ) {
+            global $wpdb;
+            $table = _get_meta_table( $type );
+            if ( ! $table ) {
+                return false;
+            }
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- the stored string goes back unchanged; the meta cache is cleared below
+            $ok = false !== $wpdb->insert( $table, [ $type . '_id' => (int) $object_id, 'meta_key' => $key, 'meta_value' => $value ], [ '%d', '%s', '%s' ] );
+            wp_cache_delete( (int) $object_id, $type . '_meta' );
+            return $ok;
+        }
+        return false !== $add( $object_id, $key, wp_slash( maybe_unserialize( $value ) ), false );
     }
 
     /** Puts a menu item's saved meta back on its new post, value for value. */
@@ -18266,6 +18384,7 @@ class Server {
             'complianz_update_banner_text', 'complianz_update_cookie_description',
             'cookieyes_update_banner_text', 'cookieyes_update_cookie_description', 'cookieyes_update_category_description',
             'cookie_notice_update_banner_text',
+            'disable_comments_set_mode',
             'cptui_register_post_type', 'cptui_register_taxonomy', 'cptui_update_post_type_labels', 'cptui_update_taxonomy_labels',
             // Relevanssi reversible writes
             'relevanssi_reindex_post', 'relevanssi_update_synonyms', 'relevanssi_add_stopword',
@@ -18478,6 +18597,23 @@ class Server {
         }
 
         return false;
+    }
+
+    /**
+     * Options that have their own tools, which check what they store: theme mods,
+     * widgets and automatic-update choices. Null when the name is none of these.
+     */
+    private static function option_tool_owned_refusal( string $name ): ?string {
+        if ( 1 === preg_match( '/^(?:theme_)?mods_/i', $name ) ) {
+            return 'Theme mods are not written as options: use wp_update_theme_mod.';
+        }
+        if ( 1 === preg_match( '/^(?:sidebars_widgets$|widget_)/i', $name ) ) {
+            return 'Widgets are not written as options: use wp_update_widget.';
+        }
+        if ( 1 === preg_match( '/^auto_update_(?:plugins|themes)$/i', $name ) ) {
+            return 'Automatic updates are not set by writing this option: use wp_set_plugin_auto_update or wp_set_theme_auto_update.';
+        }
+        return null;
     }
 
     private function is_denylisted_option($name) {

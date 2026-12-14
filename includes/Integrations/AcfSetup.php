@@ -275,6 +275,9 @@ class AcfSetup {
 		if ( strpos( $group_key, 'group_' ) !== 0 ) {
 			$group_key = 'group_' . $group_key;
 		}
+		if ( 1 !== preg_match( '/^group_[A-Za-z0-9_]{1,60}$/', $group_key ) ) {
+			return self::error( 'invalid_group_key', 'A field group key is group_ followed by 1 to 60 letters, digits or underscores. Nothing was created.', [ 'group_key' => substr( $group_key, 0, 80 ) ] );
+		}
 		if ( function_exists( 'acf_get_field_group' ) && acf_get_field_group( $group_key ) ) {
 			return self::error(
 				'group_key_exists',
@@ -410,6 +413,9 @@ class AcfSetup {
 			: self::generate_group_key();
 		if ( strpos( $new_key, 'group_' ) !== 0 ) {
 			$new_key = 'group_' . $new_key;
+		}
+		if ( 1 !== preg_match( '/^group_[A-Za-z0-9_]{1,60}$/', $new_key ) ) {
+			return self::error( 'invalid_group_key', 'A field group key is group_ followed by 1 to 60 letters, digits or underscores. Nothing was created.', [ 'new_key' => substr( $new_key, 0, 80 ) ] );
 		}
 		if ( acf_get_field_group( $new_key ) ) {
 			return self::error(

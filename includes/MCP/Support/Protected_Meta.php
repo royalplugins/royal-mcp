@@ -326,6 +326,55 @@ final class Protected_Meta {
 			|| self::is_listed( $key );
 	}
 
+	/** Keys that describe the deleted row's editing state rather than its content. */
+	const ROW_STATE_KEYS = [ '_edit_lock', '_edit_last', '_wp_old_slug', '_wp_old_date', '_wp_desired_post_slug', '_encloseme', '_pingme' ];
+
+	/**
+	 * Why one custom field of a permanently deleted post is not put back on the recreated
+	 * post, or '' when it is. Editing state of the old row stays behind; a featured image
+	 * comes back only while its attachment exists; a key with its own access rule (registered
+	 * or filtered) needs the caller to pass that rule; any other protected key is part of
+	 * the post's content and comes back with it.
+	 *
+	 * @param int    $post_id Recreated post ID.
+	 * @param string $key     Meta key.
+	 * @param array  $values  Stored values of the key, as snapshotted.
+	 * @return string Reason code, or '' to restore.
+	 */
+	public static function recreate_skip_reason( $post_id, $key, array $values ) {
+		$key   = (string) $key;
+		$lower = strtolower( $key );
+		if ( '' === $key || self::is_disguised( $key ) ) {
+			return 'invalid_key';
+		}
+		if ( in_array( $lower, self::ROW_STATE_KEYS, true ) || 0 === strpos( $lower, '_wp_trash_meta_' ) ) {
+			return 'editing_state';
+		}
+		if ( '_thumbnail_id' === $lower ) {
+			$first = reset( $values );
+			$id    = is_scalar( $first ) && ctype_digit( (string) $first ) ? (int) $first : 0;
+			return ( $id > 0 && 'attachment' === get_post_type( $id ) ) ? '' : 'attachment_gone';
+		}
+		if ( ! is_protected_meta( $key, 'post' ) || self::has_own_rule( $key, (string) get_post_type( $post_id ) ) ) {
+			return current_user_can( 'edit_post_meta', (int) $post_id, $key ) ? '' : 'not_allowed';
+		}
+		return '';
+	}
+
+	/**
+	 * Whether a post meta key carries its own access rule: registered, or given an auth filter.
+	 *
+	 * @param string $key       Meta key.
+	 * @param string $post_type Post type.
+	 * @return bool
+	 */
+	private static function has_own_rule( $key, $post_type ) {
+		if ( registered_meta_key_exists( 'post', $key, $post_type ) || registered_meta_key_exists( 'post', $key, '' ) ) {
+			return true;
+		}
+		return has_filter( 'auth_post_meta_' . $key ) || ( '' !== $post_type && ( has_filter( 'auth_post_meta_' . $key . '_for_' . $post_type ) || has_filter( 'auth_post_' . $post_type . '_meta_' . $key ) ) );
+	}
+
 	/**
 	 * The gate for term meta: a protected key needs the capability, a term SEO key the
 	 * tools document, or the administrator's list.

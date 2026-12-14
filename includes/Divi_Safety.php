@@ -15,11 +15,12 @@
  * canonical read.
  *
  * Detection order:
- *   1. `_et_builder_version` postmeta → format + version + source='postmeta'
- *      Falls back to legacy `_et_pb_builder_version` key so posts written
- *      under older Divi meta conventions, or by our own
- *      assert_divi_meta_flags, still resolve.
- *   2. Content-shape scan (has_block + shortcode string search) → source='content_scan'
+ *   1. Content-shape scan (Divi 5 block comments, Divi 4 shortcodes) → source='content_scan'.
+ *      Content with no Divi markup is not a Divi page, whatever a stamp says.
+ *   2. Only for an empty page: `_et_builder_version` postmeta (falling back to the
+ *      legacy `_et_pb_builder_version` key) → format + version + source='postmeta',
+ *      then the builder flag.
+ *   The stamp's version is reported alongside the format in every case.
  *   3. Never `ET_BUILDER_VERSION` constant — that's the *theme's* current
  *      version, not the post's authorship version.
  */

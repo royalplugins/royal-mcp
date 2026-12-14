@@ -197,6 +197,12 @@ class Durable {
 		}
 		$seen  = wp_cache_get( 'marker', self::PROBE_GROUP );
 		$known = is_array( $seen ) && isset( $seen['id'] ) && $mine !== $seen['id'];
+		if ( $known ) {
+			// A cache that still serves an old marker but no longer takes writes does not keep counters; force reads past this request's own copy.
+			$probe = bin2hex( random_bytes( 8 ) );
+			$known = wp_cache_set( 'write_' . $mine, $probe, self::PROBE_GROUP, 60 ) && wp_cache_get( 'write_' . $mine, self::PROBE_GROUP, true ) === $probe;
+			wp_cache_delete( 'write_' . $mine, self::PROBE_GROUP );
+		}
 		if ( ! is_array( $seen ) || ( time() - (int) ( $seen['at'] ?? 0 ) ) > 300 ) {
 			wp_cache_set(
 				'marker',

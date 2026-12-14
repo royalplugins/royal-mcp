@@ -282,6 +282,56 @@ class Plugin_Abilities {
 	}
 
 	/**
+	 * Drop saved ability names that no ability registers any more, so a plugin that
+	 * registers the same name later is not switched on without the owner choosing it.
+	 * Runs only once the site's abilities are all registered.
+	 */
+	private static function forget_unregistered() {
+		if ( ! did_action( 'init' ) || ! did_action( 'wp_abilities_api_init' ) ) {
+			return;
+		}
+		$registered = [];
+		foreach ( self::all_abilities() as $ability ) {
+			$registered[ (string) $ability->get_name() ] = true;
+		}
+		if ( ! $registered ) {
+			return;
+		}
+		$live = static function ( $n ) use ( $registered ) {
+			$c = self::sanitize_ability_name( $n );
+			return '' !== $c && isset( $registered[ $c ] );
+		};
+		foreach ( [ self::ABILITIES_OPTION, self::WRITES_OPTION ] as $opt ) {
+			$saved = get_option( $opt, [] );
+			if ( is_array( $saved ) ) {
+				$keep = array_values( array_filter( $saved, $live ) );
+				if ( count( $keep ) !== count( $saved ) ) {
+					update_option( $opt, $keep, false );
+				}
+			}
+		}
+		foreach ( [ self::KNOWN_OPTION ] as $opt ) {
+			$saved = get_option( $opt, [] );
+			if ( ! is_array( $saved ) ) {
+				continue;
+			}
+			$changed = false;
+			foreach ( $saved as $ns => $names ) {
+				if ( is_array( $names ) ) {
+					$keep = array_values( array_filter( $names, $live ) );
+					if ( count( $keep ) !== count( $names ) ) {
+						$saved[ $ns ] = $keep;
+						$changed      = true;
+					}
+				}
+			}
+			if ( $changed ) {
+				update_option( $opt, $saved, false );
+			}
+		}
+	}
+
+	/**
 	 * Bridged abilities by tool name.
 	 *
 	 * @return array<string, object>
@@ -296,6 +346,9 @@ class Plugin_Abilities {
 		if ( ! $enabled && ! $singles && ! $writes ) {
 			return [];
 		}
+		self::forget_unregistered();
+		$singles = self::enabled_abilities();
+		$writes  = self::enabled_writes();
 		$known  = self::known_abilities();
 		$out    = [];
 		$shared = [];
