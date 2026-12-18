@@ -613,13 +613,20 @@ class GuardPressControls {
 			'users_with_2fa'     => null,
 			'admins_without_2fa' => null,
 		];
-		$table = $wpdb->prefix . 'gp_two_factor';
+		// On a network GuardPress keeps every site's two-factor setups in the main site's table.
+		$table = ( class_exists( '\\GuardPress_Database' ) && method_exists( '\\GuardPress_Database', 'two_factor_table' ) )
+			? (string) \GuardPress_Database::two_factor_table()
+			: $wpdb->prefix . 'gp_two_factor';
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- table check
 		if ( $table !== (string) $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) ) {
 			return $out;
 		}
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $table is prefix + literal
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $table is a fixed table name
 		$enrolled = array_map( 'intval', (array) $wpdb->get_col( "SELECT user_id FROM {$table} WHERE enabled = 1" ) );
+		// On a network the table holds every site's users; count only this site's.
+		if ( is_multisite() ) {
+			$enrolled = array_values( array_intersect( $enrolled, array_map( 'intval', get_users( [ 'fields' => 'ID' ] ) ) ) );
+		}
 		$admins   = get_users( [ 'role' => 'administrator', 'fields' => 'ID' ] );
 		$out['users_with_2fa']     = count( array_unique( $enrolled ) );
 		$out['admins_without_2fa'] = count( array_diff( array_map( 'intval', $admins ), $enrolled ) );
@@ -682,7 +689,7 @@ class GuardPressControls {
 			return Envelope::error( 'invalid_severity', 'severity must be one of: low, medium, high, critical.' );
 		}
 		list( $limit, $offset ) = self::paging( $args );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $table is prefix + literal
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $table is a fixed table name
 		if ( ! $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) ) {
 			return Envelope::success( 'GuardPress has not run a malware scan on this site yet.', [ 'scanned' => false, 'summary' => [], 'items' => [], 'total' => 0 ] );
 		}
@@ -880,15 +887,25 @@ class GuardPressControls {
 			'feature_enabled'     => self::two_factor_on(),
 		];
 
-		$table = $wpdb->prefix . 'gp_two_factor';
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- $table is prefix+literal
+		// On a network GuardPress keeps every site's two-factor setups in the main site's table.
+		$table = ( class_exists( '\\GuardPress_Database' ) && method_exists( '\\GuardPress_Database', 'two_factor_table' ) )
+			? (string) \GuardPress_Database::two_factor_table()
+			: $wpdb->prefix . 'gp_two_factor';
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- $table is a fixed table name
 		$table_exists = (string) $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) === $table;
 		if ( ! $table_exists ) {
 			return $default;
 		}
 
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $table is prefix+literal
-		$enrolled = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table} WHERE enabled = 1" );
+		// On a network the table holds every site's users; count only this site's.
+		if ( is_multisite() ) {
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $table is a fixed table name
+			$ids      = array_map( 'intval', (array) $wpdb->get_col( "SELECT user_id FROM {$table} WHERE enabled = 1" ) );
+			$enrolled = count( array_intersect( array_unique( $ids ), array_map( 'intval', get_users( [ 'fields' => 'ID' ] ) ) ) );
+		} else {
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $table is a fixed table name
+			$enrolled = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table} WHERE enabled = 1" );
+		}
 
 		$user_counts = function_exists( 'count_users' ) ? count_users() : null;
 		$users_total = is_array( $user_counts ) && isset( $user_counts['total_users'] ) ? (int) $user_counts['total_users'] : null;

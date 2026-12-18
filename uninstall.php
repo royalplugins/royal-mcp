@@ -75,6 +75,7 @@ function royal_mcp_uninstall_site() {
     delete_option('royal_mcp_rule_restore');
     delete_option('royal_mcp_cimd_fetch_failure');
     delete_option('royal_mcp_cimd_known_good');
+    delete_option('royal_mcp_connection_ends');
 
     delete_transient('royal_mcp_cache');
     delete_transient('royal_mcp_authorize_rule_restore');
@@ -232,11 +233,13 @@ function royal_mcp_uninstall_site() {
         $royal_mcp_pro_installed = file_exists( WP_PLUGIN_DIR . '/royal-mcp-pro/royal-mcp-pro.php' );
         if ( ! $royal_mcp_pro_installed ) {
             delete_option('royal_mcp_settings');
+            // The owner's text for AI clients and the handoff switch are read by Pro too.
+            delete_option( 'royal_mcp_site_context' );
+            delete_option( 'royal_mcp_handoff_off' );
         }
         delete_option('royal_mcp_unmasked_options');
         // Kept with the Activity Log: a reinstall must not fall back to a shorter period and prune entries the owner kept.
         delete_option('royal_mcp_log_retention_days');
-        delete_option( 'royal_mcp_site_context' );
         delete_option('royal_mcp_abilities_registration_enabled');
         delete_option('royal_mcp_client_access');
         delete_option('royal_mcp_new_client_access');

@@ -1442,6 +1442,7 @@ class Server {
         // The account must still exist and still be allowed to connect AI clients.
         if ( ! \Royal_MCP\MCP\Support\Route_Roles::is_site_user( (int) $token_data['user_id'] )
             || ! \Royal_MCP\MCP\Support\Route_Roles::connect_allowed( (int) $token_data['user_id'] ) ) {
+            Connection_Status::record( $client_id, (int) $token_data['user_id'], \Royal_MCP\MCP\Support\Route_Roles::is_site_user( (int) $token_data['user_id'] ) ? 'not_allowed' : 'user_removed' );
             Token_Store::revoke_connection( $client_id, (int) $token_data['user_id'] );
             $this->log_event( 'refresh_user_not_allowed', 'A refresh token was presented for an account that no longer exists or may no longer connect; the connection was revoked.', 400 );
             $this->json_error( 'invalid_grant', 'Refresh token is invalid, expired, or revoked.', 400 );

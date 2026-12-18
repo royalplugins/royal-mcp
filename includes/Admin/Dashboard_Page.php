@@ -134,6 +134,18 @@ class Dashboard_Page {
 			/* translators: %s: number of AI clients */
 			$attention[] = [ 'text' => sprintf( _n( '%s AI client is waiting for your approval.', '%s AI clients are waiting for your approval.', $clients['pending'], 'royal-mcp' ), number_format_i18n( $clients['pending'] ) ), 'link' => self::url( Pending_Clients_Page::MENU_SLUG ), 'action' => __( 'Review', 'royal-mcp' ) ];
 		}
+		try {
+			$conn = \Royal_MCP\OAuth\Connection_Status::summary();
+		} catch ( \Throwable $e ) {
+			$conn = [ 'signed_out' => 0, 'ends_soon' => 0 ];
+		}
+		if ( $conn['signed_out'] > 0 ) {
+			/* translators: %s: number of connections */
+			$attention[] = [ 'text' => sprintf( _n( '%s AI connection was signed out and has not signed in again.', '%s AI connections were signed out and have not signed in again.', $conn['signed_out'], 'royal-mcp' ), number_format_i18n( $conn['signed_out'] ) ), 'link' => self::url( Connected_Clients_Page::MENU_SLUG ), 'action' => __( 'See how to reconnect', 'royal-mcp' ) ];
+		} elseif ( $conn['ends_soon'] > 0 ) {
+			/* translators: %s: number of connections */
+			$attention[] = [ 'text' => sprintf( _n( '%s AI connection will be signed out within 5 days unless it is used.', '%s AI connections will be signed out within 5 days unless they are used.', $conn['ends_soon'], 'royal-mcp' ), number_format_i18n( $conn['ends_soon'] ) ), 'link' => self::url( Connected_Clients_Page::MENU_SLUG ), 'action' => __( 'See them', 'royal-mcp' ) ];
+		}
 		if ( $others ) {
 			/* translators: %s: plugin names */
 			$attention[] = [ 'text' => sprintf( __( 'Another MCP plugin is active on this site (%s). AI clients may connect to it instead of Royal MCP.', 'royal-mcp' ), implode( ', ', $others ) ), 'link' => Help_Page::tab_url( 'troubleshooting' ), 'action' => __( 'See how they work together', 'royal-mcp' ) ];
@@ -244,6 +256,7 @@ class Dashboard_Page {
 		/* translators: %s: number of AI clients waiting for approval */
 		self::tile( __( 'Connected clients', 'royal-mcp' ), number_format_i18n( $d['clients']['active'] ), $d['clients']['pending'] > 0 ? sprintf( _n( '%s waiting for approval', '%s waiting for approval', $d['clients']['pending'], 'royal-mcp' ), number_format_i18n( $d['clients']['pending'] ) ) : __( 'AI apps signed in right now. Connections that use the API key are not counted.', 'royal-mcp' ), self::url( Connected_Clients_Page::MENU_SLUG ), __( 'Manage', 'royal-mcp' ) );
 		self::tile( __( 'Safety mode', 'royal-mcp' ), $d['mode']['label'], $d['mode']['note'], self::url( Menu_Layout::SAFETY ), __( 'Change', 'royal-mcp' ) );
+		self::abilities_tile();
 		self::tile( __( 'Site context', 'royal-mcp' ), $d['context_set'] ? __( 'Written', 'royal-mcp' ) : __( 'Not written', 'royal-mcp' ), $d['context_set'] ? __( 'Every AI client receives it when it connects.', 'royal-mcp' ) : __( 'Tell AI clients what your site is and what to leave alone.', 'royal-mcp' ), self::url( Context_Page::PAGE_SLUG ), $d['context_set'] ? __( 'Edit', 'royal-mcp' ) : __( 'Write it', 'royal-mcp' ) );
 		echo '</div>';
 
@@ -383,6 +396,31 @@ class Dashboard_Page {
 			echo '<a target="_blank" rel="noopener noreferrer" href="' . esc_url( (string) $plugin['learn_url'] ) . '">' . esc_html__( 'Learn more', 'royal-mcp' ) . '</a>';
 		}
 		echo '</p></div>';
+	}
+
+	/** Abilities other plugins share, passed on as ext_ tools; Royal MCP's own tools are not counted. */
+	private static function abilities_tile() {
+		$c = [ 'offered' => 0, 'available' => 0, 'api' => false ];
+		try {
+			$c = \Royal_MCP\Abilities\Plugin_Abilities::counts();
+		} catch ( \Throwable $e ) {
+			$c['api'] = false;
+		}
+		if ( isset( $c['allowed'] ) && ! $c['allowed'] ) {
+			return;
+		}
+		if ( $c['offered'] > 0 ) {
+			/* translators: %s: number of abilities registered by other plugins */
+			$note = sprintf( _n( 'from your other plugins, passed on to AI clients. %s registered in all.', 'from your other plugins, passed on to AI clients. %s registered in all.', $c['available'], 'royal-mcp' ), number_format_i18n( $c['available'] ) );
+		} elseif ( ! $c['api'] ) {
+			$note = __( 'Other plugins can share abilities from WordPress 6.9 on.', 'royal-mcp' );
+		} elseif ( $c['available'] > 0 ) {
+			/* translators: %s: number of abilities registered by other plugins */
+			$note = sprintf( _n( '%s ability from your other plugins can be passed on to AI clients.', '%s abilities from your other plugins can be passed on to AI clients.', $c['available'], 'royal-mcp' ), number_format_i18n( $c['available'] ) );
+		} else {
+			$note = __( 'None of your other plugins share abilities yet.', 'royal-mcp' );
+		}
+		self::tile( __( 'Abilities', 'royal-mcp' ), '+' . number_format_i18n( $c['offered'] ), $note, self::url( Plugin_Abilities_Page::PAGE_SLUG ), $c['offered'] > 0 ? __( 'Choose', 'royal-mcp' ) : __( 'Switch on', 'royal-mcp' ) );
 	}
 
 	private static function tile( $title, $value, $note, $link, $action ) {

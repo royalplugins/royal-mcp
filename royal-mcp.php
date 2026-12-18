@@ -3,7 +3,7 @@
  * Plugin Name: Royal MCP – Secure AI Connector for Claude, ChatGPT & any LLM via MCP
  * Plugin URI: https://royalplugins.com/support/royal-mcp/
  * Description: Integrate Model Context Protocol (MCP) servers with WordPress to enable LLM interactions with your site
- * Version: 2.0.6
+ * Version: 2.0.7
  * Author: Royal Plugins
  * Author URI: https://www.royalplugins.com
  * License: GPL v2 or later
@@ -48,7 +48,7 @@ if ( class_exists( 'Royal_MCP_Plugin', false ) || $royal_mcp_pro_active ) {
 }
 
 // Define plugin constants.
-defined( 'ROYAL_MCP_VERSION' )          || define( 'ROYAL_MCP_VERSION', '2.0.6' );
+defined( 'ROYAL_MCP_VERSION' )          || define( 'ROYAL_MCP_VERSION', '2.0.7' );
 defined( 'ROYAL_MCP_PLUGIN_DIR' )       || define( 'ROYAL_MCP_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 defined( 'ROYAL_MCP_PLUGIN_URL' )       || define( 'ROYAL_MCP_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 defined( 'ROYAL_MCP_PLUGIN_FILE' )      || define( 'ROYAL_MCP_PLUGIN_FILE', __FILE__ );
@@ -176,7 +176,7 @@ class Royal_MCP_Plugin {
         add_action('after_password_reset', [\Royal_MCP\OAuth\Token_Store::class, 'revoke_on_password_reset'], 10, 1);
         add_action('deleted_user', [\Royal_MCP\OAuth\Token_Store::class, 'revoke_on_user_removed'], 10, 1);
         add_action('remove_user_from_blog', [\Royal_MCP\OAuth\Token_Store::class, 'revoke_on_removed_from_blog'], 10, 2);
-        add_action('wp_set_password', [\Royal_MCP\OAuth\Token_Store::class, 'revoke_on_password_set'], 10, 2);
+        add_action('wp_set_password', [\Royal_MCP\OAuth\Token_Store::class, 'revoke_on_password_set'], 10, 3);
         // Authorization-header canary queued by the admin notice; runs from WP-Cron, never in a page load.
         add_action(\Royal_MCP\Admin\Authorization_Header_Notice::CRON_HOOK, [\Royal_MCP\Admin\Authorization_Header_Notice::class, 'run_scheduled_probe']);
 

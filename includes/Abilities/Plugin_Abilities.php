@@ -384,6 +384,35 @@ class Plugin_Abilities {
 		return $out;
 	}
 
+	/**
+	 * Other plugins' abilities offered as ext_ tools right now, and how many are registered in all.
+	 * WordPress's own abilities (core/*) are not from another plugin and are not counted.
+	 *
+	 * Only for someone whose own tool list carries these abilities; anyone else gets allowed false.
+	 *
+	 * @return array{offered:int, available:int, api:bool, allowed:bool}
+	 */
+	public static function counts() {
+		if ( ! self::has_admin_caps() ) {
+			return [ 'offered' => 0, 'available' => 0, 'api' => function_exists( 'wp_get_abilities' ), 'allowed' => false ];
+		}
+		$offered = 0;
+		foreach ( self::bridged() as $ability ) {
+			if ( 'core' === (string) strtok( (string) $ability->get_name(), '/' ) ) {
+				continue;
+			}
+			list( $schema ) = self::input_schema( $ability );
+			if ( false !== wp_json_encode( self::with_confirm_token( $schema ) ) ) {
+				$offered++;
+			}
+		}
+		$available = 0;
+		foreach ( self::available() as $ns => $group ) {
+			$available += 'core' === $ns ? 0 : count( $group['abilities'] );
+		}
+		return [ 'offered' => $offered, 'available' => $available, 'api' => function_exists( 'wp_get_abilities' ), 'allowed' => true ];
+	}
+
 	/** rank-math/audit-site-seo → ext_rank_math_audit_site_seo (64 characters at most). */
 	public static function tool_name( $ability_name ) {
 		$tool = self::TOOL_NAME_START . trim( (string) preg_replace( '/[^a-z0-9]+/', '_', strtolower( (string) $ability_name ) ), '_' );

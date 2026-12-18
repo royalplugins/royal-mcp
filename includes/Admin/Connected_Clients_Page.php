@@ -84,7 +84,7 @@ class Connected_Clients_Page {
         ?>
         <div class="wrap">
             <h1><?php esc_html_e( 'Connected Clients', 'royal-mcp' ); ?></h1>
-            <p><?php esc_html_e( 'AI clients that are signed in through OAuth and can use this site right now. Revoking a row ends that client\'s access for that user; the client stays registered, so the user can connect it again from the client. Connections that use the API key are not listed here.', 'royal-mcp' ); ?></p>
+            <p><?php esc_html_e( 'AI clients that are signed in through OAuth and can use this site right now. Revoking a row ends that client\'s access for that user; the client stays registered, so the user can connect it again from the client. Connections that use the API key are not listed here: they have no sign-in to lose and stay connected until the key is changed.', 'royal-mcp' ); ?></p>
 
             <?php if ( '' !== $access_saved ) : ?>
                 <div class="notice notice-success is-dismissible"><p>
@@ -141,6 +141,7 @@ class Connected_Clients_Page {
                             <th><?php esc_html_e( 'Connected as', 'royal-mcp' ); ?></th>
                             <th><?php esc_html_e( 'Registered', 'royal-mcp' ); ?></th>
                             <th><?php esc_html_e( 'Last signed in or renewed', 'royal-mcp' ); ?></th>
+                            <th><?php esc_html_e( 'Status', 'royal-mcp' ); ?></th>
                             <th><?php esc_html_e( 'Access', 'royal-mcp' ); ?></th>
                             <th><?php esc_html_e( 'Actions', 'royal-mcp' ); ?></th>
                         </tr>
@@ -167,6 +168,7 @@ class Connected_Clients_Page {
                             </td>
                             <td><?php echo esc_html( null === $row['registered_age'] ? __( 'Set in Royal MCP → Connections → Connection settings', 'royal-mcp' ) : self::describe_age( $row['registered_age'], $format ) ); ?></td>
                             <td><?php echo esc_html( self::describe_age( $row['last_issued_age'], $format ) ); ?></td>
+                            <td><?php self::render_status( $row, $format ); ?></td>
                             <td>
                                 <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="margin:0;display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
                                     <input type="hidden" name="action" value="<?php echo esc_attr( self::ACCESS_ACTION ); ?>">
@@ -197,6 +199,7 @@ class Connected_Clients_Page {
                     </tbody>
                 </table>
             <?php endif; ?>
+            <?php self::render_ended( $format ); ?>
             <?php $this->render_app_passwords( $format, $app_pw_done ); ?>
         </div>
         <?php
@@ -334,6 +337,64 @@ class Connected_Clients_Page {
      * A point in the past given as seconds ago: the date in the site's time
      * zone and format, followed by how long ago that was.
      */
+    /** Status of one live connection: connected, ends soon, or quiet since a date. */
+    private static function render_status( array $row, $format ) {
+        $status = \Royal_MCP\OAuth\Connection_Status::live_status( $row );
+        if ( 'ends_soon' === $status['state'] ) {
+            echo '<span style="color:#996800;font-weight:600;">' . esc_html(
+                /* translators: %s: date and time */
+                sprintf( __( 'Ends %s unless used', 'royal-mcp' ), wp_date( $format, (int) $status['ends_at'] ) )
+            ) . '</span>';
+            return;
+        }
+        if ( 'quiet' === $status['state'] ) {
+            echo esc_html(
+                /* translators: %s: date */
+                sprintf( __( 'Quiet since %s', 'royal-mcp' ), wp_date( (string) get_option( 'date_format' ), (int) $status['quiet_since'] ) )
+            );
+            return;
+        }
+        esc_html_e( 'Connected', 'royal-mcp' );
+    }
+
+    /** Connections that ended in the last 30 days and have not signed in again. */
+    private static function render_ended( $format ) {
+        $ended = \Royal_MCP\OAuth\Connection_Status::ended();
+        if ( ! $ended ) {
+            return;
+        }
+        ?>
+        <h2 style="margin-top:28px;"><?php esc_html_e( 'Signed out recently', 'royal-mcp' ); ?></h2>
+        <p><?php esc_html_e( 'Connections that ended in the last 30 days and have not signed in again. The site only lists what it knows for certain: a client that is blocked before it reaches WordPress is never seen here.', 'royal-mcp' ); ?></p>
+        <table class="wp-list-table widefat fixed striped">
+            <thead><tr>
+                <th><?php esc_html_e( 'Client', 'royal-mcp' ); ?></th>
+                <th><?php esc_html_e( 'Connected as', 'royal-mcp' ); ?></th>
+                <th><?php esc_html_e( 'Ended', 'royal-mcp' ); ?></th>
+                <th><?php esc_html_e( 'Why', 'royal-mcp' ); ?></th>
+            </tr></thead>
+            <tbody>
+            <?php foreach ( $ended as $entry ) :
+                $user = get_userdata( (int) $entry['user_id'] );
+                $name = (string) $entry['client_name'];
+                ?>
+                <tr>
+                    <td><strong><?php echo esc_html( '' !== $name ? $name : __( 'Unknown client', 'royal-mcp' ) ); ?></strong></td>
+                    <td><?php echo esc_html( $user ? $user->display_name : sprintf( /* translators: %d: WordPress user ID */ __( 'Deleted user (ID %d)', 'royal-mcp' ), (int) $entry['user_id'] ) ); ?></td>
+                    <td><?php echo esc_html( wp_date( $format, (int) $entry['at'] ) ); ?></td>
+                    <td>
+                        <?php echo esc_html( \Royal_MCP\OAuth\Connection_Status::reason_text( $entry['reason'] ) ); ?>
+                        <?php if ( 'user_removed' !== $entry['reason'] ) : ?>
+                            <br><span class="description"><?php echo esc_html( \Royal_MCP\OAuth\Connection_Status::reconnect_text( $name ) ); ?></span>
+                        <?php endif; ?>
+                    </td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+        <?php
+    }
+
     private static function describe_age( $seconds_ago, $format ) {
         $when = time() - max( 0, (int) $seconds_ago );
         /* translators: 1: date and time, 2: time difference such as "5 mins" */
@@ -360,6 +421,9 @@ class Connected_Clients_Page {
             exit;
         }
 
+        if ( Token_Store::connection_is_live( $client_id, $user_id ) ) {
+            \Royal_MCP\OAuth\Connection_Status::record( $client_id, $user_id, 'revoked' );
+        }
         $revoked = Token_Store::revoke_connection( $client_id, $user_id );
 
         global $wpdb;
@@ -451,6 +515,7 @@ class Connected_Clients_Page {
             exit;
         }
 
+        \Royal_MCP\OAuth\Connection_Status::record_for_all( 'revoked_all' );
         $revoked = Token_Store::revoke_all_tokens();
 
         global $wpdb;

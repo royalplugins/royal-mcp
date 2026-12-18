@@ -1018,7 +1018,7 @@ class Server {
         'wpo_' => 'WP-Optimize', 'wpmailsmtp_' => 'WP Mail SMTP', 'akismet_' => 'Akismet', 'llar_' => 'Limit Login Attempts Reloaded', 'loginizer_' => 'Loginizer', 'aios_' => 'All-In-One Security', 'sg_security_' => 'SiteGround Security', 'sucuri_' => 'Sucuri Security', 'siteguard_' => 'SiteGuard', 'cfdb7_' => 'Contact Form CFDB7', 'metform_' => 'MetForm', 'sureforms_' => 'SureForms', 'simplehistory_' => 'Simple History', 'wpal_' => 'WP Activity Log', 'forminator_' => 'Forminator', 'spectra_' => 'Spectra',
         'jetengine_' => 'JetEngine', 'fluentsmtp_' => 'FluentSMTP', 'mc4wp_' => 'Mailchimp for WP',
         'wprocket_' => 'WP Rocket', 'wpfc_' => 'WP Fastest Cache', 'sgo_' => 'SiteGround Speed Optimizer', 'autoptimize_' => 'Autoptimize',
-        'redis_' => 'Redis Object Cache', 'breeze_' => 'Breeze',
+        'redis_' => 'Redis Object Cache', 'breeze_' => 'Breeze', 'code_engine_' => 'Code Engine', 'wcs_' => 'WooCommerce Subscriptions', 'royal_plugins_' => 'Royal Plugins',
         'cookieyes_' => 'CookieYes', 'cookie_notice_' => 'Cookie Notice', 'disable_comments_' => 'Disable Comments', 'wpstatistics_' => 'WP Statistics', 'easywpsmtp_' => 'Easy WP SMTP', 'gosmtp_' => 'GoSMTP', 'postsmtp_' => 'Post SMTP', 'cptui_' => 'Custom Post Type UI',
         'royal_mcp_' => '', 'mcp_' => '', 'wp_' => '',
     ];
@@ -3070,7 +3070,7 @@ class Server {
             ['name' => 'wp_get_php_errors', 'description' => 'PHP fatal errors on this site, recorded as they happen (with or without the debug log), and the plugins and themes WordPress paused after a fatal error. Each error: message (credentials hidden), file (relative to the WordPress folder), line, plugin_slug or theme_slug, count, first_seen, last_seen; the last 50 distinct errors are kept. capture_enabled says whether recording is on (Royal MCP → Safety → Advanced). No request data is stored. Read-only. Requires manage_options.', 'inputSchema' => ['type' => 'object', 'properties' => ['since' => ['type' => 'string', 'description' => 'ISO time: only errors last seen after it.'], 'limit' => ['type' => 'integer', 'description' => '1-50, default 50.']]]],
             ['name' => 'wp_get_error_log_tail', 'description' => 'Read the tail of wp-content/debug.log. Returns the last N lines (default 100, max 1000), optionally filtered by a case-insensitive substring. Automatically caps file read at last 1MB to prevent memory blowup on huge logs (truncated=true when this happens). Returns status="disabled" with instructions when WP_DEBUG_LOG is not enabled in wp-config.php. Requires manage_options.', 'inputSchema' => ['type' => 'object', 'properties' => ['lines' => ['type' => 'integer', 'description' => 'Number of lines to return from the tail (default 100, max 1000).'], 'filter' => ['type' => 'string', 'description' => 'Optional case-insensitive substring filter applied before the last-N slice (e.g. "Fatal error", "Deprecated", a plugin slug).']]]],
             ['name' => 'wp_get_cron_schedule', 'description' => 'Enumerate scheduled wp_cron events. Returns each event with hook name, next run (unix + ISO 8601), seconds until next run, is_overdue flag, recurrence (hourly / twicedaily / daily / custom + interval in seconds), and args. Sorted by next-run ascending so overdue events come first. Useful for diagnosing missed schedules, plugin cron conflicts, or unfired hooks. Requires manage_options.', 'inputSchema' => ['type' => 'object', 'properties' => new \stdClass()]],
-            ['name' => 'royal_mcp_connection_health', 'description' => 'Diagnostic probe for the current MCP connection. Returns MCP endpoint route, authentication method used by this request (api-key or oauth-bearer), OAuth access token time-to-live in seconds (null for api-key), current MCP session ID, active MCP capabilities negotiated at initialize, plus (for administrators) a builders block with active-flag booleans for Divi / Elementor / Gutenberg so agents can branch on which page-builder is installed without probing for it. No arguments. Call at connection start to confirm setup, or when diagnosing 401/403/404 issues. Any authenticated caller.', 'inputSchema' => ['type' => 'object', 'properties' => new \stdClass()]],
+            ['name' => 'royal_mcp_connection_health', 'description' => 'Diagnostic probe for the current MCP connection. Returns MCP endpoint route, authentication method used by this request (api-key or oauth-bearer), OAuth access token time-to-live in seconds (null for api-key), current MCP session ID, active MCP capabilities negotiated at initialize, plus (for administrators) a builders block with active-flag booleans for Divi / Elementor / Gutenberg so agents can branch on which page-builder is installed without probing for it, and last_ai_work: a short summary of the last changes made through Royal MCP that this user may see (null when there are none). No arguments. Call at connection start to confirm setup, or when diagnosing 401/403/404 issues. Any authenticated caller.', 'inputSchema' => ['type' => 'object', 'properties' => new \stdClass()]],
             ['name' => 'discover_tools', 'description' => 'List Royal MCP tools filtered by category, plugin, capability class, or undo support. Returns a compact index — name, description, and metadata only — WITHOUT the full inputSchema. Use with the compact tool discovery profile (X-MCP-Profile: compact on initialize) to keep the tools/list payload small on context-limited clients: caller discovers, calls get_tool_info for the specific tool it wants to invoke, then dispatches via execute_tool.', 'inputSchema' => ['type' => 'object', 'properties' => ['by_category' => ['type' => 'string', 'description' => 'Filter by category prefix, e.g. "posts", "pages", "media", "terms", "menus", "options", "elementor", "divi", "wc".'], 'by_plugin' => ['type' => 'string', 'description' => 'Filter by third-party integration slug, e.g. "core", "woocommerce", "elementor", "divi", "acf", "yoast".'], 'by_capability' => ['type' => 'string', 'enum' => ['read_only', 'write', 'destructive'], 'description' => 'Filter by capability class inferred from the tool name (get_/list_ = read_only, update_/create_/add_ = write, delete_/reset_/bulk_delete_ = destructive).'], 'by_undo_support' => ['type' => 'string', 'enum' => ['has_undo_token', 'no_undo'], 'description' => 'Filter by whether the tool emits an undo token.']]]],
             ['name' => 'get_tool_info', 'description' => 'Return the full inputSchema (and, when available, an example invocation) for a single tool named in tool_name. Pairs with discover_tools + execute_tool for the compact discovery flow.', 'inputSchema' => ['type' => 'object', 'properties' => ['tool_name' => ['type' => 'string', 'description' => 'Exact tool name (e.g. "wp_update_post").']], 'required' => ['tool_name']]],
             ['name' => 'execute_tool', 'description' => 'Pass-through dispatcher for the compact discovery flow. Invokes the tool named in tool_name with the arguments in arguments — semantically identical to a direct tools/call for that tool. Useful when the client only advertised the routing tools via X-MCP-Profile: compact but still wants to invoke a specific underlying tool without renegotiating the profile.', 'inputSchema' => ['type' => 'object', 'properties' => ['tool_name' => ['type' => 'string', 'description' => 'Exact tool name to invoke.'], 'arguments' => ['type' => 'object', 'description' => 'Arguments object forwarded to the underlying tool. Same shape you\'d pass in tools/call.']], 'required' => ['tool_name']]],
@@ -3548,6 +3548,48 @@ class Server {
         return array_merge( $out, self::create_undo_fields( $new_id, (string) $source->post_type ) );
     }
 
+    /**
+     * What a new post holds right after it was made: its title, text, status, author, order,
+     * parent, password, discussion settings, slug, date, terms and custom fields. Left out is
+     * what WordPress changes when a post is moved to the trash and back (the trash suffix on
+     * the slug, the GMT date of a draft, the edit-lock and slug bookkeeping), and the date of a
+     * draft, which WordPress resets on every save until one is chosen. Undoing the creation
+     * compares this with the post now, so undoing the AI's own later changes first does not
+     * count as an edit.
+     */
+    private static function created_post_fingerprint( $post_id ) {
+        clean_post_cache( (int) $post_id );
+        $post = get_post( (int) $post_id );
+        if ( ! $post ) {
+            return '';
+        }
+        $meta = [];
+        foreach ( (array) get_post_meta( (int) $post_id ) as $key => $values ) {
+            if ( ! preg_match( '/^_(edit_lock|edit_last|wp_old_slug|wp_old_date|wp_trash_meta_status|wp_trash_meta_time|wp_desired_post_slug|encloseme|pingme)$/', (string) $key ) ) {
+                $meta[ (string) $key ] = $values;
+            }
+        }
+        ksort( $meta );
+        $terms = [];
+        foreach ( get_object_taxonomies( $post->post_type ) as $tax ) {
+            $ids = wp_get_object_terms( (int) $post_id, $tax, [ 'fields' => 'ids', 'orderby' => 'none' ] );
+            if ( is_array( $ids ) && $ids ) {
+                sort( $ids );
+                $terms[ $tax ] = array_map( 'intval', $ids );
+            }
+        }
+        ksort( $terms );
+        $fields = [ 'post_title', 'post_content', 'post_excerpt', 'post_status', 'post_author', 'menu_order', 'post_parent', 'post_password', 'comment_status', 'ping_status' ];
+        $draft  = in_array( $post->post_status, [ 'draft', 'pending', 'auto-draft' ], true );
+        return md5( (string) wp_json_encode( [
+            self::post_undo_fingerprint( (int) $post_id, $fields ),
+            preg_replace( '/__trashed(-\d+)?$/', '', (string) $post->post_name ),
+            $draft ? '' : (string) $post->post_date,
+            $terms,
+            $meta,
+        ] ) );
+    }
+
     private static function create_undo_fields( $post_id, $post_type ) {
         $post = get_post( (int) $post_id );
         if ( ! $post ) {
@@ -3557,7 +3599,7 @@ class Server {
             'op'           => 'wp_create_post_trash',
             'summary'      => sprintf( 'Move the new %s %d to the trash.', $post_type, (int) $post_id ),
             'target'       => [ 'post_id' => (int) $post_id, 'post_type' => (string) $post_type ],
-            'pre_op_state' => [ 'modified_gmt' => (string) $post->post_modified_gmt ],
+            'pre_op_state' => [ 'modified_gmt' => (string) $post->post_modified_gmt, 'written_fingerprint' => self::created_post_fingerprint( (int) $post_id ) ],
         ] );
         if ( empty( $undo['token'] ) ) {
             return \Royal_MCP\MCP\Support\Envelope::undo_unavailable_fields();
@@ -4253,7 +4295,8 @@ class Server {
             ],
         ];
         // What the site owner wrote for AI clients, for any signed-in connection.
-        $site_context = current_user_can( 'read' ) ? trim( \Royal_MCP\MCP\Support\Site_Context::instructions() . "\n\n" . \Royal_MCP\MCP\Support\Skills::instructions() ) : '';
+        // Then a few lines on the last AI work this user may see.
+        $site_context = current_user_can( 'read' ) ? trim( \Royal_MCP\MCP\Support\Site_Context::instructions() . "\n\n" . \Royal_MCP\MCP\Support\Skills::instructions() . "\n\n" . \Royal_MCP\MCP\Support\Handoff::full() ) : '';
         if ( '' !== $site_context ) {
             $init_result['instructions'] = $site_context;
         }
@@ -4551,7 +4594,7 @@ class Server {
 
         // Plugin presence is only disclosed to callers who could see the
         // plugin list anyway.
-        if ( current_user_can( 'manage_options' ) ) {
+        if ( self::caller_sees_plugin_presence() ) {
             $tools = self::stamp_tool_availability( $tools );
         }
 
@@ -4691,7 +4734,7 @@ class Server {
 
     /** The tools marked with the plugin each needs and whether it is active, for callers who could see the plugin list anyway. */
     private static function with_availability_for_admins( array $tools ) {
-        return current_user_can( 'manage_options' ) ? self::stamp_tool_availability( $tools ) : $tools;
+        return self::caller_sees_plugin_presence() ? self::stamp_tool_availability( $tools ) : $tools;
     }
 
     /**
@@ -4739,7 +4782,7 @@ class Server {
          *
          * @param bool $hide Default true.
          */
-        if ( ! current_user_can( 'manage_options' ) || ! apply_filters( 'royal_mcp_hide_unavailable_tools', true ) ) {
+        if ( ! self::caller_sees_plugin_presence() || ! apply_filters( 'royal_mcp_hide_unavailable_tools', true ) ) {
             return $tools;
         }
         $kept = [];
@@ -5157,7 +5200,7 @@ class Server {
         $tools = $this->get_tools();
         // Plugin presence is only disclosed to callers who could see the
         // plugin list anyway.
-        if ( current_user_can( 'manage_options' ) ) {
+        if ( self::caller_sees_plugin_presence() ) {
             $tools = self::stamp_tool_availability( $tools );
         }
 
@@ -5229,6 +5272,8 @@ class Server {
         $data['oauth_sign_in'] = '' === (string) get_option( 'permalink_structure' )
             ? [ 'available' => false, 'note' => 'OAuth sign-in (Claude and ChatGPT connectors) needs pretty permalinks: choose any setting other than Plain under Settings > Permalinks. API key and Application Password connections work with any setting.' ]
             : [ 'available' => true, 'note' => '' ];
+        // The last AI work, here too because some clients do not pass connect-time instructions on.
+        $data['last_ai_work'] = current_user_can( 'read' ) ? \Royal_MCP\MCP\Support\Handoff::for_health() : null;
         return $data;
     }
 
@@ -6645,13 +6690,15 @@ class Server {
      * @return mixed Arguments with the declared name filled in from the other one.
      */
     private function with_paging_alias( $name, $args ) {
-        if ( ! is_array( $args ) || array_key_exists( 'per_page', $args ) === array_key_exists( 'limit', $args ) ) {
+        // Another plugin's ability (ext_) may use limit for something else, so it is left as sent.
+        if ( ! is_array( $args ) || array_key_exists( 'per_page', $args ) === array_key_exists( 'limit', $args ) || 0 === strpos( (string) $name, 'ext_' ) ) {
             return $args;
         }
         static $declared = null;
         if ( null === $declared ) {
             $declared = [];
-            foreach ( (array) $this->get_tools() as $tool ) {
+            // The whole list, so a compact connection calling a tool through execute_tool is covered too.
+            foreach ( (array) $this->get_routable_tools() as $tool ) {
                 $props = isset( $tool['inputSchema']['properties'] ) && is_array( $tool['inputSchema']['properties'] ) ? $tool['inputSchema']['properties'] : [];
                 $declared[ (string) ( $tool['name'] ?? '' ) ] = [ isset( $props['per_page'] ), isset( $props['limit'] ) ];
             }
@@ -6707,7 +6754,7 @@ class Server {
         // A tool whose plugin is not active answers the same to every caller who may not see the
         // plugin list, so the answer does not show which plugins the site runs.
         if ( ( null !== $this->request_auth_method || 'abilities' === $this->request_route )
-            && ! current_user_can( 'manage_options' ) ) {
+            && ! self::caller_sees_plugin_presence() ) {
             $one_tool = self::stamp_tool_availability( [ [ 'name' => (string) $name ] ] );
             if ( false === ( $one_tool[0]['_meta']['royal-mcp/available'] ?? null ) ) {
                 throw new \Royal_MCP\MCP\Support\Tool_Refusal( 'not_available', 'This tool is not available on this site.' );
@@ -11107,7 +11154,10 @@ class Server {
                     'xfn'       => (string) $dmi_item->xfn,
                     'classes'   => is_array( $dmi_item->classes ) ? array_values( $dmi_item->classes ) : [],
                     'description' => (string) ( $dmi_item->description ?? '' ),
+                    'attr_title'  => (string) ( $dmi_item->attr_title ?? '' ),
                 ];
+                // Settings other plugins keep on the item (icons, mega-menu options), for the undo.
+                $dmi_meta = self::menu_item_meta( $dmi_iid );
 
                 $dmi_result = wp_delete_post($dmi_iid, true);
                 if (!$dmi_result) throw new \Exception('Failed to delete menu item.');
@@ -11120,7 +11170,8 @@ class Server {
                         \Royal_MCP\MCP\Support\Change_View::clean_label( (string) $dmi_full['title'] ), $dmi_menu_id ),
                     'target'  => [ 'original_menu_item_id' => $dmi_iid, 'menu_id' => $dmi_menu_id ],
                     'pre_op_state' => [
-                        'row' => $dmi_full,
+                        'row'  => $dmi_full,
+                        'meta' => $dmi_meta,
                     ],
                 ]);
 
@@ -13046,12 +13097,14 @@ class Server {
                             'menu-item-xfn'       => (string) ( $dmi_row['xfn']         ?? '' ),
                             'menu-item-classes'   => is_array( $dmi_row['classes'] ?? null ) ? implode( ' ', $dmi_row['classes'] ) : '',
                             'menu-item-description' => (string) ( $dmi_row['description'] ?? '' ),
+                            'menu-item-attr-title'  => (string) ( $dmi_row['attr_title'] ?? '' ),
                             'menu-item-status'    => 'publish',
                         ];
                         $dmi_new_id = wp_update_nav_menu_item( $undo_dmi_mid, 0, wp_slash( $dmi_args ) );
                         if ( is_wp_error( $dmi_new_id ) ) {
                             throw new \Exception( esc_html( $dmi_new_id->get_error_message() ) );
                         }
+                        self::restore_menu_item_meta( (int) $dmi_new_id, $dmi_pre['meta'] ?? null );
                         clean_post_cache( $dmi_new_id );
                         \Royal_MCP\MCP\Undo_Store::consume( $undo_token );
                         return \Royal_MCP\MCP\Support\Envelope::success(
@@ -13356,7 +13409,10 @@ class Server {
                             throw new \Exception( sprintf( 'Post %d is already in the trash.', $undo_cpt_id ) );
                         }
                         $cpt_was = (string) ( $undo_snapshot['pre_op_state']['modified_gmt'] ?? '' );
-                        if ( '' !== $cpt_was && $cpt_was !== (string) $cpt_post->post_modified_gmt && ! $undo_force ) {
+                        $cpt_fp  = (string) ( $undo_snapshot['pre_op_state']['written_fingerprint'] ?? '' );
+                        // A later save that left the post as it was made (an undo of the AI's own edit) is not an edit.
+                        if ( '' !== $cpt_was && $cpt_was !== (string) $cpt_post->post_modified_gmt && ! $undo_force
+                            && ( '' === $cpt_fp || self::created_post_fingerprint( $undo_cpt_id ) !== $cpt_fp ) ) {
                             throw self::undo_drift_refusal( sprintf( 'post %d was edited after it was created.', $undo_cpt_id ), 'move it to the trash anyway', [ 'post_id' => $undo_cpt_id ] );
                         }
                         self::trash_post_or_refuse( $cpt_post );
@@ -17256,9 +17312,13 @@ class Server {
                 if (false === $raw) {
                     continue;
                 }
-                add_post_meta($post_id, wp_slash($key), wp_slash(maybe_unserialize($raw)));
+                // The stored string goes back unchanged: never unserialized, so a class that is not loaded cannot break it.
+                global $wpdb;
+                // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- the meta cache is cleared below
+                $wpdb->insert($wpdb->postmeta, ['post_id' => (int) $post_id, 'meta_key' => $key, 'meta_value' => $raw], ['%d', '%s', '%s']);
             }
         }
+        wp_cache_delete((int) $post_id, 'post_meta');
     }
 
     /**
