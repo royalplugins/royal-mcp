@@ -4,7 +4,7 @@ Donate link: https://www.royalplugins.com
 Tags: mcp, ai, claude, chatgpt, elementor
 Requires at least: 5.8
 Tested up to: 7.2
-Stable tag: 2.0.6
+Stable tag: 2.0.7
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -364,6 +364,14 @@ Every authenticated MCP request is logged to the Royal MCP activity log with tim
 18. Royal MCP tool list in ChatGPT after connection
 
 == Changelog ==
+
+= 2.0.7 =
+* New: A new chat with your AI app is told what the last AI changed on the site, and you can switch this off on the Context page.
+* New: Connected Clients and the Dashboard show when an AI app is signed out or its sign-in ends soon, with steps to reconnect.
+* New: The Dashboard shows how many abilities your other plugins add.
+* Enhancement: Replies to AI apps come back about a fifth faster.
+* Fix: Undoing a deleted menu item restores its extra settings, such as icons and mega menu options.
+* Fix: GuardPress two-factor counts are correct on multisite sub-sites.
 
 = 2.0.6 =
 * New: Disable Comments and WP Statistics tools show where comments are off, switch them off or back on with undo, and read traffic totals, top pages, traffic sources and visitors online now.

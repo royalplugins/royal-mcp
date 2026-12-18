@@ -83,6 +83,7 @@ class Context_Page {
 		echo '<textarea id="royal-mcp-site-context" name="royal_mcp_site_context" rows="14" data-max="' . esc_attr( (string) $max ) . '" class="large-text" style="font-family:inherit;">' . esc_textarea( $text ) . '</textarea>';
 		/* translators: 1: characters used, 2: characters allowed */
 		echo '<p class="description"><span id="royal-mcp-site-context-count">' . esc_html( sprintf( __( '%1$s of %2$s characters', 'royal-mcp' ), number_format_i18n( $used ), number_format_i18n( $max ) ) ) . '</span> ' . esc_html__( 'Text beyond the limit is cut when you save.', 'royal-mcp' ) . '</p>';
+		echo '<p><label><input type="checkbox" name="royal_mcp_handoff" value="1" ' . checked( \Royal_MCP\MCP\Support\Handoff::enabled(), true, false ) . ' /> ' . esc_html__( 'Also tell a connecting client about the last AI work on this site', 'royal-mcp' ) . '</label><br><span class="description">' . esc_html__( 'A short line such as "Last AI work: Claude, 14 Dec 15:20, 6 changes to 3 pages", from the changes Royal MCP keeps for undo. Each user hears about their own changes, administrators about everyone\'s.', 'royal-mcp' ) . '</span></p>';
 		echo '<p class="submit"><button type="submit" class="button button-primary">' . esc_html__( 'Save context', 'royal-mcp' ) . '</button></p>';
 		echo '</form>';
 
@@ -100,7 +101,7 @@ class Context_Page {
 	/** What a client connecting as this administrator is sent. */
 	private static function render_sent_summary() {
 		echo '<h2 style="margin-top:28px;">' . esc_html__( 'What an AI client is sent', 'royal-mcp' ) . '</h2>';
-		echo '<p style="max-width:800px;">' . esc_html__( 'When a client connects it receives your site context and the list of tools it can use. For a client that connects as an administrator, tools for plugins that are not active on this site are left out, so it is not sent tools that cannot work here. A connection that is not an administrator is sent the whole list, so that the list does not show which plugins the site runs.', 'royal-mcp' ) . '</p>';
+		echo '<p style="max-width:800px;">' . esc_html__( 'When a client connects it receives your site context and the list of tools it can use. For a client that connects as an administrator (a network administrator on multisite), tools for plugins that are not active on this site are left out, so it is not sent tools that cannot work here. Any other connection is sent the whole list, so that the list does not show which plugins the site runs.', 'royal-mcp' ) . '</p>';
 		try {
 			$sum = \Royal_MCP\MCP\Server::list_summary();
 		} catch ( \Throwable $e ) {
@@ -134,6 +135,7 @@ class Context_Page {
 		// Plain text, kept as typed: Site_Context::clean() checks the encoding and removes control characters. Nothing in it is ever output as HTML.
 		$posted = isset( $_POST['royal_mcp_site_context'] ) && is_string( $_POST['royal_mcp_site_context'] ) ? Site_Context::clean( wp_unslash( $_POST['royal_mcp_site_context'] ) ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- cleaned by Site_Context::clean()
 		Site_Context::save( $posted );
+		\Royal_MCP\MCP\Support\Handoff::set_enabled( ! empty( $_POST['royal_mcp_handoff'] ) );
 		wp_safe_redirect( add_query_arg( [ 'page' => self::PAGE_SLUG, 'saved' => '1' ], admin_url( 'admin.php' ) ) );
 		exit;
 	}

@@ -620,13 +620,14 @@ class Undo_Store {
                 break;
             }
         }
-        usort( $out, static function ( $a, $b ) {
-            if ( (int) $a['created_at'] === (int) $b['created_at'] ) {
-                return strcmp( (string) $b['token'], (string) $a['token'] );
-            }
-            return (int) $b['created_at'] <=> (int) $a['created_at'];
+        // Newest first; changes made in the same second keep the order they were stored in (rows are read newest stored first).
+        $order = array_keys( $out );
+        usort( $order, static function ( $a, $b ) use ( $out ) {
+            return ( (int) $out[ $b ]['created_at'] <=> (int) $out[ $a ]['created_at'] ) ?: ( $a <=> $b );
         } );
-        return $out;
+        return array_map( static function ( $i ) use ( $out ) {
+            return $out[ $i ];
+        }, $order );
     }
 
     /**

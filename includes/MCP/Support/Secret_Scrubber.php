@@ -69,6 +69,12 @@ final class Secret_Scrubber {
 	/** Values visited per call; a reply larger than this cannot be checked (see scrub()). */
 	const MAX_NODES = 2000000;
 
+	/** @var array<string,bool> is_secret_name() answers for this request, by name. */
+	private static $name_cache = [];
+
+	/** Names kept in that cache before it is emptied, so a hostile reply cannot grow it without limit. */
+	const NAME_CACHE_MAX = 2000;
+
 	/** @var int The node limit in force (MAX_NODES; lowered only by tests). */
 	private static $max_nodes = self::MAX_NODES;
 
@@ -248,6 +254,18 @@ final class Secret_Scrubber {
 		if ( ! is_string( $key ) || '' === $key || strlen( $key ) > 256 ) {
 			return false;
 		}
+		// The answer depends on the name alone, and a large reply repeats the same names many times.
+		if ( isset( self::$name_cache[ $key ] ) ) {
+			return self::$name_cache[ $key ];
+		}
+		if ( count( self::$name_cache ) >= self::NAME_CACHE_MAX ) {
+			self::$name_cache = [];
+		}
+		return self::$name_cache[ $key ] = self::judge_secret_name( $key );
+	}
+
+	/** is_secret_name() without the cache; the caller has checked that $key is a non-empty string of at most 256 bytes. */
+	private static function judge_secret_name( $key ) {
 		$key_lc = self::normalize_or_null( $key );
 		if ( null === $key_lc ) {
 			return true;

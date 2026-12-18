@@ -306,8 +306,13 @@ class Token_Store {
             return 0;
         }
         $tokens = self::tokens_table();
+        $live   = self::connection_is_live( (string) $row['client_id'], (int) $row['user_id'] );
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name from a safe helper
-        return (int) $wpdb->query( $wpdb->prepare( "UPDATE `{$tokens}` SET revoked = 1 WHERE client_id = %s AND user_id = %d AND created_at >= %s AND created_at <= DATE_ADD( %s, INTERVAL %d SECOND ) AND revoked IN (0, 2)", (string) $row['client_id'], (int) $row['user_id'], (string) $row['created_at'], (string) $row['created_at'], self::AUTH_CODE_TTL + 60 ) );
+        $n = (int) $wpdb->query( $wpdb->prepare( "UPDATE `{$tokens}` SET revoked = 1 WHERE client_id = %s AND user_id = %d AND created_at >= %s AND created_at <= DATE_ADD( %s, INTERVAL %d SECOND ) AND revoked IN (0, 2)", (string) $row['client_id'], (int) $row['user_id'], (string) $row['created_at'], (string) $row['created_at'], self::AUTH_CODE_TTL + 60 ) );
+        if ( $live && $n > 0 ) {
+            Connection_Status::record_if_ended( (string) $row['client_id'], (int) $row['user_id'], 'code_reused' );
+        }
+        return $n;
     }
 
     /* ------------------------------------------------------------------
@@ -458,6 +463,7 @@ class Token_Store {
                 ARRAY_A
             );
             if ( ! $row ) {
+                Connection_Status::after_refresh_refused( $hash );
                 return false;
             }
             if ( empty( $row['rotated_at'] ) ) {
@@ -485,6 +491,7 @@ class Token_Store {
             }
             // Presented again after the grace window: the token has been copied. End the whole grant.
             $reused = true;
+            Connection_Status::record( (string) $row['client_id'], (int) $row['user_id'], 'reused' );
             self::revoke_connection( $row['client_id'], (int) $row['user_id'] );
             return false;
         }
@@ -503,6 +510,7 @@ class Token_Store {
         );
 
         if ( ! $row ) {
+            Connection_Status::after_refresh_refused( $hash );
             return false;
         }
 
@@ -571,6 +579,9 @@ class Token_Store {
             ),
             ARRAY_A
         );
+        if ( ! $row ) {
+            Connection_Status::after_refresh_refused( hash( 'sha256', (string) $raw_refresh_token ) );
+        }
         return $row ? $row : null;
     }
 
@@ -654,6 +665,9 @@ class Token_Store {
 
     /** deleted_user: the account is gone, and so are its connections. */
     public static function revoke_on_user_removed( $user_id ) {
+        if ( self::tokens_table_exists() ) {
+            Connection_Status::record_for_user( (int) $user_id, 'user_removed' );
+        }
         self::revoke_all_for_user( (int) $user_id );
     }
 
@@ -666,6 +680,7 @@ class Token_Store {
         }
         try {
             if ( self::tokens_table_exists() ) {
+                Connection_Status::record_for_user( (int) $user_id, 'user_removed' );
                 self::revoke_all_for_user( (int) $user_id );
             }
         } finally {
@@ -686,12 +701,22 @@ class Token_Store {
     /** after_password_reset: the user chose a new password through the reset link. */
     public static function revoke_on_password_reset( $user ) {
         if ( is_object( $user ) && isset( $user->ID ) ) {
+            if ( self::tokens_table_exists() ) {
+                Connection_Status::record_for_user( (int) $user->ID, 'password' );
+            }
             self::revoke_all_for_user( (int) $user->ID );
         }
     }
 
     /** wp_set_password: the password was changed (profile screen, an admin, or code). */
-    public static function revoke_on_password_set( $password, $user_id = 0 ) {
+    public static function revoke_on_password_set( $password, $user_id = 0, $old_user_data = null ) {
+        // WordPress also calls wp_set_password() to rehash an unchanged password at login; that is no change.
+        if ( is_object( $old_user_data ) && ! empty( $old_user_data->user_pass ) && wp_check_password( (string) $password, (string) $old_user_data->user_pass, (int) $user_id ) ) {
+            return;
+        }
+        if ( (int) $user_id > 0 && self::tokens_table_exists() ) {
+            Connection_Status::record_for_user( (int) $user_id, 'password' );
+        }
         self::revoke_all_for_user( (int) $user_id );
     }
 
@@ -754,6 +779,7 @@ class Token_Store {
             }
         }
 
+        Connection_Status::record( (string) $row['client_id'], (int) $row['user_id'], self::connection_is_live( (string) $row['client_id'], (int) $row['user_id'] ) ? 'client_revoked' : 'expired' );
         return self::revoke_connection( $row['client_id'], (int) $row['user_id'] );
     }
 
@@ -822,6 +848,7 @@ class Token_Store {
         if ( $wpdb->get_var( $wpdb->prepare( "SELECT 1 FROM `{$clients}` WHERE client_id = %s LIMIT 1", $old_id ) ) ) {
             return;
         }
+        Connection_Status::record_for_client( $old_id, 'client_changed' );
         self::revoke_client_tokens( $old_id );
     }
 
@@ -964,6 +991,10 @@ class Token_Store {
         $clients_table    = esc_sql( self::clients_table() );
         $auth_codes_table = esc_sql( self::auth_codes_table() );
 
+        if ( self::tokens_table_exists() ) {
+            Connection_Status::record_for_all( 'reset' );
+        }
+
         // Wipe all rows in each OAuth table. Table names come from esc_sql() above; no user input. phpcs:ignore comments are per-line because the security scanner grep is line-scoped, not block-scoped.
         $tokens     = (int) $wpdb->query( "DELETE FROM `{$tokens_table}`" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
         $clients    = (int) $wpdb->query( "DELETE FROM `{$clients_table}`" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
@@ -1079,6 +1110,9 @@ class Token_Store {
         $tokens_table     = esc_sql( self::tokens_table() );
         $auth_codes_table = esc_sql( self::auth_codes_table() );
         $now              = gmdate( 'Y-m-d H:i:s' );
+
+        // Why each connection ended is kept before its rows go.
+        Connection_Status::before_cleanup();
 
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
         $wpdb->query(
@@ -2042,6 +2076,7 @@ class Token_Store {
                 // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name from $wpdb->prefix
                 $wpdb->query( $wpdb->prepare( "UPDATE `{$table}` SET created_at = NOW() WHERE client_id = %s", $client_id ) );
                 // Tokens issued under the approved destinations stop working; the client signs in again once approved.
+                Connection_Status::record_for_client( $client_id, 'needs_approval' );
                 self::revoke_client_tokens( $client_id );
             }
         } else {
