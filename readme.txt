@@ -18,7 +18,7 @@ Connect Claude, ChatGPT or any AI app to WordPress. Drafts only mode, access lev
 
 [Royal MCP](https://royalplugins.com/royal-mcp/) is a free WordPress MCP plugin. It turns your site into an MCP server, so the AI app you already use can write and edit posts, update products, fill in SEO fields and edit Elementor or Divi pages when you ask it to. You choose how far each app can go, you can see what it changed, and tracked changes can be undone for 72 hours.
 
-Royal MCP has 530+ MCP tools: 147 for WordPress and 387 across 74 plugins, including WooCommerce, Advanced Custom Fields, Yoast SEO, Rank Math, Wordfence and WPForms. Your AI only sees the tools for plugins you run, the full list is further down this page.
+Royal MCP has 530+ MCP tools: 147 for WordPress and 396 across 78 plugins, including WooCommerce, Advanced Custom Fields, Yoast SEO, Rank Math, Wordfence and WPForms. Your AI only sees the tools for plugins you run, the full list is further down this page.
 
 = You stay in control =
 
@@ -77,7 +77,7 @@ https://youtu.be/iTZU8h3Tx-s
 
 = Plugins with dedicated MCP tools =
 
-74 plugins have their own tools. Each one is listed below with what your AI can do in it.
+78 plugins have their own tools. Each one is listed below with what your AI can do in it.
 
 **Not seeing yours?** The core tools still cover most work: posts on any custom post type, custom fields (ACF included, even without its own tools), menus, options and comments. The shared SEO tools also work with Rank Math, AIOSEO, SEOPress and SEObolt. Ask for a new integration on the [support forum](https://wordpress.org/support/plugin/royal-mcp/).
 
