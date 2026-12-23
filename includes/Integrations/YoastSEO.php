@@ -990,7 +990,7 @@ class YoastSEO {
 			foreach ( [ 'title' => '_yoast_wpseo_title', 'description' => '_yoast_wpseo_metadesc' ] as $tpl_arg => $tpl_key ) {
 				$tpl_now = (string) get_post_meta( $post_id, $tpl_key, true );
 				if ( isset( $args[ $tpl_arg ] ) && is_string( $args[ $tpl_arg ] ) && '' !== $args[ $tpl_arg ]
-					&& \Royal_MCP\MCP\Support\Seo_Plugin::has_template( $tpl_now, 'yoast' ) && ! \Royal_MCP\MCP\Support\Seo_Plugin::has_template( $args[ $tpl_arg ], 'yoast' ) ) {
+					&& \Royal_MCP\MCP\Support\Seo_Plugin::has_template( $tpl_now, 'yoast' ) && ! \Royal_MCP\MCP\Support\Seo_Plugin::has_template( \Royal_MCP\MCP\Support\Seo_Plugin::clean_text( $args[ $tpl_arg ], $tpl_key ), 'yoast' ) ) {
 					throw new \Royal_MCP\MCP\Support\Tool_Refusal( 'template_overwrite', sprintf( 'Nothing was written. %s holds an SEO template (%s) that Yoast fills in for each page; the new value has no template variables, so it would replace the template with fixed text. Send a value with the template variables, or pass force: true to replace the template.', $tpl_arg, $tpl_now ), [ 'field' => $tpl_arg, 'current_value' => $tpl_now ] );
 				}
 			}
@@ -1031,7 +1031,7 @@ class YoastSEO {
 				continue;
 			}
 			$raw_input[ $arg_key ] = (string) $args[ $arg_key ];
-			$requested[ $arg_key ] = sanitize_text_field( $raw_input[ $arg_key ] );
+			$requested[ $arg_key ] = \Royal_MCP\MCP\Support\Seo_Plugin::clean_text( $raw_input[ $arg_key ], (string) $field_map[ $arg_key ] );
 			$before[ $arg_key ]    = $read( $arg_key );
 			if ( ! metadata_exists( 'post', $post_id, $field_map[ $arg_key ] ) ) {
 				$absent[] = $arg_key;

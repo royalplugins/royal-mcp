@@ -64,7 +64,7 @@ class Handoff {
 		$all  = self::sees_all();
 		$rows = [];
 		foreach ( \Royal_MCP\MCP\Undo_Store::all_changes( $all ? null : $user, false, self::SCAN ) as $change ) {
-			if ( ! is_array( $change ) || ! empty( $change['undone_at'] ) || ! Change_View::can_view( $change ) ) {
+			if ( ! is_array( $change ) || ! empty( $change['undone_at'] ) || ! Change_View::can_view( $change ) || Change_View::created_item_gone( $change ) ) {
 				continue;
 			}
 			$via    = isset( $change['via'] ) && is_array( $change['via'] ) ? $change['via'] : [];

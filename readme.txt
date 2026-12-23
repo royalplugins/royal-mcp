@@ -4,7 +4,7 @@ Donate link: https://www.royalplugins.com
 Tags: mcp, ai, claude, chatgpt, elementor
 Requires at least: 5.8
 Tested up to: 7.2
-Stable tag: 2.0.7
+Stable tag: 2.0.8
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -18,7 +18,7 @@ Connect Claude, ChatGPT or any AI app to WordPress. Drafts only mode, access lev
 
 [Royal MCP](https://royalplugins.com/royal-mcp/) is a free WordPress MCP plugin. It turns your site into an MCP server, so the AI app you already use can write and edit posts, update products, fill in SEO fields and edit Elementor or Divi pages when you ask it to. You choose how far each app can go, you can see what it changed, and tracked changes can be undone for 72 hours.
 
-Royal MCP has 530+ MCP tools: 147 for WordPress and 387 across 74 plugins, including WooCommerce, Advanced Custom Fields, Yoast SEO, Rank Math, Wordfence and WPForms. Your AI only sees the tools for plugins you run, the full list is further down this page.
+Royal MCP has 530+ MCP tools: 147 for WordPress and 396 across 78 plugins, including WooCommerce, Advanced Custom Fields, Yoast SEO, Rank Math, Wordfence and WPForms. Your AI only sees the tools for plugins you run, the full list is further down this page.
 
 = You stay in control =
 
@@ -77,7 +77,7 @@ https://youtu.be/iTZU8h3Tx-s
 
 = Plugins with dedicated MCP tools =
 
-74 plugins have their own tools. Each one is listed below with what your AI can do in it.
+78 plugins have their own tools. Each one is listed below with what your AI can do in it.
 
 **Not seeing yours?** The core tools still cover most work: posts on any custom post type, custom fields (ACF included, even without its own tools), menus, options and comments. The shared SEO tools also work with Rank Math, AIOSEO, SEOPress and SEObolt. Ask for a new integration on the [support forum](https://wordpress.org/support/plugin/royal-mcp/).
 
@@ -110,7 +110,7 @@ Royal MCP runs next to the MCP tools other plugins ship and never switches them 
 
 The free [Royal AI Firewall](https://wordpress.org/plugins/royal-ai-firewall/) companion shows every AI agent hitting your site at the HTTP layer (training crawlers, retrieval bots, AI search engines), not just the ones connected through Royal MCP. Install both for a unified view across MCP tool calls and HTTP-layer bot hits.
 
-= 147 Core Tools + 387 Integration Tools =
+= 147 Core Tools + 396 Integration Tools =
 
 **WordPress Core (147 tools):**
 
@@ -168,12 +168,13 @@ When one of these plugins is active, its tools register automatically. Every too
 * **Disable Comments** - where comments are switched off and the plugin settings; switch comments off everywhere, on chosen post types or back on, with dry run and undo
 * **Really Simple Security** - SSL, hardening and vulnerability status
 * **Akismet** - spam status, check pending comments, spam stats
+* **Antispam Bee** - which spam checks are on, spam caught by reason
 * **Jetpack** - site stats and modules
 * **UpdraftPlus** - list, check and start backups, read the schedule
 * **Duplicator** - migration packages and installer links
-* **All-in-One WP Migration**, **WPvivid**, **BackWPup** and **Jetpack VaultPress Backup** - when the last backup ran and whether it finished
+* **All-in-One WP Migration**, **WPvivid**, **BackWPup**, **Backuply** and **Jetpack VaultPress Backup** - when the last backup ran and whether it finished
 * **W3 Total Cache**, **LiteSpeed Cache** and **WP-Optimize** - cache status and purges
-* **WP Rocket**, **WP Fastest Cache**, **SiteGround Speed Optimizer**, **Autoptimize**, **Redis Object Cache** and **Breeze** - cache status, clear everything or one page, WP Rocket preload
+* **WP Rocket**, **WP Fastest Cache**, **WP Super Cache**, **SpeedyCache**, **SiteGround Speed Optimizer**, **Autoptimize**, **Redis Object Cache** and **Breeze** - cache status, clear everything or one page, WP Rocket preload
 * **Smush**, **EWWW Image Optimizer**, **Imagify** and **ShortPixel** - image optimisation status
 * **MonsterInsights** - traffic overview, top pages, sources and search queries
 * **WP Statistics** - visitors and views, top pages, traffic sources and visitors online now, as totals only
@@ -217,7 +218,7 @@ Your site contacts another server only when a tool call asks for it:
 
 1. In WordPress, go to Plugins → Add New, search for Royal MCP and click Install Now (or upload the `royal-mcp` folder to `/wp-content/plugins/`)
 2. Activate the plugin through the 'Plugins' menu in WordPress
-3. Go to Royal MCP → Connections → Connection settings (Royal MCP is switched on when first installed)
+3. Go to Royal MCP → Connections → Connection settings (AI access is on from the start; Royal MCP → Safety has Pause all AI access)
 4. Copy the MCP Server URL from the same page
 5. Add that URL in your AI client. Claude and ChatGPT sign in with OAuth, so there is no key to copy; Claude Code and Codex have copy-ready commands on the settings page; clients without OAuth use the WordPress API Key shown there
 6. New to MCP? Follow the step-by-step connection walkthrough (with videos) at [royalplugins.com/support/royal-mcp/connecting-to-claude/](https://royalplugins.com/support/royal-mcp/connecting-to-claude/)
@@ -238,7 +239,7 @@ Security. Many MCP servers have no authentication at all. Royal MCP requires sig
 
 = Does Royal MCP duplicate what WordPress core now does? =
 
-No. WordPress 6.9 added the Abilities API (a primitive for registering AI-callable functions), and the `wordpress/mcp-adapter` package bridges abilities to the MCP protocol. Royal MCP is a full MCP server with the security layer, connector flows, and plugin integrations the bare primitive does not include: enforced API key auth, OAuth 2.1 for Claude Desktop, per-IP rate limiting, audit logging, sensitive-data redaction, 147 ready-to-use WordPress core tools, and 387 integration tools for WooCommerce, GuardPress, Royal AI Firewall, SiteVault, ForgeCache, Royal Ledger, Royal Links, Elementor, Divi, ACF, Yoast SEO, UpdraftPlus, WPForms, Ninja Forms, Fluent Forms, Redirection, Solid Security, Wordfence, Contact Form 7, MailPoet, Mailchimp for WP, FluentSMTP, JetEngine, Relevanssi, MonsterInsights, W3 Total Cache, LiteSpeed Cache, WP Rocket, WP Fastest Cache, SiteGround Speed Optimizer, Autoptimize, Redis Object Cache, Breeze, Duplicator, BuddyPress, TablePress, Code Snippets, WPCode, Complianz, CookieYes, Cookie Notice, Custom Post Type UI, SiteGround Security, Sucuri Security, SiteGuard, Contact Form 7 Database Addon, MetForm, SureForms, Simple History, WP Activity Log, Disable Comments, WP Statistics, Easy WP SMTP, GoSMTP, and Post SMTP.
+No. WordPress 6.9 added the Abilities API (a primitive for registering AI-callable functions), and the `wordpress/mcp-adapter` package bridges abilities to the MCP protocol. Royal MCP is a full MCP server with the security layer, connector flows, and plugin integrations the bare primitive does not include: enforced API key auth, OAuth 2.1 for Claude Desktop, per-IP rate limiting, audit logging, sensitive-data redaction, 147 ready-to-use WordPress core tools, and 396 integration tools for WooCommerce, GuardPress, Royal AI Firewall, SiteVault, ForgeCache, Royal Ledger, Royal Links, Elementor, Divi, ACF, Yoast SEO, UpdraftPlus, WPForms, Ninja Forms, Fluent Forms, Redirection, Solid Security, Wordfence, Contact Form 7, MailPoet, Mailchimp for WP, FluentSMTP, JetEngine, Relevanssi, MonsterInsights, W3 Total Cache, LiteSpeed Cache, WP Rocket, WP Fastest Cache, SiteGround Speed Optimizer, Autoptimize, Redis Object Cache, Breeze, Duplicator, BuddyPress, TablePress, Code Snippets, WPCode, Complianz, CookieYes, Cookie Notice, Custom Post Type UI, SiteGround Security, Sucuri Security, SiteGuard, Contact Form 7 Database Addon, MetForm, SureForms, Simple History, WP Activity Log, Disable Comments, WP Statistics, Easy WP SMTP, GoSMTP, and Post SMTP.
 
 = Does Royal MCP work with WooCommerce? =
 
@@ -364,6 +365,13 @@ Every authenticated MCP request is logged to the Royal MCP activity log with tim
 18. Royal MCP tool list in ChatGPT after connection
 
 == Changelog ==
+
+= 2.0.8 =
+* New: Pause all AI access on the Safety page stops every AI app, the API key and browser agents at once, and Resume puts everything back as it was.
+* New: Tools for Antispam Bee, WP Super Cache, SpeedyCache and Backuply.
+* Enhancement: The change history and Recent Changes reach past the newest 500 changes.
+* Fix: SEO titles and descriptions keep template variables such as %category% when an AI writes them.
+* Fix: Media titles, alt text and captions are no longer redacted when part of them looks like a code or a key.
 
 = 2.0.7 =
 * New: A new chat with your AI app is told what the last AI changed on the site, and you can switch this off on the Context page.

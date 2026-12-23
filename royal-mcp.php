@@ -3,7 +3,7 @@
  * Plugin Name: Royal MCP – Secure AI Connector for Claude, ChatGPT & any LLM via MCP
  * Plugin URI: https://royalplugins.com/support/royal-mcp/
  * Description: Integrate Model Context Protocol (MCP) servers with WordPress to enable LLM interactions with your site
- * Version: 2.0.7
+ * Version: 2.0.8
  * Author: Royal Plugins
  * Author URI: https://www.royalplugins.com
  * License: GPL v2 or later
@@ -48,7 +48,7 @@ if ( class_exists( 'Royal_MCP_Plugin', false ) || $royal_mcp_pro_active ) {
 }
 
 // Define plugin constants.
-defined( 'ROYAL_MCP_VERSION' )          || define( 'ROYAL_MCP_VERSION', '2.0.7' );
+defined( 'ROYAL_MCP_VERSION' )          || define( 'ROYAL_MCP_VERSION', '2.0.8' );
 defined( 'ROYAL_MCP_PLUGIN_DIR' )       || define( 'ROYAL_MCP_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 defined( 'ROYAL_MCP_PLUGIN_URL' )       || define( 'ROYAL_MCP_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 defined( 'ROYAL_MCP_PLUGIN_FILE' )      || define( 'ROYAL_MCP_PLUGIN_FILE', __FILE__ );
@@ -1279,7 +1279,7 @@ class Royal_MCP_Plugin {
             if ( empty( $settings['enabled'] ) ) {
                 status_header( 503 );
                 header( 'Content-Type: application/json' );
-                echo wp_json_encode( [ 'error' => 'server_error', 'error_description' => 'Royal MCP is currently disabled.' ] );
+                echo wp_json_encode( [ 'error' => 'server_error', 'error_description' => 'AI access to this site is paused by its owner (Royal MCP, Safety). Nothing was done.' ] );
                 exit;
             }
         }
@@ -1333,7 +1333,7 @@ class Royal_MCP_Plugin {
         $action   = (string) $request->get_param( 'oauth_action' );
         $settings = get_option( 'royal_mcp_settings', [] );
         if ( empty( $settings['enabled'] ) ) {
-            return new \WP_REST_Response( [ 'error' => 'server_error', 'error_description' => 'Royal MCP is currently disabled.' ], 503 );
+            return new \WP_REST_Response( [ 'error' => 'server_error', 'error_description' => 'AI access to this site is paused by its owner (Royal MCP, Safety). Nothing was done.' ], 503 );
         }
         $ua = isset( $_SERVER['HTTP_USER_AGENT'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) ) : '';
         if ( 'Royal MCP Self-Check' === $ua && in_array( $action, [ 'register', 'token' ], true ) ) {
@@ -1378,6 +1378,7 @@ class Royal_MCP_Plugin {
             new Royal_MCP\Admin\Changes_Page();
             new Royal_MCP\Admin\Pro_Notice();
             new Royal_MCP\Admin\Well_Known_Notice();
+            new Royal_MCP\Admin\Pause_Access();
             new Royal_MCP\Admin\Authorization_Header_Notice();
             new Royal_MCP\Admin\Legacy_Key_Header_Notice();
             new Royal_MCP\Admin\Help_Page();

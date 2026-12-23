@@ -2,7 +2,7 @@
 /**
  * Royal MCP — What's New modal template.
  *
- * Whats-New-For-Version: 2.0.7
+ * Whats-New-For-Version: 2.0.8
  *
  * Rendered from Whats_New::render_modal() on admin_footer (Royal MCP pages
  * only). JS (assets/js/whats-new.js) handles show/hide + AJAX dismissal.
@@ -28,104 +28,92 @@ $rmcp_wn_royally_url   = 'https://royalplugins.com/royal-mcp-pro/?utm_source=roy
             <img class="rmcp-wn-header-logo" src="<?php echo esc_url( $rmcp_wn_img_base . 'royal-shield.png' ); ?>" alt="">
             <div class="rmcp-wn-header-titles">
                 <h2 id="rmcp-wn-title"><?php esc_html_e( "What's New in Royal MCP", 'royal-mcp' ); ?></h2>
-                <p><?php esc_html_e( '2.0.7: Chat handoff, sign-in status and faster replies', 'royal-mcp' ); ?></p>
+                <p><?php esc_html_e( '2.0.8: Pause switch and four new plugins', 'royal-mcp' ); ?></p>
             </div>
             <button type="button" class="rmcp-wn-close" data-royal-mcp-wn-close aria-label="<?php esc_attr_e( 'Close', 'royal-mcp' ); ?>">&times;</button>
         </div>
 
         <div class="rmcp-wn-slides">
 
-            <!-- SLIDE 1: Handoff — a chat window where the connecting AI is told what the last one changed -->
+            <!-- SLIDE 1: Pause — the red paused banner with its Resume button over a refused client row -->
             <div class="rmcp-wn-slide">
                 <div class="rmcp-wn-slide-visual">
-                    <div class="rmcp-wn-vis rmcp-wn-chat" aria-hidden="true">
-                        <div class="rmcp-wn-chat-sys"><?php esc_html_e( 'New chat, connected to your site', 'royal-mcp' ); ?></div>
-                        <div class="rmcp-wn-chat-site">
-                            <b><?php esc_html_e( 'Last AI changes', 'royal-mcp' ); ?></b>
-                            <span><?php esc_html_e( 'Claude, 14 Dec 15:20, 6 changes to 3 pages', 'royal-mcp' ); ?></span>
+                    <div class="rmcp-wn-vis rmcp-wn-pause" aria-hidden="true">
+                        <div class="rmcp-wn-pause-banner">
+                            <b><?php esc_html_e( 'AI access is paused.', 'royal-mcp' ); ?></b>
+                            <span class="rmcp-wn-pause-btn"><?php esc_html_e( 'Resume AI access', 'royal-mcp' ); ?></span>
                         </div>
-                        <div class="rmcp-wn-chat-ai"><?php esc_html_e( 'I can see the pricing page was updated earlier. Shall I finish the other two?', 'royal-mcp' ); ?></div>
+                        <div class="rmcp-wn-pause-row">
+                            <span>Claude</span>
+                            <i><?php esc_html_e( 'Refused', 'royal-mcp' ); ?></i>
+                        </div>
+                        <div class="rmcp-wn-pause-row">
+                            <span><?php esc_html_e( 'API key', 'royal-mcp' ); ?></span>
+                            <i><?php esc_html_e( 'Refused', 'royal-mcp' ); ?></i>
+                        </div>
+                        <div class="rmcp-wn-pause-foot"><?php esc_html_e( 'Connections and settings kept', 'royal-mcp' ); ?></div>
                     </div>
                 </div>
                 <div class="rmcp-wn-slide-body">
-                    <span class="rmcp-wn-tag"><?php esc_html_e( 'Handoff', 'royal-mcp' ); ?></span>
-                    <h3><?php esc_html_e( 'A new chat knows what the last one changed', 'royal-mcp' ); ?></h3>
-                    <p><?php esc_html_e( 'When an AI connects, it is told what AI work changed the site in the last 72 hours, so it can carry on without guessing or redoing it.', 'royal-mcp' ); ?></p>
-                    <p><?php esc_html_e( 'Each person\'s AI hears only about their own changes, administrators hear about everyone\'s, and you can switch it off on the Context page.', 'royal-mcp' ); ?></p>
+                    <span class="rmcp-wn-tag"><?php esc_html_e( 'Safety', 'royal-mcp' ); ?></span>
+                    <h3><?php esc_html_e( 'Pause every AI in one click', 'royal-mcp' ); ?></h3>
+                    <p><?php esc_html_e( 'Royal MCP → Safety now has Pause all AI access. While paused, every AI client, the API key and browser agents are refused, and a red banner with a Resume button shows on Royal MCP screens.', 'royal-mcp' ); ?></p>
+                    <p><?php esc_html_e( 'Nobody is signed out and no setting changes, so resuming puts everything back as it was. The old on/off switch under Connections has moved here.', 'royal-mcp' ); ?></p>
                 </div>
             </div>
 
-            <!-- SLIDE 2: Connections — client rows with a status badge each and a reconnect button on the signed-out one -->
+            <!-- SLIDE 2: Integrations — plugin tiles with a tool count each -->
             <div class="rmcp-wn-slide is-reversed">
                 <div class="rmcp-wn-slide-body">
-                    <span class="rmcp-wn-tag"><?php esc_html_e( 'Connections', 'royal-mcp' ); ?></span>
-                    <h3><?php esc_html_e( 'See when an AI app needs to sign in again', 'royal-mcp' ); ?></h3>
-                    <p><?php esc_html_e( 'Connected Clients now says when a connection has signed out or ends soon, with short steps to reconnect, and the Dashboard sums it up in one line.', 'royal-mcp' ); ?></p>
+                    <span class="rmcp-wn-tag"><?php esc_html_e( 'Integrations', 'royal-mcp' ); ?></span>
+                    <h3><?php esc_html_e( 'Four more plugins your AI can work with', 'royal-mcp' ); ?></h3>
+                    <p><?php esc_html_e( 'Check and clear the WP Super Cache and SpeedyCache caches, one page or all of them, see what Antispam Bee caught and why, and see when Backuply last made a backup.', 'royal-mcp' ); ?></p>
+                    <p><?php esc_html_e( 'Storage passwords, keys and commenter details are never passed to your AI.', 'royal-mcp' ); ?></p>
                 </div>
                 <div class="rmcp-wn-slide-visual">
-                    <div class="rmcp-wn-vis rmcp-wn-clients" aria-hidden="true">
-                        <div class="rmcp-wn-clients-row">
-                            <span class="rmcp-wn-clients-name">ChatGPT</span>
-                            <span class="rmcp-wn-clients-badge is-ok"><?php esc_html_e( 'Active', 'royal-mcp' ); ?></span>
-                        </div>
-                        <div class="rmcp-wn-clients-row">
-                            <span class="rmcp-wn-clients-name">Cursor</span>
-                            <span class="rmcp-wn-clients-badge is-soon"><?php esc_html_e( 'Ends 23 Dec', 'royal-mcp' ); ?></span>
-                        </div>
-                        <div class="rmcp-wn-clients-row is-out">
-                            <span class="rmcp-wn-clients-name">Claude</span>
-                            <span class="rmcp-wn-clients-badge is-out"><?php esc_html_e( 'Signed out', 'royal-mcp' ); ?></span>
-                            <span class="rmcp-wn-clients-steps"><?php esc_html_e( 'Steps to reconnect', 'royal-mcp' ); ?></span>
-                        </div>
+                    <div class="rmcp-wn-vis rmcp-wn-intg" aria-hidden="true">
+                        <div class="rmcp-wn-intg-count">4<span><?php esc_html_e( 'new plugins', 'royal-mcp' ); ?></span></div>
+                        <div class="rmcp-wn-intg-tile"><span class="rmcp-wn-intg-mono">SC</span><span class="rmcp-wn-intg-name">WP Super Cache<em><?php esc_html_e( 'Status, clear all, clear a page', 'royal-mcp' ); ?></em></span><span class="rmcp-wn-intg-num">3</span></div>
+                        <div class="rmcp-wn-intg-tile"><span class="rmcp-wn-intg-mono">SP</span><span class="rmcp-wn-intg-name">SpeedyCache<em><?php esc_html_e( 'Status, clear all, clear a page', 'royal-mcp' ); ?></em></span><span class="rmcp-wn-intg-num">3</span></div>
+                        <div class="rmcp-wn-intg-tile"><span class="rmcp-wn-intg-mono">AB</span><span class="rmcp-wn-intg-name">Antispam Bee<em><?php esc_html_e( 'Settings, spam by reason', 'royal-mcp' ); ?></em></span><span class="rmcp-wn-intg-num">2</span></div>
+                        <div class="rmcp-wn-intg-tile"><span class="rmcp-wn-intg-mono">BK</span><span class="rmcp-wn-intg-name">Backuply<em><?php esc_html_e( 'Last backup, schedule', 'royal-mcp' ); ?></em></span><span class="rmcp-wn-intg-num">1</span></div>
                     </div>
                 </div>
             </div>
 
-            <!-- SLIDE 3: Menus — a menu item put back with its icon and mega menu settings ticked -->
+            <!-- SLIDE 3: Change history — a list of changes with a "go further back" row past the newest 500 -->
             <div class="rmcp-wn-slide">
                 <div class="rmcp-wn-slide-visual">
-                    <div class="rmcp-wn-vis rmcp-wn-menu" aria-hidden="true">
-                        <div class="rmcp-wn-menu-bar"><?php esc_html_e( 'Main menu', 'royal-mcp' ); ?></div>
-                        <div class="rmcp-wn-menu-item"><?php esc_html_e( 'Home', 'royal-mcp' ); ?></div>
-                        <div class="rmcp-wn-menu-item is-back">
-                            <span class="rmcp-wn-menu-icon">&#9733;</span>
-                            <?php esc_html_e( 'Shop', 'royal-mcp' ); ?>
-                            <span class="rmcp-wn-menu-flag"><?php esc_html_e( 'Restored', 'royal-mcp' ); ?></span>
-                        </div>
-                        <div class="rmcp-wn-menu-meta">
-                            <span>&#10003; <?php esc_html_e( 'Icon', 'royal-mcp' ); ?></span>
-                            <span>&#10003; <?php esc_html_e( 'Mega menu columns', 'royal-mcp' ); ?></span>
-                        </div>
-                        <div class="rmcp-wn-menu-item"><?php esc_html_e( 'Contact', 'royal-mcp' ); ?></div>
+                    <div class="rmcp-wn-vis rmcp-wn-hist" aria-hidden="true">
+                        <div class="rmcp-wn-hist-head"><?php esc_html_e( 'AI changes, newest first', 'royal-mcp' ); ?><b>500+</b></div>
+                        <div class="rmcp-wn-hist-row"><i></i><?php esc_html_e( 'Updated post "Spring menu"', 'royal-mcp' ); ?></div>
+                        <div class="rmcp-wn-hist-row"><i></i><?php esc_html_e( 'Replaced text on 40 pages', 'royal-mcp' ); ?></div>
+                        <div class="rmcp-wn-hist-gap">&middot; &middot; &middot;</div>
+                        <div class="rmcp-wn-hist-row is-found"><i></i><?php esc_html_e( 'Changed the site title', 'royal-mcp' ); ?></div>
+                        <div class="rmcp-wn-hist-more"><?php esc_html_e( 'Older changes', 'royal-mcp' ); ?> &rarr;</div>
                     </div>
                 </div>
                 <div class="rmcp-wn-slide-body">
-                    <span class="rmcp-wn-tag"><?php esc_html_e( 'Menus', 'royal-mcp' ); ?></span>
-                    <h3><?php esc_html_e( 'Undoing a removed menu item brings back its extras', 'royal-mcp' ); ?></h3>
-                    <p><?php esc_html_e( 'When your AI deletes a single menu item and you undo it, the settings other plugins added to it, such as icons or mega menu options, come back with it.', 'royal-mcp' ); ?></p>
+                    <span class="rmcp-wn-tag"><?php esc_html_e( 'Change history', 'royal-mcp' ); ?></span>
+                    <h3><?php esc_html_e( 'Look back past the newest 500 changes', 'royal-mcp' ); ?></h3>
+                    <p><?php esc_html_e( 'After a big batch of AI work, your AI can now page back through every change still kept, and asking for one tool or a time span finds a change even behind hundreds of newer ones.', 'royal-mcp' ); ?></p>
                 </div>
             </div>
 
-            <!-- SLIDE 4: Speed — before and after reply time bars (the one dark visual) -->
+            <!-- SLIDE 4: Media — a media item card with its title, alt text and caption shown as written (the one dark visual) -->
             <div class="rmcp-wn-slide is-reversed">
                 <div class="rmcp-wn-slide-body">
-                    <span class="rmcp-wn-tag"><?php esc_html_e( 'Speed', 'royal-mcp' ); ?></span>
-                    <h3><?php esc_html_e( 'Big replies reach your AI sooner', 'royal-mcp' ); ?></h3>
-                    <p><?php esc_html_e( 'Replies that carry a lot at once, such as the list of your plugins, now come back about a fifth faster, with the same private details hidden as before.', 'royal-mcp' ); ?></p>
+                    <span class="rmcp-wn-tag"><?php esc_html_e( 'Media', 'royal-mcp' ); ?></span>
+                    <h3><?php esc_html_e( 'Image titles and captions come through as written', 'royal-mcp' ); ?></h3>
+                    <p><?php esc_html_e( 'Media titles, alt text and captions are no longer redacted when part of them looks like a code or a key, so your AI can read and fix them. Descriptions and other attachment details are checked as before.', 'royal-mcp' ); ?></p>
                 </div>
                 <div class="rmcp-wn-slide-visual">
-                    <div class="rmcp-wn-vis rmcp-wn-speed" aria-hidden="true">
-                        <div class="rmcp-wn-speed-label"><?php esc_html_e( 'Plugin list, measured on a test site', 'royal-mcp' ); ?></div>
-                        <div class="rmcp-wn-speed-row">
-                            <span><?php esc_html_e( 'Before', 'royal-mcp' ); ?></span>
-                            <i style="width:100%"></i>
-                            <b>147 ms</b>
-                        </div>
-                        <div class="rmcp-wn-speed-row is-now">
-                            <span><?php esc_html_e( 'Now', 'royal-mcp' ); ?></span>
-                            <i style="width:81%"></i>
-                            <b>119 ms</b>
-                        </div>
+                    <div class="rmcp-wn-vis rmcp-wn-media" aria-hidden="true">
+                        <div class="rmcp-wn-media-thumb"></div>
+                        <div class="rmcp-wn-media-row"><span><?php esc_html_e( 'Title', 'royal-mcp' ); ?></span><b>SKU-4471-A2 front</b></div>
+                        <div class="rmcp-wn-media-row"><span><?php esc_html_e( 'Alt text', 'royal-mcp' ); ?></span><b><?php esc_html_e( 'Blue mug, front view', 'royal-mcp' ); ?></b></div>
+                        <div class="rmcp-wn-media-row"><span><?php esc_html_e( 'Caption', 'royal-mcp' ); ?></span><b><?php esc_html_e( 'Batch 4471', 'royal-mcp' ); ?></b></div>
+                        <div class="rmcp-wn-media-was"><s>[REDACTED]</s> <?php esc_html_e( 'no more', 'royal-mcp' ); ?></div>
                     </div>
                 </div>
             </div>
@@ -135,7 +123,7 @@ $rmcp_wn_royally_url   = 'https://royalplugins.com/royal-mcp-pro/?utm_source=roy
         <!-- FOOTER -->
         <div class="rmcp-wn-upsell">
             <div class="rmcp-wn-upsell-copy">
-                <h4><?php esc_html_e( 'Upgrade To 690+ MCP tools!', 'royal-mcp' ); ?></h4>
+                <h4><?php esc_html_e( 'Upgrade To 700+ MCP tools!', 'royal-mcp' ); ?></h4>
                 <p>
                     <?php esc_html_e( 'One MCP connection for all your sites and your full stack: hosting, Cloudflare, UptimeRobot, Jira and more, with up to 168-hour undo and full governance.', 'royal-mcp' ); ?>
                 </p>

@@ -58,10 +58,10 @@ class Pro_Notice {
         ?>
         <div class="notice notice-info royal-mcp-pro-notice" style="padding: 14px 18px; background: #eff6ff; border-left-color: #1d4ed8;">
             <p style="margin: 0 0 6px; font-size: 14px;">
-                <strong><?php esc_html_e( '690+ MCP tools. One connection.', 'royal-mcp' ); ?></strong>
+                <strong><?php esc_html_e( '700+ MCP tools. One connection.', 'royal-mcp' ); ?></strong>
             </p>
             <p style="margin: 0 0 12px;">
-                <?php esc_html_e( 'Royal MCP Pro gives your AI more than 690 MCP tools: bulk work, site admin, Elementor Pro and WooCommerce depth, an audit log and a longer undo history. With Royally the same connection also reaches your other sites and the services you run them with, instead of a connector per app. The Royal MCP Pro plugin is included: Royally is a hybrid plugin and cloud solution.', 'royal-mcp' ); ?>
+                <?php esc_html_e( 'Royal MCP Pro gives your AI more than 700 MCP tools: bulk work, site admin, Elementor Pro and WooCommerce depth, an audit log and a longer undo history. With Royally the same connection also reaches your other sites and the services you run them with, instead of a connector per app. The Royal MCP Pro plugin is included: Royally is a hybrid plugin and cloud solution.', 'royal-mcp' ); ?>
             </p>
             <p style="margin: 0;">
                 <a href="<?php echo esc_url( $pro_url ); ?>" target="_blank" rel="noopener noreferrer" class="button button-primary" style="background:#1d4ed8;border-color:#1e40af;color:#fff;"><?php esc_html_e( 'See Royal MCP Pro', 'royal-mcp' ); ?></a>
@@ -78,7 +78,7 @@ class Pro_Notice {
      */
     public function handle_dismiss() {
         if ( ! current_user_can( 'manage_options' ) ) { // audit:multisite-manage-options-safe -- writes per-user meta only (no per-site or network-scope state)
-            wp_die( esc_html__( 'You do not have permission to dismiss this notice.', 'royal-mcp' ) );
+            wp_die( esc_html__( 'You do not have permission to dismiss this notice.', 'royal-mcp' ), '', array( 'response' => 403 ) );
         }
         check_admin_referer( self::DISMISS_ACTION );
         update_user_meta( get_current_user_id(), self::DISMISSED_META, ROYAL_MCP_VERSION );

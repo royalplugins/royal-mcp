@@ -87,7 +87,7 @@ class Pending_Clients_Page {
 
     public function render() {
         if ( ! current_user_can( Settings_Page::admin_capability() ) ) { // audit:multisite-manage-options-safe -- capability from Settings_Page::admin_capability(); per-site OAuth clients only (wp_royal_mcp_oauth_clients is per-site-prefixed); sub-site admins can manage their own site's clients
-            wp_die( esc_html__( 'You do not have permission to access this page.', 'royal-mcp' ) );
+            wp_die( esc_html__( 'You do not have permission to access this page.', 'royal-mcp' ), '', array( 'response' => 403 ) );
         }
         $rows = Token_Store::get_pending_clients();
         ?>
@@ -173,14 +173,14 @@ class Pending_Clients_Page {
     /** The client id of a POSTed approve / reject form, after the capability and its own nonce are checked. */
     private static function posted_client( $kind ) {
         if ( ! current_user_can( Settings_Page::admin_capability() ) ) { // audit:multisite-manage-options-safe -- capability from Settings_Page::admin_capability(); per-site OAuth clients only (wp_royal_mcp_oauth_clients is per-site-prefixed); sub-site admins can manage their own site's clients
-            wp_die( esc_html__( 'You do not have permission.', 'royal-mcp' ) );
+            wp_die( esc_html__( 'You do not have permission.', 'royal-mcp' ), '', array( 'response' => 403 ) );
         }
         if ( 'POST' !== strtoupper( (string) ( $_SERVER['REQUEST_METHOD'] ?? '' ) ) ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- compared only
             wp_die( esc_html__( 'Use the Approve or Reject button on the Pending clients screen.', 'royal-mcp' ), '', [ 'response' => 405 ] );
         }
         $client_id = isset( $_POST['client_id'] ) ? sanitize_text_field( wp_unslash( $_POST['client_id'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce checked next, bound to this client id
         if ( '' === $client_id ) {
-            wp_die( esc_html__( 'client_id required.', 'royal-mcp' ) );
+            wp_die( esc_html__( 'client_id required.', 'royal-mcp' ), '', array( 'response' => 400 ) );
         }
         check_admin_referer( self::nonce_action( $kind, $client_id ) );
         return $client_id;

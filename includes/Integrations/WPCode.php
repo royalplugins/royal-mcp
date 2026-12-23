@@ -137,7 +137,7 @@ class WPCode {
 		// also match inside the code.
 		$posts = [];
 		foreach ( (array) ( new \WP_Query( $query ) )->posts as $post ) {
-			if ( '' === $search || false !== mb_stripos( (string) $post->post_title, $search ) ) {
+			if ( '' === $search || false !== \Royal_MCP\MCP\Support\SafeText::ci_pos( (string) $post->post_title, $search ) ) {
 				$posts[] = $post;
 			}
 		}

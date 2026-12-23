@@ -57,6 +57,9 @@ use Royal_MCP\Integrations\ReallySimpleSecurity as RsssIntegration;
 use Royal_MCP\Integrations\WPOptimize as WPOptimizeIntegration;
 use Royal_MCP\Integrations\WPRocket as WPRocketIntegration;
 use Royal_MCP\Integrations\WPFastestCache as WPFastestCacheIntegration;
+use Royal_MCP\Integrations\WPSuperCache as WPSuperCacheIntegration;
+use Royal_MCP\Integrations\SpeedyCache as SpeedyCacheIntegration;
+use Royal_MCP\Integrations\AntispamBee as AntispamBeeIntegration;
 use Royal_MCP\Integrations\SiteGroundOptimizer as SiteGroundOptimizerIntegration;
 use Royal_MCP\Integrations\Autoptimize as AutoptimizeIntegration;
 use Royal_MCP\Integrations\RedisCache as RedisCacheIntegration;
@@ -341,6 +344,9 @@ class Server {
      * refused when the post changed after the read that gave the hash. Value: the
      * argument names that carry the post id, in order.
      */
+    /** Media tools whose replies show title, alt text and caption as stored (they are public on the site). */
+    const MEDIA_PUBLIC_FIELD_TOOLS = [ 'wp_get_media', 'wp_get_media_item', 'wp_find_media', 'wp_update_media', 'wp_upload_media', 'wp_upload_media_from_url' ];
+
     const CONTENT_LOCK_TOOLS = [
         'wp_update_post'                   => [ 'id', 'post_id' ],
         'wp_update_page'                   => [ 'id', 'post_id' ],
@@ -441,8 +447,43 @@ class Server {
             return 0;
         }
         foreach ( $keys as $key ) {
-            if ( isset( $args[ $key ] ) && is_numeric( $args[ $key ] ) && (int) $args[ $key ] > 0 ) {
+            // Read the id the way the tools do ((int) of the value), so an id the tool accepts is the id locked.
+            if ( isset( $args[ $key ] ) && is_scalar( $args[ $key ] ) && ! is_bool( $args[ $key ] ) && (int) $args[ $key ] > 0 ) {
                 return (int) $args[ $key ];
+            }
+        }
+        return 0;
+    }
+
+    /**
+     * Whether the database keeps an earlier named lock when another is taken (MySQL 5.7.5+,
+     * MariaDB 10.0.2+); on older servers a second GET_LOCK would release the first.
+     */
+    private static function nested_named_locks() {
+        static $ok = null;
+        if ( null === $ok ) {
+            global $wpdb;
+            $info = method_exists( $wpdb, 'db_server_info' ) ? (string) $wpdb->db_server_info() : '';
+            $ver  = (string) $wpdb->db_version();
+            $ok   = false !== stripos( $info, 'mariadb' ) ? version_compare( $ver, '10.0.2', '>=' ) : version_compare( $ver, '5.7.5', '>=' );
+        }
+        return $ok;
+    }
+
+    /** The post an undo token restores, when its write was a post content write; 0 otherwise. */
+    private static function undo_target_post_id( $token ) {
+        $snap = \Royal_MCP\MCP\Undo_Store::read( (string) $token );
+        if ( ! is_array( $snap ) ) {
+            return 0;
+        }
+        $op = (string) ( $snap['op'] ?? '' );
+        if ( ! isset( self::CONTENT_LOCK_TOOLS[ $op ] ) ) {
+            return 0;
+        }
+        $target = isset( $snap['target'] ) && is_array( $snap['target'] ) ? $snap['target'] : [];
+        foreach ( [ 'post_id', 'target_post_id', 'id' ] as $key ) {
+            if ( isset( $target[ $key ] ) && is_numeric( $target[ $key ] ) && (int) $target[ $key ] > 0 ) {
+                return (int) $target[ $key ];
             }
         }
         return 0;
@@ -529,6 +570,8 @@ class Server {
         'mcp_undo_last_operation'       => [ 'readOnlyHint' => false, 'destructiveHint' => true ],
         'image_optimisation_get_status' => [ 'readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true ],
         'wp_clone_post_as_draft'        => [ 'readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false ],
+        'wp_create_post'                => [ 'readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false ],
+        'wp_create_page'                => [ 'readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false ],
     ];
 
     /** MCP tool annotations for one tool name. Anything not known to be a read is treated as destructive. */
@@ -1010,14 +1053,14 @@ class Server {
         'redirection_' => 'Redirection', 'divi_' => 'Divi', 'divi5_' => 'Divi 5', 'yoast_' => 'Yoast SEO', 'updraftplus_' => 'UpdraftPlus',
         'wpforms_' => 'WPForms', 'solid_' => 'Solid Security', 'wordfence_' => 'Wordfence', 'litespeed_' => 'LiteSpeed Cache',
         'cf7_' => 'Contact Form 7', 'monsterinsights_' => 'MonsterInsights', 'w3tc_' => 'W3 Total Cache', 'duplicator_' => 'Duplicator',
-        'ai1wm_' => 'All-in-One WP Migration', 'wpvivid_' => 'WPvivid', 'jetpack_' => 'Jetpack', 'backwpup_' => 'BackWPup',
+        'ai1wm_' => 'All-in-One WP Migration', 'wpvivid_' => 'WPvivid', 'jetpack_' => 'Jetpack', 'backwpup_' => 'BackWPup', 'backuply_' => 'Backuply',
         'rankmath_' => 'Rank Math', 'seobolt_' => 'SEObolt', 'seopress_' => 'SEOPress', 'aioseo_' => 'All in One SEO', 'bp_' => 'BuddyPress',
         'tablepress_' => 'TablePress', 'snippets_' => 'Code Snippets', 'complianz_' => 'Complianz', 'wpcode_' => 'WPCode',
         'relevanssi_' => 'Relevanssi', 'ninjaforms_' => 'Ninja Forms', 'fluentform_' => 'Fluent Forms', 'formforge_' => 'FormForge',
         'rafp_' => 'Royal Affiliate', 'mailpoet_' => 'MailPoet', 'image_optimisation_' => 'Image optimisation', 'rsssl_' => 'Really Simple Security',
-        'wpo_' => 'WP-Optimize', 'wpmailsmtp_' => 'WP Mail SMTP', 'akismet_' => 'Akismet', 'llar_' => 'Limit Login Attempts Reloaded', 'loginizer_' => 'Loginizer', 'aios_' => 'All-In-One Security', 'sg_security_' => 'SiteGround Security', 'sucuri_' => 'Sucuri Security', 'siteguard_' => 'SiteGuard', 'cfdb7_' => 'Contact Form CFDB7', 'metform_' => 'MetForm', 'sureforms_' => 'SureForms', 'simplehistory_' => 'Simple History', 'wpal_' => 'WP Activity Log', 'forminator_' => 'Forminator', 'spectra_' => 'Spectra',
+        'wpo_' => 'WP-Optimize', 'wpmailsmtp_' => 'WP Mail SMTP', 'akismet_' => 'Akismet', 'antispambee_' => 'Antispam Bee', 'llar_' => 'Limit Login Attempts Reloaded', 'loginizer_' => 'Loginizer', 'aios_' => 'All-In-One Security', 'sg_security_' => 'SiteGround Security', 'sucuri_' => 'Sucuri Security', 'siteguard_' => 'SiteGuard', 'cfdb7_' => 'Contact Form CFDB7', 'metform_' => 'MetForm', 'sureforms_' => 'SureForms', 'simplehistory_' => 'Simple History', 'wpal_' => 'WP Activity Log', 'forminator_' => 'Forminator', 'spectra_' => 'Spectra',
         'jetengine_' => 'JetEngine', 'fluentsmtp_' => 'FluentSMTP', 'mc4wp_' => 'Mailchimp for WP',
-        'wprocket_' => 'WP Rocket', 'wpfc_' => 'WP Fastest Cache', 'sgo_' => 'SiteGround Speed Optimizer', 'autoptimize_' => 'Autoptimize',
+        'wprocket_' => 'WP Rocket', 'wpfc_' => 'WP Fastest Cache', 'wpsc_' => 'WP Super Cache', 'speedycache_' => 'SpeedyCache', 'sgo_' => 'SiteGround Speed Optimizer', 'autoptimize_' => 'Autoptimize',
         'redis_' => 'Redis Object Cache', 'breeze_' => 'Breeze', 'code_engine_' => 'Code Engine', 'wcs_' => 'WooCommerce Subscriptions', 'royal_plugins_' => 'Royal Plugins',
         'cookieyes_' => 'CookieYes', 'cookie_notice_' => 'Cookie Notice', 'disable_comments_' => 'Disable Comments', 'wpstatistics_' => 'WP Statistics', 'easywpsmtp_' => 'Easy WP SMTP', 'gosmtp_' => 'GoSMTP', 'postsmtp_' => 'Post SMTP', 'cptui_' => 'Custom Post Type UI',
         'royal_mcp_' => '', 'mcp_' => '', 'wp_' => '',
@@ -1474,7 +1517,7 @@ class Server {
             'jsonrpc' => '2.0',
             'error' => [
                 'code' => -32600,
-                'message' => 'Royal MCP is currently disabled.',
+                'message' => 'AI access to this site is paused by its owner (Royal MCP, Safety). Nothing was done.',
             ],
         ], 403);
     }
@@ -3022,7 +3065,7 @@ class Server {
             ['name' => 'wp_set_featured_image', 'description' => 'Set or replace the featured image on a post or page. Accepts EITHER an existing media_id from wp_get_media, OR an image_url that will be downloaded into the library first. Pass media_id=0 to remove the featured image.', 'inputSchema' => ['type' => 'object', 'properties' => ['post_id' => ['type' => 'integer', 'description' => 'Post or page ID'], 'media_id' => ['type' => 'integer', 'description' => 'Existing attachment ID (use 0 to remove the featured image)'], 'image_url' => ['type' => 'string', 'description' => 'Public HTTPS image URL to download and use instead of media_id'], 'alt_text' => ['type' => 'string', 'description' => 'Alt text to persist on the attachment. Works for both media_id and image_url input paths.']], 'required' => ['post_id']]],
             ['name' => 'wp_update_media', 'description' => 'Update metadata on an existing media attachment: alt text, caption, title, description. Great for adding SEO-friendly alt text to images already in the library.', 'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'alt_text' => ['type' => 'string'], 'caption' => ['type' => 'string'], 'title' => ['type' => 'string'], 'description' => ['type' => 'string']], 'required' => ['id']]],
             ['name' => 'wp_delete_media', 'description' => 'Delete a media item. With the WordPress media trash on (MEDIA_TRASH in wp-config.php) it moves to the trash and the reply carries an undo token. With the media trash off, or for an item already in the trash, a delete removes the files for good, so it is refused unless force: true; force: true always deletes permanently, with no undo.', 'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'force' => ['type' => 'boolean', 'description' => 'Delete permanently, files included. There is no undo.']], 'required' => ['id']]],
-            ['name' => 'wp_count_media', 'description' => 'Count the media library items by file type (image, video, audio, application and so on). Takes no inputs.', 'inputSchema' => ['type' => 'object', 'properties' => new \stdClass()]],
+            ['name' => 'wp_count_media', 'description' => 'Count the media library items by MIME type (image/jpeg, video/mp4 and so on), plus the number in the trash. Takes no inputs.', 'inputSchema' => ['type' => 'object', 'properties' => new \stdClass()]],
 
             // Categories & Tags (Terms)
             ['name' => 'wp_get_categories', 'description' => 'List blog categories (the `category` taxonomy). Returns id, name, slug, count, and parent for each. For custom taxonomies (product_cat, brand, etc.), use wp_get_terms instead.', 'inputSchema' => ['type' => 'object', 'properties' => ['page' => ['type' => 'integer', 'minimum' => 1, 'description' => 'Page of results, 1 for the first. Each page holds per_page rows; structuredContent says has_more and next_page.'], 'per_page' => ['type' => 'integer', 'description' => 'Number of categories (default 100, max 100)']]]],
@@ -3076,7 +3119,7 @@ class Server {
             ['name' => 'execute_tool', 'description' => 'Pass-through dispatcher for the compact discovery flow. Invokes the tool named in tool_name with the arguments in arguments — semantically identical to a direct tools/call for that tool. Useful when the client only advertised the routing tools via X-MCP-Profile: compact but still wants to invoke a specific underlying tool without renegotiating the profile.', 'inputSchema' => ['type' => 'object', 'properties' => ['tool_name' => ['type' => 'string', 'description' => 'Exact tool name to invoke.'], 'arguments' => ['type' => 'object', 'description' => 'Arguments object forwarded to the underlying tool. Same shape you\'d pass in tools/call.']], 'required' => ['tool_name']]],
             ['name' => 'wp_verify_rendered_page', 'description' => 'Fetch the HTML this site actually serves at a URL (a loopback request) and report the status, key headers, title, meta description, first h1, script and stylesheet counts, robots meta, X-Robots-Tag, the redirect chain (up to 5 hops) and whether the certificate verifies; include_body_excerpt adds 500 characters of the body, selector checks that an id or class is present. Use it after a write to catch page-builder, object or edge caches still serving old HTML. The URL must be on this site. Limited to 10 calls a minute per URL. Requires read access to the page, or manage_options.', 'inputSchema' => ['type' => 'object', 'properties' => ['url' => ['type' => 'string', 'description' => 'Absolute URL on this site to fetch (must match home_url() origin).'], 'selector' => ['type' => 'string', 'description' => 'Optional #id or .class selector to check for presence in the rendered HTML.'], 'include_body_excerpt' => ['type' => 'boolean', 'description' => 'When true, include a 500-char excerpt of the <body> in the response. Default false.']], 'required' => ['url']]],
             ['name' => 'mcp_undo_last_operation', 'description' => 'Reverse an earlier write with the undo_token from its reply (structuredContent.undo_token or undo.token). Every tool that can be undone says so in its reply and lists its undo window in tools/list (_meta royal-mcp/undo_window_hours); searches, cache purges and search engine submissions cannot be taken back. Tokens last ' . \Royal_MCP\MCP\Undo_Store::window_label() . ' and work once. The undo needs the same permission as the original write. Most undos are refused with edited_since_write when the item changed after the write, so later edits are not overwritten; send force: true to restore anyway. An undo that deletes what a write created (a new post, term, image, menu item, comment, coupon or variation) is refused for a browser agent (WebMCP) while the matching delete tool is switched off for browser agents.', 'inputSchema' => ['type' => 'object', 'properties' => ['token' => ['type' => 'string', 'description' => 'The undo token from a prior tool response (structuredContent.undo_token or top-level undo.token).'], 'undo_token' => ['type' => 'string', 'description' => 'Same as token; either name works.'], 'force' => ['type' => 'boolean', 'description' => 'Restore even though the item changed after the write (edited_since_write), removing those later edits; an item the write created is deleted with them. Some undos cannot be forced and say so in their refusal (for example a TablePress, Code Snippets, Complianz, CookieYes, Cookie Notice or Custom Post Type UI change, or a term or coupon whose slug or code is taken again). Default false.']]]],
-            ['name' => 'mcp_list_recent_changes', 'description' => 'List the changes made through Royal MCP that can still be reviewed: every undo-tracked write from the last ' . \Royal_MCP\MCP\Undo_Store::window_label() . ' by the same WordPress user (administrators can pass all_users for every user\'s), newest first. Each row has the time, the tool, what it changed (target_label), what undo would restore (undo_summary), which connection made it (AI client, API key, another MCP server or a browser agent), whether it was undone, and the undo token while undo is still possible. Pass a change_id to mcp_get_change for the before and after values. Changes older than ' . \Royal_MCP\MCP\Undo_Store::window_label() . ' are not kept.', 'inputSchema' => ['type' => 'object', 'properties' => ['limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 100, 'description' => 'Rows to return (default 20, max 100).'], 'tool' => ['type' => 'string', 'description' => 'Only changes made by this tool, for example wp_update_post.'], 'include_undone' => ['type' => 'boolean', 'description' => 'Include changes that were already undone (default true).'], 'all_users' => ['type' => 'boolean', 'description' => 'Administrators only: list every user\'s changes (each row names its user; undo tokens only for your own changes). Default false.']]]],
+            ['name' => 'mcp_list_recent_changes', 'description' => 'List the changes made through Royal MCP that can still be reviewed: every undo-tracked write from the last ' . \Royal_MCP\MCP\Undo_Store::window_label() . ' by the same WordPress user (administrators can pass all_users for every user\'s), newest first. Each row has the time, the tool, what it changed (target_label), what undo would restore (undo_summary), which connection made it (AI client, API key, another MCP server or a browser agent), whether it was undone, and the undo token while undo is still possible. Pass a change_id to mcp_get_change for the before and after values. Changes older than ' . \Royal_MCP\MCP\Undo_Store::window_label() . ' are not kept.', 'inputSchema' => ['type' => 'object', 'properties' => ['limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 100, 'description' => 'Rows to return (default 20, max 100).'], 'tool' => ['type' => 'string', 'description' => 'Only changes made by this tool, for example wp_update_post.'], 'include_undone' => ['type' => 'boolean', 'description' => 'Include changes that were already undone (default true).'], 'all_users' => ['type' => 'boolean', 'description' => 'Administrators only: list every user\'s changes (each row names its user; undo tokens only for your own changes). Default false.'], 'since' => ['type' => ['string', 'integer'], 'description' => 'Only changes made at or after this time: an ISO 8601 date or date-time (site time zone when no offset is given) or Unix seconds.'], 'until' => ['type' => ['string', 'integer'], 'description' => 'Only changes made at or before this time (a date alone means the end of that day), same formats as since. When total_capped is true, pass next_until to page past the 500 newest matching changes.'], 'offset' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 10000, 'description' => 'Rows to skip, for paging (default 0). The reply gives has_more and next_offset.']]]],
             ['name' => 'mcp_get_change', 'description' => 'Show one change field by field: the value before the change, the value the change wrote, and the value now, plus a line diff for post content, CSS and page-builder data. Flags fields that were changed again since, which undo would refuse. Takes a change_id from mcp_list_recent_changes, or the undo token from the original tool response. A change older than ' . \Royal_MCP\MCP\Undo_Store::window_label() . ' reports status "expired".', 'inputSchema' => ['type' => 'object', 'properties' => ['change_id' => ['type' => 'string', 'description' => 'change_id from mcp_list_recent_changes, or the undo token from the tool response that made the change.']], 'required' => ['change_id']]],
             ['name' => 'mcp_get_skill', 'description' => 'Read a skill: the site owner\'s chosen instructions for one kind of work on this site (for example editing Elementor pages or changing WooCommerce products). Read the skill before you start that kind of work and follow it. Without arguments it lists the skills loaded on this site. With a skill it returns the core of that skill and the list of its workflows; with a skill and a section it returns that one workflow.', 'inputSchema' => ['type' => 'object', 'properties' => ['skill' => ['type' => 'string', 'description' => 'Skill id from the list, for example "elementor". Leave out to list the loaded skills.'], 'section' => ['type' => 'string', 'description' => 'Id of one workflow of the skill, from the list in the skill\'s core. Leave out for the core.']]]],
             ['name' => 'wp_search', 'description' => 'Search all content. Pass snippet>0 to receive a content excerpt around each match (saves tokens vs. fetching each result with wp_get_page). Each result includes content_length (bytes of stored content) for size triage.', 'inputSchema' => ['type' => 'object', 'properties' => ['page' => ['type' => 'integer', 'minimum' => 1, 'description' => 'Page of results, 1 for the first. Each page holds per_page rows; structuredContent says has_more and next_page.'], 'query' => ['type' => 'string'], 'post_type' => ['type' => 'string'], 'per_page' => ['type' => 'integer', 'description' => 'Number of results (default 20, max 100)'], 'snippet' => ['type' => 'integer', 'description' => 'Snippet length in characters around the matched term (default 0 = off, recommended 160-240). When set, results include slug and snippet fields.'], 'status' => ['type' => 'string', 'enum' => ['publish', 'draft', 'pending', 'private', 'future', 'any'], 'description' => 'publish (default), one status, or any (every status you can read except trash), so a draft you just created can be found.']], 'required' => ['query']]],
@@ -3212,6 +3255,9 @@ class Server {
         $tools = array_merge( $tools, W3TCIntegration::get_tools() );
         $tools = array_merge( $tools, WPRocketIntegration::get_tools() );
         $tools = array_merge( $tools, WPFastestCacheIntegration::get_tools() );
+        $tools = array_merge( $tools, WPSuperCacheIntegration::get_tools() );
+        $tools = array_merge( $tools, SpeedyCacheIntegration::get_tools() );
+        $tools = array_merge( $tools, AntispamBeeIntegration::get_tools() );
         $tools = array_merge( $tools, SiteGroundOptimizerIntegration::get_tools() );
         $tools = array_merge( $tools, AutoptimizeIntegration::get_tools() );
         $tools = array_merge( $tools, RedisCacheIntegration::get_tools() );
@@ -3813,7 +3859,7 @@ class Server {
         // The same checks as every HTTP request: the plugin is on and the user may still connect AI clients.
         $settings = get_option( 'royal_mcp_settings', [] );
         if ( ! is_array( $settings ) || empty( $settings['enabled'] ) ) {
-            return $notify ? null : [ 'jsonrpc' => '2.0', 'id' => $id, 'error' => [ 'code' => -32600, 'message' => 'Royal MCP is currently disabled.' ] ];
+            return $notify ? null : [ 'jsonrpc' => '2.0', 'id' => $id, 'error' => [ 'code' => -32600, 'message' => 'AI access to this site is paused by its owner (Royal MCP, Safety). Nothing was done.' ] ];
         }
         if ( $uid < 1 || ! \Royal_MCP\MCP\Support\Route_Roles::is_site_user( $uid ) || ! \Royal_MCP\MCP\Support\Route_Roles::connect_allowed( $uid ) ) {
             return $notify ? null : [ 'jsonrpc' => '2.0', 'id' => $id, 'error' => [ 'code' => -32600, 'message' => 'This account is not allowed to connect AI clients to this site.' ] ];
@@ -4890,6 +4936,8 @@ class Server {
             'w3tc_'                => [ 'W3 Total Cache', [ W3TCIntegration::class, 'is_available' ] ],
             'wprocket_'            => [ 'WP Rocket', [ WPRocketIntegration::class, 'is_available' ] ],
             'wpfc_'                => [ 'WP Fastest Cache', [ WPFastestCacheIntegration::class, 'is_available' ] ],
+            'wpsc_'                => [ 'WP Super Cache', [ WPSuperCacheIntegration::class, 'is_available' ] ],
+            'speedycache_'         => [ 'SpeedyCache', [ SpeedyCacheIntegration::class, 'is_available' ] ],
             'sgo_'                 => [ 'SiteGround Speed Optimizer', [ SiteGroundOptimizerIntegration::class, 'is_available' ] ],
             'autoptimize_'         => [ 'Autoptimize', [ AutoptimizeIntegration::class, 'is_available' ] ],
             'redis_'               => [ 'Redis Object Cache', [ RedisCacheIntegration::class, 'is_available' ] ],
@@ -4899,6 +4947,7 @@ class Server {
             'wpvivid_get_backup_status'  => [ 'WPvivid Backup & Migration', [ BackupStatusIntegration::class, 'wpvivid_active' ] ],
             'jetpack_get_backup_status'  => [ 'Jetpack VaultPress Backup', [ BackupStatusIntegration::class, 'jetpack_active' ] ],
             'backwpup_get_backup_status' => [ 'BackWPup', [ BackupStatusIntegration::class, 'backwpup_active' ] ],
+            'backuply_get_backup_status' => [ 'Backuply', [ BackupStatusIntegration::class, 'backuply_active' ] ],
             'rankmath_get_post_score'        => [ 'Rank Math', [ SeoReadsIntegration::class, 'rankmath_active' ] ],
             'rankmath_get_404_logs'          => [ 'Rank Math', [ SeoReadsIntegration::class, 'rankmath_active' ] ],
             'seobolt_get_search_performance' => [ 'SEObolt Pro', [ SeoReadsIntegration::class, 'seobolt_gsc_active' ] ],
@@ -4929,6 +4978,7 @@ class Server {
             'fluentsmtp_'          => [ 'FluentSMTP', [ FluentSMTPIntegration::class, 'is_available' ] ],
             'mc4wp_'               => [ 'Mailchimp for WP', [ MC4WPIntegration::class, 'is_available' ] ],
             'akismet_'             => [ 'Akismet', [ AkismetIntegration::class, 'is_available' ] ],
+            'antispambee_'         => [ 'Antispam Bee', [ AntispamBeeIntegration::class, 'is_available' ] ],
             'llar_' => [ 'Limit Login Attempts Reloaded', [ LimitLoginAttemptsIntegration::class, 'is_available' ] ],
             'loginizer_' => [ 'Loginizer', [ LoginizerIntegration::class, 'is_available' ] ],
             'aios_' => [ 'All-In-One Security', [ AllInOneSecurityIntegration::class, 'is_available' ] ],
@@ -5593,7 +5643,7 @@ class Server {
             'rl_get_costs', 'rl_create_cost', 'rl_get_renewals', 'rl_get_keys',
             'wp_get_term', 'wp_get_theme_mod', 'wp_get_widget',
             'relevanssi_get_index_status', 'relevanssi_list_top_searches', 'relevanssi_list_zero_hit_searches', 'relevanssi_update_synonyms', 'relevanssi_add_stopword',
-            'akismet_get_status', 'wpmailsmtp_get_status', 'wpmailsmtp_get_email_log', 'rsssl_get_status', 'fluentsmtp_get_status', 'mc4wp_get_status',
+            'akismet_get_status', 'antispambee_get_status', 'wpmailsmtp_get_status', 'wpmailsmtp_get_email_log', 'rsssl_get_status', 'fluentsmtp_get_status', 'mc4wp_get_status',
             'redis_get_cache_status', 'cookieyes_status', 'cookie_notice_status', 'disable_comments_status', 'disable_comments_get_settings', 'wpstatistics_status', 'easywpsmtp_get_status', 'easywpsmtp_get_email_log', 'gosmtp_get_status', 'gosmtp_get_email_log', 'postsmtp_get_status', 'postsmtp_get_email_log',
             'sg_security_get_status', 'sg_security_get_login_allowlist', 'sg_security_get_activity_log', 'sucuri_get_status', 'siteguard_get_status', 'sucuri_get_failed_logins', 'sucuri_get_last_logins',
             'sucuri_get_audit_log', 'siteguard_get_login_history', 'siteguard_list_lockouts', 'simplehistory_list_events', 'simplehistory_get_event', 'wpal_list_events', 'wpal_get_event',
@@ -6314,7 +6364,7 @@ class Server {
             if ( $log ) {
                 $settings = get_option( 'royal_mcp_settings', [] );
                 if ( ! is_array( $settings ) || empty( $settings['enabled'] ) ) {
-                    throw new \Exception( 'Royal MCP is currently disabled.' );
+                    throw new \Exception( 'AI access to this site is paused by its owner (Royal MCP, Safety). Nothing was done.' );
                 }
             }
             $this->as_stored_grants = [];
@@ -6439,7 +6489,7 @@ class Server {
         // reply says what landed (verified), that the post reads back unchanged, or that
         // it was not checked.
         $is_write = $this->is_builtin_tool_name( $name ) && empty( self::annotations_for( $name )['readOnlyHint'] )
-            && ! ( is_array( $args ) && ! empty( $args['dry_run'] ) );
+            && ! $this->call_is_preview( $name, $args );
         $vpid   = $is_write ? $this->verify_target_post( $name, $args ) : 0;
         $before = $vpid > 0 ? self::verify_fingerprint( $vpid ) : null;
         $result = $this->execute_tool_scoped( $name, $args );
@@ -6617,9 +6667,21 @@ class Server {
                     throw new \Royal_MCP\MCP\Support\Tool_Refusal( 'busy', 'Another undo of this change is running. Try again in a moment; the token stays valid.' );
                 }
                 wp_cache_delete( \Royal_MCP\MCP\Undo_Store::OPTION_PREFIX . $ul_token, 'options' );
+                // An undo of a post content write waits for, and holds, that post's lock like the write did.
+                $ul_pid = self::undo_target_post_id( $ul_token );
+                $ul_post = $ul_pid > 0 && self::nested_named_locks() ? self::named_lock( 'post_' . $ul_pid, 10 ) : null;
+                if ( false === $ul_post ) {
+                    if ( $ul_held ) {
+                        self::release_named_lock( 'undo_' . $ul_token );
+                    }
+                    throw new \Royal_MCP\MCP\Support\Tool_Refusal( 'busy', sprintf( 'Another write to post %d is running. Try the undo again in a moment; the token stays valid.', $ul_pid ) );
+                }
                 try {
                     return $this->execute_tool_now( $name, $args );
                 } finally {
+                    if ( $ul_post ) {
+                        self::release_named_lock( 'post_' . $ul_pid );
+                    }
                     if ( $ul_held ) {
                         self::release_named_lock( 'undo_' . $ul_token );
                     }
@@ -6642,10 +6704,10 @@ class Server {
         if ( null === $cl_want || '' === $cl_want ) {
             // Writes without a hash also run under the post lock, so the hash in their reply
             // describes this write and not a Royal MCP write that landed in between.
-            $cl_held = ( $cl_pid > 0 && ! ( is_array( $args ) && ! empty( $args['dry_run'] ) ) && current_user_can( 'edit_post', $cl_pid ) ) ? self::named_lock( 'post_' . $cl_pid, 10 ) : null;
+            $cl_held = ( $cl_pid > 0 && ! $this->call_is_preview( $name, $args ) && current_user_can( 'edit_post', $cl_pid ) ) ? self::named_lock( 'post_' . $cl_pid, 10 ) : null;
             try {
                 $cl_result = $this->execute_tool_now( $name, $args );
-                return ( $cl_pid > 0 && ! ( is_array( $args ) && ! empty( $args['dry_run'] ) ) ) ? self::with_content_hash( $cl_result, $cl_pid ) : $cl_result;
+                return ( $cl_pid > 0 && ! $this->call_is_preview( $name, $args ) ) ? self::with_content_hash( $cl_result, $cl_pid ) : $cl_result;
             } finally {
                 if ( $cl_held ) {
                     self::release_named_lock( 'post_' . $cl_pid );
@@ -6674,12 +6736,126 @@ class Server {
                 );
             }
             $cl_result = $this->execute_tool_now( $name, $args );
-            return empty( $args['dry_run'] ) ? self::with_content_hash( $cl_result, $cl_pid ) : $cl_result;
+            return ! $this->call_is_preview( $name, $args ) ? self::with_content_hash( $cl_result, $cl_pid ) : $cl_result;
         } finally {
             if ( $cl_held ) {
                 self::release_named_lock( 'post_' . $cl_pid );
             }
         }
+    }
+
+    /**
+     * The since argument of mcp_list_recent_changes as Unix seconds, or null when not given.
+     *
+     * @param mixed $raw ISO 8601 date / date-time or Unix seconds.
+     * @return int|null
+     * @throws \Royal_MCP\MCP\Support\Tool_Refusal When the value is not a usable time.
+     */
+    public static function recent_changes_since( $raw ) {
+        if ( null === $raw || '' === $raw ) {
+            return null;
+        }
+        $bad = static function () {
+            return new \Royal_MCP\MCP\Support\Tool_Refusal( 'invalid_since', 'since must be an ISO 8601 date or date-time (for example 2026-11-01 or 2026-11-01T09:00:00Z) or Unix seconds, not in the future. Nothing was listed.' );
+        };
+        if ( is_int( $raw ) || ( is_string( $raw ) && preg_match( '/^\s*\d{1,11}\s*$/', $raw ) ) ) {
+            $ts = (int) trim( (string) $raw );
+        } elseif ( is_string( $raw ) && preg_match( '/^\s*\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:?\d{2})?)?\s*$/i', $raw ) ) {
+            try {
+                $dt = new \DateTimeImmutable( trim( $raw ), wp_timezone() );
+            } catch ( \Exception $e ) {
+                throw $bad();
+            }
+            $errs = \DateTimeImmutable::getLastErrors();
+            if ( is_array( $errs ) && ( ! empty( $errs['warning_count'] ) || ! empty( $errs['error_count'] ) ) ) {
+                throw $bad();
+            }
+            $ts = $dt->getTimestamp();
+        } else {
+            throw $bad();
+        }
+        if ( $ts < 0 || $ts > time() + 300 ) {
+            throw $bad();
+        }
+        return $ts;
+    }
+
+    /**
+     * The offset argument of mcp_list_recent_changes, 0 to 10000.
+     *
+     * @param mixed $raw Offset as sent.
+     * @return int
+     * @throws \Royal_MCP\MCP\Support\Tool_Refusal When the value is not a whole number in range.
+     */
+    public static function recent_changes_offset( $raw ) {
+        if ( null === $raw || '' === $raw ) {
+            return 0;
+        }
+        if ( ! ( is_int( $raw ) || ( is_string( $raw ) && preg_match( '/^\s*\d{1,6}\s*$/', $raw ) ) ) || (int) $raw < 0 || (int) $raw > 10000 ) {
+            throw new \Royal_MCP\MCP\Support\Tool_Refusal( 'invalid_offset', 'offset must be a whole number from 0 to 10000. Nothing was listed.' );
+        }
+        return (int) $raw;
+    }
+
+    /**
+     * The until argument of mcp_list_recent_changes as Unix seconds, or null when not given.
+     * A date without a time means the end of that day; a time in the future lists up to now.
+     *
+     * @param mixed $raw ISO 8601 date / date-time or Unix seconds.
+     * @return int|null
+     * @throws \Royal_MCP\MCP\Support\Tool_Refusal When the value is not a usable time.
+     */
+    public static function recent_changes_until( $raw ) {
+        if ( null === $raw || '' === $raw ) {
+            return null;
+        }
+        $bad = static function () {
+            return new \Royal_MCP\MCP\Support\Tool_Refusal( 'invalid_until', 'until must be an ISO 8601 date or date-time (for example 2026-11-01 or 2026-11-01T09:00:00Z) or Unix seconds. Nothing was listed.' );
+        };
+        if ( is_int( $raw ) || ( is_string( $raw ) && preg_match( '/^\s*\d{1,11}\s*$/', $raw ) ) ) {
+            $ts = (int) trim( (string) $raw );
+        } elseif ( is_string( $raw ) && preg_match( '/^\s*\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:?\d{2})?)?\s*$/i', $raw ) ) {
+            try {
+                $dt = new \DateTimeImmutable( trim( $raw ), wp_timezone() );
+            } catch ( \Exception $e ) {
+                throw $bad();
+            }
+            $errs = \DateTimeImmutable::getLastErrors();
+            if ( is_array( $errs ) && ( ! empty( $errs['warning_count'] ) || ! empty( $errs['error_count'] ) ) ) {
+                throw $bad();
+            }
+            $ts = $dt->getTimestamp();
+            if ( preg_match( '/^\s*\d{4}-\d{2}-\d{2}\s*$/', $raw ) ) {
+                $ts = $dt->modify( '+1 day' )->getTimestamp() - 1; // the day's last second, also on a clock-change day
+            }
+        } else {
+            throw $bad();
+        }
+        if ( $ts < 0 ) {
+            throw $bad();
+        }
+        return min( $ts, time() );
+    }
+
+    /**
+     * Whether a call only previews: the tool takes dry_run and the value asks for one (read
+     * the way the tools read it). A tool without dry_run writes whatever dry_run says.
+     */
+    private function call_is_preview( $name, $args ) {
+        if ( ! is_array( $args ) || ! array_key_exists( 'dry_run', $args ) ) {
+            return false;
+        }
+        static $has_dry = null;
+        if ( null === $has_dry ) {
+            $has_dry = [];
+            foreach ( (array) $this->get_routable_tools() as $tool ) {
+                $props = isset( $tool['inputSchema']['properties'] ) && is_array( $tool['inputSchema']['properties'] ) ? $tool['inputSchema']['properties'] : [];
+                if ( isset( $props['dry_run'] ) ) {
+                    $has_dry[ (string) ( $tool['name'] ?? '' ) ] = true;
+                }
+            }
+        }
+        return isset( $has_dry[ (string) $name ] ) && self::wants_dry_run( $args );
     }
 
     /**
@@ -6922,7 +7098,7 @@ class Server {
                     }
                     return '' === $gp_search
                         || !\Royal_MCP\MCP\Support\Post_Access::content_withheld($p)
-                        || false !== mb_stripos((string) $p->post_title, $gp_search);
+                        || false !== \Royal_MCP\MCP\Support\SafeText::ci_pos((string) $p->post_title, $gp_search);
                 }));
                 $posts = $gp_include ? $posts : $this->list_page($posts);
                 $gp_with_content = !empty($args['with_content']);
@@ -9921,7 +10097,8 @@ class Server {
                         break;
                     }
                     $vrp_hop_status = (int) wp_remote_retrieve_response_code( $vrp_response );
-                    $vrp_location   = (string) wp_remote_retrieve_header( $vrp_response, 'location' );
+                    $vrp_location   = wp_remote_retrieve_header( $vrp_response, 'location' );
+                    $vrp_location   = is_array( $vrp_location ) ? (string) reset( $vrp_location ) : (string) $vrp_location;
                     if ( $vrp_hop_status >= 300 && $vrp_hop_status < 400 && '' !== $vrp_location && $vrp_hop < 5 ) {
                         $vrp_next = \WP_Http::make_absolute_url( $vrp_location, $vrp_fetch_url );
                         // A redirect that leaves this site is reported as the
@@ -9948,7 +10125,9 @@ class Server {
                 $vrp_headers_arr = [];
                 if ( $vrp_headers ) {
                     foreach ( [ 'content-type', 'cache-control', 'x-cache', 'x-cache-hits', 'age' ] as $vrp_h ) {
-                        $vrp_headers_arr[ $vrp_h ] = (string) ( $vrp_headers[ $vrp_h ] ?? '' );
+                        // A header sent more than once arrives as a list: report every value.
+                        $vrp_hv = $vrp_headers[ $vrp_h ] ?? '';
+                        $vrp_headers_arr[ $vrp_h ] = is_array( $vrp_hv ) ? implode( ', ', array_map( 'strval', $vrp_hv ) ) : (string) $vrp_hv;
                     }
                 }
                 $vrp_body = (string) wp_remote_retrieve_body( $vrp_response );
@@ -10365,7 +10544,7 @@ class Server {
                         return false;
                     }
                     // A body the caller cannot read must not decide whether the post matches.
-                    return !\Royal_MCP\MCP\Support\Post_Access::content_withheld($p) || false !== mb_stripos((string) $p->post_title, (string) $query);
+                    return !\Royal_MCP\MCP\Support\Post_Access::content_withheld($p) || false !== \Royal_MCP\MCP\Support\SafeText::ci_pos((string) $p->post_title, (string) $query);
                 }));
                 return array_map(function($p) use ($query, $snippet_len) {
                     $row = ['id' => $p->ID, 'title' => $p->post_title, 'type' => $p->post_type, 'status' => $p->post_status, 'url' => get_permalink($p), 'content_length' => $this->content_withheld($p) ? 0 : strlen((string) $p->post_content), 'protected' => '' !== (string) $p->post_password];
@@ -11564,6 +11743,10 @@ class Server {
                 $lrc_token = !self::read_only_mode() && !self::drafts_only_mode() && 'full' === $this->connection_access_level()[0];
                 $lrc_limit = isset($args['limit']) ? max(1, min(100, (int) $args['limit'])) : 20;
                 $lrc_tool  = isset($args['tool']) ? sanitize_key((string) $args['tool']) : '';
+                $lrc_since  = self::recent_changes_since($args['since'] ?? null);
+                $lrc_until  = self::recent_changes_until($args['until'] ?? null);
+                $lrc_offset = self::recent_changes_offset($args['offset'] ?? null);
+                $lrc_seen   = 0;
                 $lrc_undone = !isset($args['include_undone']) || filter_var($args['include_undone'], FILTER_VALIDATE_BOOLEAN);
                 // Administrators may list every user's changes; undo tokens stay with each change's own user.
                 $lrc_all   = filter_var($args['all_users'] ?? false, FILTER_VALIDATE_BOOLEAN);
@@ -11572,17 +11755,26 @@ class Server {
                 }
                 $lrc_rows  = [];
                 $lrc_total = 0;
-                foreach ($lrc_user > 0 ? \Royal_MCP\MCP\Undo_Store::all_changes($lrc_all ? null : $lrc_user) : [] as $lrc_change) {
-                    if (!$lrc_undone && !empty($lrc_change['undone_at'])) {
-                        continue;
+                $lrc_view  = '\\Royal_MCP\\MCP\\Support\\Change_View';
+                // Only matching changes count towards the store's list limit, so a filter reaches past it.
+                $lrc_match = static function ($c) use ($lrc_undone, $lrc_tool, $lrc_view) {
+                    if (!$lrc_undone && !empty($c['undone_at'])) {
+                        return false;
                     }
-                    if ($lrc_tool !== '' && $lrc_tool !== \Royal_MCP\MCP\Support\Change_View::tool_name($lrc_change) && $lrc_tool !== (string) ($lrc_change['op'] ?? '')) {
-                        continue;
+                    if ($lrc_tool !== '' && $lrc_tool !== $lrc_view::tool_name($c) && $lrc_tool !== (string) ($c['op'] ?? '')) {
+                        return false;
                     }
-                    if (!\Royal_MCP\MCP\Support\Change_View::can_view($lrc_change)) {
-                        continue;
-                    }
+                    return $lrc_view::can_view($c);
+                };
+                $lrc_list   = $lrc_user > 0 ? \Royal_MCP\MCP\Undo_Store::all_changes($lrc_all ? null : $lrc_user, false, \Royal_MCP\MCP\Undo_Store::CHANGES_LIMIT, ['since' => $lrc_since, 'until' => $lrc_until, 'match' => $lrc_match]) : [];
+                $lrc_capped = $lrc_user > 0 && \Royal_MCP\MCP\Undo_Store::last_capped();
+                $lrc_oldest = null;
+                foreach ($lrc_list as $lrc_change) {
                     $lrc_total++;
+                    $lrc_oldest = (int) ($lrc_change['created_at'] ?? 0);
+                    if ($lrc_seen++ < $lrc_offset) {
+                        continue;
+                    }
                     if (count($lrc_rows) < $lrc_limit) {
                         $lrc_owner = (int) ($lrc_change['user_id'] ?? 0);
                         // An undo token goes only to the connection that made the change, the one that can use it.
@@ -11598,10 +11790,20 @@ class Server {
                         $lrc_rows[] = $lrc_row;
                     }
                 }
+                $lrc_more = $lrc_total > $lrc_offset + count($lrc_rows);
+                // At the store's limit older matching changes may exist: has_more stays true and
+                // next_until names the oldest change listed, to page on with until.
                 return [
                     'changes'      => $lrc_rows,
                     'count'        => count($lrc_rows),
                     'total'        => $lrc_total,
+                    'total_capped' => $lrc_capped,
+                    'offset'       => $lrc_offset,
+                    'has_more'     => $lrc_more || $lrc_capped,
+                    'next_offset'  => $lrc_more ? $lrc_offset + count($lrc_rows) : null,
+                    'next_until'   => $lrc_capped && !$lrc_more && null !== $lrc_oldest ? gmdate('c', null !== $lrc_until && $lrc_oldest >= $lrc_until ? $lrc_until - 1 : $lrc_oldest) : null, // a page that cannot move back moves one second on
+                    'since'        => null !== $lrc_since ? gmdate('c', $lrc_since) : null,
+                    'until'        => null !== $lrc_until ? gmdate('c', $lrc_until) : null,
                     'window_hours' => \Royal_MCP\MCP\Undo_Store::ttl_hours(),
                 ];
 
@@ -15578,6 +15780,9 @@ class Server {
                 $css_new = $args['css'] ?? null;
                 if (!is_string($css_new)) throw new \Royal_MCP\MCP\Support\Tool_Refusal('invalid_args', 'css is required and must be a string (send an empty string to clear the custom CSS).');
                 $css_theme = isset($args['theme_slug']) ? sanitize_key($args['theme_slug']) : get_stylesheet();
+                if ( isset( $args['theme_slug'] ) && ( '' === $css_theme || ! is_scalar( $args['theme_slug'] ) || $css_theme !== (string) $args['theme_slug'] || ! wp_get_theme( $css_theme )->exists() ) ) {
+                    throw new \Exception( 'Nothing was written. theme_slug must be the folder name of a theme installed on this site; wp_get_themes lists them.' );
+                }
                 $css_before = \Royal_MCP\MCP\Support\Post_Access::read_custom_css( $css_theme )[0];
                 $css_sha    = hash( 'sha256', $css_before );
                 $css_gate    = \Royal_MCP\MCP\Support\Post_Access::custom_css_refusal();
@@ -16041,7 +16246,7 @@ class Server {
                     if ( ! array_key_exists( $arg_key, $args ) ) continue;
                     if ( isset( $field_map[ $arg_key ] ) ) {
                         // twitter_image is a URL: http or https only, as it will be stored.
-                        $seo_requested[ $arg_key ] = 'twitter_image' === $arg_key ? \Royal_MCP\MCP\Support\Seo_Plugin::clean_url( $args[ $arg_key ], $arg_key ) : sanitize_text_field( (string) $args[ $arg_key ] );
+                        $seo_requested[ $arg_key ] = 'twitter_image' === $arg_key ? \Royal_MCP\MCP\Support\Seo_Plugin::clean_url( $args[ $arg_key ], $arg_key ) : \Royal_MCP\MCP\Support\Seo_Plugin::clean_text( $args[ $arg_key ], is_string( $field_map[ $arg_key ] ) ? $field_map[ $arg_key ] : '' );
                         $seo_before[ $arg_key ]    = $seo_read( $arg_key );
                     } else {
                         $unsupported_fields[] = $arg_key;
@@ -16836,6 +17041,15 @@ class Server {
                 }
                 if ( strpos( $name, 'wpfc_' ) === 0 ) {
                     return WPFastestCacheIntegration::execute_tool( $name, $args );
+                }
+                if ( strpos( $name, 'wpsc_' ) === 0 ) {
+                    return WPSuperCacheIntegration::execute_tool( $name, $args );
+                }
+                if ( strpos( $name, 'speedycache_' ) === 0 ) {
+                    return SpeedyCacheIntegration::execute_tool( $name, $args );
+                }
+                if ( strpos( $name, 'antispambee_' ) === 0 ) {
+                    return AntispamBeeIntegration::execute_tool( $name, $args );
                 }
                 if ( strpos( $name, 'sgo_' ) === 0 ) {
                     return SiteGroundOptimizerIntegration::execute_tool( $name, $args );
@@ -18131,11 +18345,11 @@ class Server {
         if ($total <= $len) return $text;
 
         $needle = $query;
-        $pos = ($needle !== '') ? mb_stripos($text, $needle) : false;
+        $pos = ($needle !== '') ? \Royal_MCP\MCP\Support\SafeText::ci_pos($text, $needle) : false;
         if ($pos === false) {
             $first_word = strtok($query, ' ');
             if ($first_word !== false && $first_word !== '') {
-                $pos = mb_stripos($text, $first_word);
+                $pos = \Royal_MCP\MCP\Support\SafeText::ci_pos($text, $first_word);
             }
         }
         if ($pos === false) {
@@ -18823,14 +19037,14 @@ class Server {
     private static function snapshot_keeps( $value ) {
         if ( is_array( $value ) ) {
             foreach ( $value as $k => $v ) {
-                if ( ( is_string( $k ) && ! mb_check_encoding( $k, 'UTF-8' ) ) || ! self::snapshot_keeps( $v ) ) {
+                if ( ( is_string( $k ) && ! \Royal_MCP\MCP\Support\SafeText::is_utf8( $k ) ) || ! self::snapshot_keeps( $v ) ) {
                     return false;
                 }
             }
             return true;
         }
         if ( is_string( $value ) ) {
-            return mb_check_encoding( $value, 'UTF-8' );
+            return \Royal_MCP\MCP\Support\SafeText::is_utf8( $value );
         }
         if ( is_float( $value ) ) {
             return is_finite( $value );
@@ -18850,6 +19064,11 @@ class Server {
             'own_fields'   => [ 'commit_token', 'confirm_token' ],
             'content_keys' => self::scrub_content_keys(),
         ];
+        // A media item's title, alt text and caption are shown on the site itself, so the media
+        // tools return them as stored. The description and every other field are still checked.
+        if ( in_array( (string) $name, self::MEDIA_PUBLIC_FIELD_TOOLS, true ) ) {
+            $opts['as_stored_keys'] = [ 'title', 'alt', 'alt_text', 'caption' ];
+        }
         // ACF's own group and field keys are identifiers the next call needs back.
         if ( AcfSetupIntegration::handles( (string) $name ) ) {
             $opts['exempt_keys'] = array_merge( $opts['exempt_keys'], AcfSetupIntegration::ID_FIELDS );
@@ -20207,7 +20426,7 @@ class Server {
         }
     }
 
-    /** wp_update_media: each of title, caption, description and alt text sent, judged as wp_get_media_item shows them (alt text also as the meta reads show it). */
+    /** wp_update_media: each of title, caption, description and alt text sent, judged as wp_get_media_item shows them. */
     private function refuse_masked_media_write( $name, array $args ) {
         try {
             $mid = self::resolve_post_id_arg( $args );
@@ -20230,13 +20449,9 @@ class Server {
             if ( ! isset( $args[ $arg ] ) || '' === $args[ $arg ] ) {
                 continue;
             }
-            $this->refuse_whole_write_over_masked( $name, sprintf( 'the %s of media item %d', $arg, $mid ), $row[ $field ], function ( $raw ) use ( $row, $field, $mid ) {
+            $this->refuse_whole_write_over_masked( $name, sprintf( 'the %s of media item %d', $arg, $mid ), $row[ $field ], function ( $raw ) use ( $row, $field ) {
                 $row[ $field ] = $raw;
-                $seen          = $this->reply_field_as_read( 'wp_get_media_item', $row, [ $field ] );
-                if ( 'alt' === $field && ! self::read_differs( $seen, $raw ) && $this->meta_read_is_masked( 'post', $mid, '_wp_attachment_image_alt' ) ) {
-                    return \Royal_MCP\MCP\Support\Secret_Scrubber::MARKER;
-                }
-                return $seen;
+                return $this->reply_field_as_read( 'wp_get_media_item', $row, [ $field ] );
             }, $args, 'Leave that field out, or change it in the Media Library.' );
         }
     }

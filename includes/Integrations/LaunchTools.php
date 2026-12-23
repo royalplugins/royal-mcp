@@ -344,9 +344,9 @@ class LaunchTools {
 		$featured_url   = isset( $args['featured_image_url'] ) ? esc_url_raw( (string) $args['featured_image_url'] ) : '';
 		$category       = isset( $args['category'] ) ? sanitize_text_field( (string) $args['category'] ) : '';
 		$tags           = ( isset( $args['tags'] ) && is_array( $args['tags'] ) ) ? array_map( 'sanitize_text_field', $args['tags'] ) : [];
-		$seo_title      = isset( $args['seo_title'] ) ? sanitize_text_field( (string) $args['seo_title'] ) : '';
-		$seo_desc       = isset( $args['seo_description'] ) ? sanitize_text_field( (string) $args['seo_description'] ) : '';
-		$seo_focus_kw   = isset( $args['seo_focus_keyword'] ) ? sanitize_text_field( (string) $args['seo_focus_keyword'] ) : '';
+		$seo_title      = isset( $args['seo_title'] ) ? \Royal_MCP\MCP\Support\Seo_Plugin::clean_text( $args['seo_title'] ) : '';
+		$seo_desc       = isset( $args['seo_description'] ) ? \Royal_MCP\MCP\Support\Seo_Plugin::clean_text( $args['seo_description'] ) : '';
+		$seo_focus_kw   = isset( $args['seo_focus_keyword'] ) ? \Royal_MCP\MCP\Support\Seo_Plugin::clean_text( $args['seo_focus_keyword'] ) : '';
 
 		$pre_backup     = self::has_admin_caps() && ( ! isset( $args['pre_backup'] ) || (bool) $args['pre_backup'] );
 		$post_purge     = ! isset( $args['post_purge_cache'] ) || (bool) $args['post_purge_cache'];
@@ -1727,7 +1727,7 @@ class LaunchTools {
 			return self::error_envelope( 'invalid_args', sprintf( 'to_theme_slug "%s" is not a theme installed on this site, so no links were changed.', $to ) );
 		}
 		$mode      = self::resolve_mode( $args, 'best_effort' );
-		$dry_run   = ! empty( $args['dry_run'] ) || 'report_only' === $mode;
+		$dry_run   = \Royal_MCP\MCP\Server::wants_dry_run( $args ) || 'report_only' === $mode;
 		// Posts are scanned in ID order after this ID (next_after_id of the previous call).
 		$after_id  = isset( $args['after_id'] ) && is_numeric( $args['after_id'] ) ? max( 0, (int) $args['after_id'] ) : 0;
 		$post_types = ( isset( $args['post_types'] ) && is_array( $args['post_types'] ) )

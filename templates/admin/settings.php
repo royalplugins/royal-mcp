@@ -42,6 +42,8 @@ $royal_mcp_view = isset( $royal_mcp_view ) && in_array( $royal_mcp_view, [ 'conn
 
     <?php settings_errors(); ?>
 
+    <?php if ( 'safety' === $royal_mcp_view ) { \Royal_MCP\Admin\Pause_Access::render_box(); } ?>
+
     <form method="post" action="options.php" id="royal-mcp-settings-form">
         <?php settings_fields('royal_mcp_settings_group'); ?>
 
@@ -57,29 +59,8 @@ $royal_mcp_view = isset( $royal_mcp_view ) && in_array( $royal_mcp_view, [ 'conn
                 <div class="inside">
                     <div class="rmcp-group rmcp-group-connection">
                     <h3 class="rmcp-settings-group-title is-first"><?php esc_html_e('Connection', 'royal-mcp'); ?></h3>
-                    <table class="form-table">
-                        <tr>
-                            <th scope="row">
-                                <label for="enabled"><?php esc_html_e('Enable Royal MCP Integration', 'royal-mcp'); ?></label>
-                            </th>
-                            <td>
-                                <input type="hidden" name="royal_mcp_settings[_form]" value="settings">
-                                <input type="hidden" name="royal_mcp_settings[_settings_hash]" value="<?php echo esc_attr( \Royal_MCP\Admin\Settings_Page::settings_fingerprint() ); ?>">
-                                <input type="hidden" name="royal_mcp_settings[enabled]" value="0">
-                                <label class="switch">
-                                    <input type="checkbox"
-                                           name="royal_mcp_settings[enabled]"
-                                           id="enabled"
-                                           value="1"
-                                           <?php checked(isset($royal_mcp_settings['enabled']) && $royal_mcp_settings['enabled']); ?>>
-                                    <span class="slider"></span>
-                                </label>
-                                <p class="description">
-                                    <?php esc_html_e('When on, AI clients can connect to this site with the MCP Server URL below.', 'royal-mcp'); ?>
-                                </p>
-                            </td>
-                        </tr>
-                    </table>
+                    <input type="hidden" name="royal_mcp_settings[_form]" value="settings">
+                    <input type="hidden" name="royal_mcp_settings[_settings_hash]" value="<?php echo esc_attr( \Royal_MCP\Admin\Settings_Page::settings_fingerprint() ); ?>">
 
                     <!-- Prominent MCP Server URL block -->
                     <div class="mcp-url-block">

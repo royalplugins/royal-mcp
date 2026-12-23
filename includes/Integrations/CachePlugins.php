@@ -191,6 +191,11 @@ class CachePlugins {
 				return Breeze::purge_page( $url, $post_id );
 			};
 		}
+		if ( SpeedyCache::is_available() && SpeedyCache::page_cache_on() ) {
+			$out['speedycache'] = static function () use ( $url, $post_id ) {
+				return SpeedyCache::purge_page( $url, $post_id );
+			};
+		}
 		return $out;
 	}
 
@@ -210,6 +215,11 @@ class CachePlugins {
 		if ( Breeze::is_available() && Breeze::page_cache_on() ) {
 			$out['breeze'] = static function () {
 				return Breeze::purge_everything();
+			};
+		}
+		if ( SpeedyCache::is_available() && SpeedyCache::page_cache_on() ) {
+			$out['speedycache'] = static function () {
+				return SpeedyCache::purge_everything( false );
 			};
 		}
 		return $out;

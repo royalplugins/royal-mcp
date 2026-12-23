@@ -156,7 +156,7 @@ class Protocol_Insights {
 
     public static function render_page() {
         if ( ! current_user_can( Settings_Page::admin_capability() ) ) {
-            wp_die( esc_html__( 'You do not have permission to view this page.', 'royal-mcp' ) );
+            wp_die( esc_html__( 'You do not have permission to view this page.', 'royal-mcp' ), '', array( 'response' => 403 ) );
         }
 
         $rollups = self::load_recent_rollups();

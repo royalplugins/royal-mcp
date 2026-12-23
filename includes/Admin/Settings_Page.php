@@ -305,8 +305,7 @@ class Settings_Page {
         if ( null !== self::$form_result && $input === self::$form_result ) {
             return $input;
         }
-        // Only the settings form changes Enabled: it posts a marker and a hidden "0" before the
-        // checkbox, so "unticked" and "not part of this save" are told apart.
+        // A save from the settings form posts a marker, so it can be told apart from other saves.
         $from_form = is_array( $input ) && isset( $input['_form'] ) && 'settings' === $input['_form'];
         // 4: a form post must carry the fingerprint of the settings it was opened with.
         if ( $from_form && ( ! isset( $input['_settings_hash'] ) || ! is_string( $input['_settings_hash'] )
@@ -314,12 +313,9 @@ class Settings_Page {
             add_settings_error( 'royal_mcp_settings', 'royal_mcp_settings_stale', __( 'Settings were changed elsewhere since this page was opened (another tab, another admin, WP-CLI or Royally). Nothing was saved: reload the page and save again.', 'royal-mcp' ), 'error' );
             return $settings;
         }
-        if ( $from_form ) {
-            $posted = $input['enabled'] ?? '0';
-            $sanitized['enabled'] = is_scalar( $posted ) && in_array( strtolower( trim( (string) $posted ) ), [ '1', 'on', 'true', 'yes' ], true );
-        } else {
-            $sanitized['enabled'] = ! empty( $settings['enabled'] );
-        }
+        // Pause all AI access (Safety) is the only switch for this; a settings save keeps it as it is
+        // (a missing value reads as paused, as every route reads it).
+        $sanitized['enabled'] = is_array( $settings ) && ! empty( $settings['enabled'] );
         $sanitized['allow_option_writes'] = isset($input['allow_option_writes']) ? (bool) $input['allow_option_writes'] : false;
         $sanitized['allow_theme_writes'] = isset($input['allow_theme_writes']) ? (bool) $input['allow_theme_writes'] : false;
         $sanitized['require_client_approval'] = isset($input['require_client_approval']) ? (bool) $input['require_client_approval'] : false;
@@ -722,7 +718,7 @@ class Settings_Page {
         \Royal_MCP\MCP\Support\Tool_Groups::states();
 
         $settings = get_option('royal_mcp_settings', [
-            'enabled'         => false,
+            'enabled'         => false, // no stored settings: AI access is paused, as every route treats it
             'api_key'         => '',
             'api_key_hash'    => '',
             'api_key_user_id' => 0,

@@ -289,7 +289,7 @@ class Theme_Design {
 		}
 		$before = self::design( $theme );
 		list( , $differs ) = self::compare( $before, $palette, $typo );
-		if ( ! empty( $args['dry_run'] ) ) {
+		if ( \Royal_MCP\MCP\Server::wants_dry_run( $args ) ) {
 			return [ 'state' => 'dry_run', 'would_execute' => (bool) $differs, 'theme' => $theme, 'would_change' => $differs, 'palette' => (object) $palette, 'typography' => $typo ];
 		}
 		// Values the theme already shows are not written: the first save of a theme that runs on its defaults would otherwise store a settings record for no visible change.

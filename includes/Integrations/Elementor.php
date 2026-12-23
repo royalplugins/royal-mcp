@@ -610,7 +610,7 @@ class Elementor {
 	 */
 	/** Refuses a write to a page that is open in an editor right now, unless force is passed; previews are not refused. */
 	private static function assert_no_open_editor( $post_id, $args ) {
-		if ( ! is_array( $args ) || true === ( $args['force'] ?? null ) || \Royal_MCP\MCP\Server::wants_dry_run( $args ) ) {
+		if ( ! is_array( $args ) || true === ( $args['force'] ?? null ) || \Royal_MCP\MCP\Server::wants_dry_run( (array) $args ) ) {
 			return;
 		}
 		$session = \Royal_MCP\MCP\Support\Builder_Safety::detect_active_editor_session( (int) $post_id );
@@ -982,7 +982,7 @@ class Elementor {
 		if ( ! current_user_can( 'edit_posts' ) ) {
 			throw new \Exception( 'edit_posts capability required.' );
 		}
-		$dry_run   = ! empty( $args['dry_run'] );
+		$dry_run   = \Royal_MCP\MCP\Server::wants_dry_run( (array) $args );
 		$limit     = isset( $args['limit'] ) ? max( 1, min( 200, (int) $args['limit'] ) ) : 50;
 		$post_type = isset( $args['post_type'] ) ? sanitize_key( (string) $args['post_type'] ) : '';
 		$after_id  = 0;
@@ -1492,7 +1492,7 @@ class Elementor {
 		$replace = (string) ( $args['replace'] ?? '' );
 		$case_insensitive     = ! empty( $args['case_insensitive'] );
 		$sync_attachment_meta = ! empty( $args['sync_attachment_meta'] );
-		$dry_run              = ! empty( $args['dry_run'] );
+		$dry_run              = \Royal_MCP\MCP\Server::wants_dry_run( (array) $args );
 		$expected_count       = array_key_exists( 'expected_count', $args ) ? (int) $args['expected_count'] : null;
 		if ( $post_id <= 0 || $find === '' ) {
 			throw new \Exception( 'post_id and find are required.' );
@@ -2263,7 +2263,7 @@ class Elementor {
 			if ( is_array( $v ) && is_array( $v['content'] ?? null ) ) {
 				$v = $v['content']['value'] ?? null;
 			}
-			return is_string( $v ) && '' !== $v ? mb_strimwidth( wp_strip_all_tags( $v ), 0, 80, '...' ) : '';
+			return is_string( $v ) && '' !== $v ? \Royal_MCP\MCP\Support\SafeText::trim_width( wp_strip_all_tags( $v ), 80, '...' ) : '';
 		}
 		$snippet_candidates = [
 			'heading'        => [ 'title' ],
@@ -2284,7 +2284,7 @@ class Elementor {
 			foreach ( $snippet_candidates[ $widget_type ] as $key ) {
 				if ( isset( $s[ $key ] ) && is_string( $s[ $key ] ) && $s[ $key ] !== '' ) {
 					$plain = wp_strip_all_tags( $s[ $key ] );
-					return mb_strimwidth( $plain, 0, 80, '...' );
+					return \Royal_MCP\MCP\Support\SafeText::trim_width( $plain, 80, '...' );
 				}
 			}
 			return '';
@@ -2303,7 +2303,7 @@ class Elementor {
 					}
 				}
 				if ( ! empty( $parts ) ) {
-					return mb_strimwidth( implode( ' · ', $parts ), 0, 80, '...' );
+					return \Royal_MCP\MCP\Support\SafeText::trim_width( implode( ' · ', $parts ), 80, '...' );
 				}
 			}
 		}

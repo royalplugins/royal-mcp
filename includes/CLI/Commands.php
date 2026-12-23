@@ -55,7 +55,7 @@ class Commands {
         $rows = [
             $this->row( 'plugin_version', 'info', ROYAL_MCP_VERSION ),
             $this->row( 'endpoint', 'info', rest_url( 'royal-mcp/v1/mcp' ) ),
-            $this->row( 'plugin_enabled', empty( $settings['enabled'] ) ? 'critical' : 'good', empty( $settings['enabled'] ) ? 'Royal MCP is switched off (Royal MCP → Connections → Connection settings); no AI client can connect.' : 'AI clients can connect.' ),
+            $this->row( 'plugin_enabled', empty( $settings['enabled'] ) ? 'critical' : 'good', empty( $settings['enabled'] ) ? 'AI access is paused (Royal MCP → Safety); no AI client can connect.' : 'AI clients can connect.' ),
             $this->row( 'read_only_mode', 'info', empty( $settings['read_only_mode'] ) ? 'off' : 'on: tools that change the site are refused' ),
             $this->row( 'drafts_only_mode', 'info', empty( $settings['drafts_only_mode'] ) ? 'off' : 'on: AI clients may create and edit drafts only' ),
             $this->row( 'connection_access', 'info', sprintf( 'API key: %s; other MCP servers and browser agents: %s; OAuth clients limited: %d', \Royal_MCP\MCP\Support\Access_Levels::for_api_key(), \Royal_MCP\MCP\Support\Access_Levels::for_other_routes(), count( \Royal_MCP\MCP\Support\Access_Levels::clients() ) ) ),
@@ -359,7 +359,7 @@ class Commands {
         }
         $settings = get_option( 'royal_mcp_settings', [] );
         if ( ! is_array( $settings ) || empty( $settings['enabled'] ) ) {
-            \WP_CLI::error( 'Royal MCP is switched off (Royal MCP → Connections → Connection settings).' );
+            \WP_CLI::error( 'AI access is paused (Royal MCP → Safety).' );
         }
         if ( ! \Royal_MCP\MCP\Support\Route_Roles::connect_allowed( (int) $user->ID ) ) {
             \WP_CLI::error( sprintf( '%s is not allowed to connect AI clients to this site (Royal MCP → Safety).', $user->user_login ) );
@@ -595,7 +595,7 @@ class Commands {
 
         \WP_CLI::line( 'MCP address: ' . $mcp_url );
         if ( empty( $settings['enabled'] ) ) {
-            \WP_CLI::warning( 'Royal MCP is switched off; no AI client can connect until it is switched on (Royal MCP → Connections → Connection settings).' );
+            \WP_CLI::warning( 'AI access is paused; no AI client can connect until it is resumed (Royal MCP → Safety).' );
         }
         if ( null !== $doctor ) {
             \WP_CLI::line( '' );

@@ -1275,7 +1275,7 @@ class Divi {
 			if ( isset( $attrs[ $key ] ) && is_string( $attrs[ $key ] ) && '' !== trim( $attrs[ $key ] ) ) {
 				$plain = wp_strip_all_tags( $attrs[ $key ] );
 				return function_exists( 'mb_strimwidth' )
-					? mb_strimwidth( $plain, 0, 80, '...' )
+					? \Royal_MCP\MCP\Support\SafeText::trim_width( $plain, 80, '...' )
 					: substr( $plain, 0, 80 );
 			}
 		}
@@ -2331,7 +2331,7 @@ class Divi {
 			if ( isset( $attrs[ $key ] ) && is_string( $attrs[ $key ] ) && '' !== trim( $attrs[ $key ] ) ) {
 				$plain = wp_strip_all_tags( $attrs[ $key ] );
 				return function_exists( 'mb_strimwidth' )
-					? mb_strimwidth( $plain, 0, 80, '...' )
+					? \Royal_MCP\MCP\Support\SafeText::trim_width( $plain, 80, '...' )
 					: substr( $plain, 0, 80 );
 			}
 		}

@@ -335,7 +335,7 @@ class TablePress {
 			}
 			$report[] = [ 'row' => $r + 1, 'column' => $c + 1, 'before' => $before, 'after' => $value ];
 		}
-		if ( ! empty( $args['dry_run'] ) ) {
+		if ( \Royal_MCP\MCP\Server::wants_dry_run( $args ) ) {
 			return [ 'dry_run' => true, 'table_id' => $id, 'changes' => $report, 'unchanged' => count( $changes ) - count( $report ) ];
 		}
 		if ( [] === $report ) {

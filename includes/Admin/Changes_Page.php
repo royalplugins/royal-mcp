@@ -118,6 +118,11 @@ class Changes_Page {
                 /* translators: %s: number of changes */
                 $parts[] = sprintf( _n( '%s expired', '%s expired', $n, 'royal-mcp' ), number_format_i18n( $n ) );
             }
+            $n = (int) ( $group['statuses']['gone'] ?? 0 );
+            if ( $n > 0 ) {
+                /* translators: %s: number of changes */
+                $parts[] = sprintf( _n( '%s deleted since', '%s deleted since', $n, 'royal-mcp' ), number_format_i18n( $n ) );
+            }
             $cut = $capped && $group === $last_group;
             ?>
             <div class="royal-mcp-change-group" style="margin:18px 0 0;">

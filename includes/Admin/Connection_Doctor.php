@@ -90,8 +90,8 @@ class Connection_Doctor {
 		$settings = get_option( 'royal_mcp_settings', [] );
 		$on       = is_array( $settings ) && ! empty( $settings['enabled'] );
 		$steps[]  = $on
-			? self::step( 'switched_on', __( 'Royal MCP is switched on', 'royal-mcp' ), 'ok' )
-			: self::step( 'switched_on', __( 'Royal MCP is switched off', 'royal-mcp' ), 'problem', __( 'AI clients are refused while Royal MCP is off.', 'royal-mcp' ), admin_url( 'admin.php?page=' . Menu_Layout::CONNECTIONS ), __( 'Switch it on under Royal MCP → Connections → Connection settings', 'royal-mcp' ) );
+			? self::step( 'switched_on', __( 'AI access is on', 'royal-mcp' ), 'ok' )
+			: self::step( 'switched_on', __( 'AI access is paused', 'royal-mcp' ), 'problem', __( 'AI clients are refused while AI access is paused. Resume it under Royal MCP → Safety.', 'royal-mcp' ), admin_url( 'admin.php?page=' . Menu_Layout::SAFETY ), __( 'Open Safety', 'royal-mcp' ) );
 
 		$health  = ( new \ReflectionClass( Site_Health_Tests::class ) )->newInstanceWithoutConstructor();
 		$steps[] = self::from_health( 'permalinks', $health->test_permalinks() );
