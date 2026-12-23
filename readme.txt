@@ -110,7 +110,7 @@ Royal MCP runs next to the MCP tools other plugins ship and never switches them 
 
 The free [Royal AI Firewall](https://wordpress.org/plugins/royal-ai-firewall/) companion shows every AI agent hitting your site at the HTTP layer (training crawlers, retrieval bots, AI search engines), not just the ones connected through Royal MCP. Install both for a unified view across MCP tool calls and HTTP-layer bot hits.
 
-= 147 Core Tools + 387 Integration Tools =
+= 147 Core Tools + 396 Integration Tools =
 
 **WordPress Core (147 tools):**
 
@@ -239,7 +239,7 @@ Security. Many MCP servers have no authentication at all. Royal MCP requires sig
 
 = Does Royal MCP duplicate what WordPress core now does? =
 
-No. WordPress 6.9 added the Abilities API (a primitive for registering AI-callable functions), and the `wordpress/mcp-adapter` package bridges abilities to the MCP protocol. Royal MCP is a full MCP server with the security layer, connector flows, and plugin integrations the bare primitive does not include: enforced API key auth, OAuth 2.1 for Claude Desktop, per-IP rate limiting, audit logging, sensitive-data redaction, 147 ready-to-use WordPress core tools, and 387 integration tools for WooCommerce, GuardPress, Royal AI Firewall, SiteVault, ForgeCache, Royal Ledger, Royal Links, Elementor, Divi, ACF, Yoast SEO, UpdraftPlus, WPForms, Ninja Forms, Fluent Forms, Redirection, Solid Security, Wordfence, Contact Form 7, MailPoet, Mailchimp for WP, FluentSMTP, JetEngine, Relevanssi, MonsterInsights, W3 Total Cache, LiteSpeed Cache, WP Rocket, WP Fastest Cache, SiteGround Speed Optimizer, Autoptimize, Redis Object Cache, Breeze, Duplicator, BuddyPress, TablePress, Code Snippets, WPCode, Complianz, CookieYes, Cookie Notice, Custom Post Type UI, SiteGround Security, Sucuri Security, SiteGuard, Contact Form 7 Database Addon, MetForm, SureForms, Simple History, WP Activity Log, Disable Comments, WP Statistics, Easy WP SMTP, GoSMTP, and Post SMTP.
+No. WordPress 6.9 added the Abilities API (a primitive for registering AI-callable functions), and the `wordpress/mcp-adapter` package bridges abilities to the MCP protocol. Royal MCP is a full MCP server with the security layer, connector flows, and plugin integrations the bare primitive does not include: enforced API key auth, OAuth 2.1 for Claude Desktop, per-IP rate limiting, audit logging, sensitive-data redaction, 147 ready-to-use WordPress core tools, and 396 integration tools for WooCommerce, GuardPress, Royal AI Firewall, SiteVault, ForgeCache, Royal Ledger, Royal Links, Elementor, Divi, ACF, Yoast SEO, UpdraftPlus, WPForms, Ninja Forms, Fluent Forms, Redirection, Solid Security, Wordfence, Contact Form 7, MailPoet, Mailchimp for WP, FluentSMTP, JetEngine, Relevanssi, MonsterInsights, W3 Total Cache, LiteSpeed Cache, WP Rocket, WP Fastest Cache, SiteGround Speed Optimizer, Autoptimize, Redis Object Cache, Breeze, Duplicator, BuddyPress, TablePress, Code Snippets, WPCode, Complianz, CookieYes, Cookie Notice, Custom Post Type UI, SiteGround Security, Sucuri Security, SiteGuard, Contact Form 7 Database Addon, MetForm, SureForms, Simple History, WP Activity Log, Disable Comments, WP Statistics, Easy WP SMTP, GoSMTP, and Post SMTP.
 
 = Does Royal MCP work with WooCommerce? =
 
