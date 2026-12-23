@@ -350,6 +350,10 @@ class Change_View {
 				];
 			}
 			$status                            = self::status( $change );
+			// A create whose item has since been deleted has nothing left to undo.
+			if ( 'active' === $status && self::created_item_gone( $change ) ) {
+				$status = 'gone';
+			}
 			$groups[ $i ]['from']              = min( $groups[ $i ]['from'], $time );
 			$groups[ $i ]['to']                = max( $groups[ $i ]['to'], $time );
 			$groups[ $i ]['count']++;
@@ -397,6 +401,16 @@ class Change_View {
 				return ! empty( $t['comment_id'] ) && ! get_comment( (int) $t['comment_id'] );
 			case 'wp_create_term':
 				return ! empty( $t['term_id'] ) && ! get_term( (int) $t['term_id'] );
+			case 'wp_create_menu':
+				return ! empty( $t['menu_id'] ) && ! wp_get_nav_menu_object( (int) $t['menu_id'] );
+			case 'wp_create_menu_item':
+				return ! empty( $t['menu_item_id'] ) && ! get_post( (int) $t['menu_item_id'] );
+			case 'wc_create_order':
+				return ! empty( $t['order_id'] ) && function_exists( 'wc_get_order' ) && ! wc_get_order( (int) $t['order_id'] );
+			case 'wc_create_variation':
+				return ! empty( $t['variation_id'] ) && ! get_post( (int) $t['variation_id'] );
+			case 'wc_create_product_attribute':
+				return ! empty( $t['attribute_id'] ) && function_exists( 'wc_get_attribute' ) && ! wc_get_attribute( (int) $t['attribute_id'] );
 		}
 		return false;
 	}

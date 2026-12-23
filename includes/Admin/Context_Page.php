@@ -49,7 +49,7 @@ class Context_Page {
 
 	public static function render() {
 		if ( ! current_user_can( Settings_Page::admin_capability() ) ) { // audit:multisite-manage-options-safe -- capability from admin_capability(); the text is stored per site
-			wp_die( esc_html__( 'You do not have permission to view this page.', 'royal-mcp' ) );
+			wp_die( esc_html__( 'You do not have permission to view this page.', 'royal-mcp' ), '', array( 'response' => 403 ) );
 		}
 		$text = Site_Context::get();
 		$max  = Site_Context::MAX_CHARS;

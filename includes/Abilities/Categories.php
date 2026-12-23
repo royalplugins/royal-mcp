@@ -114,7 +114,7 @@ class Categories {
 			),
 			'backup-status' => array(
 				'label'       => __( 'Royal MCP: Backup status', 'royal-mcp' ),
-				'description' => __( 'Backup status from All-in-One WP Migration, WPvivid, Jetpack VaultPress Backup and BackWPup.', 'royal-mcp' ),
+				'description' => __( 'Backup status from All-in-One WP Migration, WPvivid, Jetpack VaultPress Backup, BackWPup and Backuply.', 'royal-mcp' ),
 			),
 			'duplicator' => array(
 				'label'       => __( 'Royal MCP: Duplicator', 'royal-mcp' ),
@@ -272,13 +272,17 @@ class Categories {
 				'label'       => __( 'Royal MCP: WP Activity Log', 'royal-mcp' ),
 				'description' => __( 'WP Activity Log events, single events and summaries.', 'royal-mcp' ),
 			),
+			'antispam-bee'  => array(
+				'label'       => __( 'Royal MCP: Antispam Bee', 'royal-mcp' ),
+				'description' => __( 'Antispam Bee settings and what it caught, by reason.', 'royal-mcp' ),
+			),
 			'akismet'       => array(
 				'label'       => __( 'Royal MCP: Akismet', 'royal-mcp' ),
 				'description' => __( 'Akismet status and settings, the Check for Spam recheck of pending comments, and spam statistics.', 'royal-mcp' ),
 			),
 			'cache-plugins' => array(
 				'label'       => __( 'Royal MCP: Cache plugins', 'royal-mcp' ),
-				'description' => __( 'Cache status and clearing for WP Rocket, WP Fastest Cache, SiteGround Speed Optimizer, Autoptimize, Redis Object Cache and Breeze.', 'royal-mcp' ),
+				'description' => __( 'Cache status and clearing for WP Rocket, WP Fastest Cache, WP Super Cache, SpeedyCache, SiteGround Speed Optimizer, Autoptimize, Redis Object Cache and Breeze.', 'royal-mcp' ),
 			),
 		);
 	}

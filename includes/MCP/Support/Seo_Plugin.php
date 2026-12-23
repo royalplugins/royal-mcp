@@ -969,4 +969,31 @@ class Seo_Plugin {
 		}
 		return 1 === preg_match( '/#(?:post_(?:title|excerpt|content|date|day|month|year|link)|site_(?:title|link)|separator_sa|tagline|taxonomy_(?:title|name)|author_(?:name|first_name|last_name|bio|url)|categories|current_(?:date|day|month|year)|permalink|page_number|archive_(?:title|date)|parent_title|search_term|attachment_caption|custom_field-[a-z0-9_-]+|tax_name-[a-z0-9_-]+)(?![a-z0-9_])/', $value );
 	}
+
+	/**
+	 * Text for an SEO title or description, cleaned like sanitize_text_field() but keeping every "%".
+	 * sanitize_text_field() removes "%" followed by two hex digits, which breaks template variables
+	 * such as %category%, %%date%% or %date%. With $meta_key, the result is also what the SEO plugin's
+	 * own save filter for that key stores, so a read-back matches what was asked for.
+	 *
+	 * @param mixed  $value    Raw value.
+	 * @param string $meta_key Post meta key the value is written to, or ''.
+	 * @return string
+	 */
+	public static function clean_text( $value, $meta_key = '' ) {
+		if ( ! is_scalar( $value ) ) {
+			return '';
+		}
+		$mark = "\u{E000}";
+		$text = (string) $value;
+		while ( false !== strpos( $text, $mark ) ) {
+			$text = str_replace( $mark, '', $text );
+		}
+		$text = str_replace( $mark, '%', sanitize_text_field( str_replace( '%', $mark, $text ) ) );
+		if ( '' !== (string) $meta_key ) {
+			$text = (string) sanitize_meta( (string) $meta_key, $text, 'post' );
+		}
+		return $text;
+	}
+
 }

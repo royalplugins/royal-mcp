@@ -344,7 +344,7 @@ class Block_Tools {
 		foreach ( $asked as $part => $value ) {
 			$params[ $part ] = $replace ? $value : self::merge_json( $current[ $part ] ?? [], $value );
 		}
-		if ( ! empty( $args['dry_run'] ) ) {
+		if ( \Royal_MCP\MCP\Server::wants_dry_run( $args ) ) {
 			return [ 'state' => 'dry_run', 'would_execute' => true, 'global_styles_id' => $id, 'would_write' => $params ];
 		}
 		self::rest_write( 'POST', '/wp/v2/global-styles/' . $id, $params );
@@ -388,7 +388,7 @@ class Block_Tools {
 		if ( $markup === $prior ) {
 			throw new \Exception( 'Nothing changed; the template already has that markup.' );
 		}
-		if ( ! empty( $args['dry_run'] ) ) {
+		if ( \Royal_MCP\MCP\Server::wants_dry_run( $args ) ) {
 			return [ 'state' => 'dry_run', 'would_execute' => true, 'id' => (string) $tpl->id, 'customized_before' => 'custom' === $tpl->source, 'stats' => self::stats( parse_blocks( $markup ) ) ];
 		}
 		$route = ( 'wp_template_part' === $type ? '/wp/v2/template-parts/' : '/wp/v2/templates/' ) . $tpl->id;
@@ -600,7 +600,7 @@ class Block_Tools {
 		}
 		$report = [ 'occurrences' => $total, 'in_markup' => $counts['markup'], 'in_attributes' => $counts['attributes'], 'blocks' => array_slice( $counts['blocks'], 0, 100 ) ];
 		$attr_only = sprintf( 'The text is in the attributes of %s but not in their markup, so replacing it would put the two out of step and break the block. Replace the block with wp_replace_block instead.', implode( ', ', array_slice( $counts['attribute_only'], 0, 10 ) ) );
-		if ( ! empty( $args['dry_run'] ) ) {
+		if ( \Royal_MCP\MCP\Server::wants_dry_run( $args ) ) {
 			$out = [ 'state' => 'dry_run', 'would_execute' => $total > 0 && ! $counts['attribute_only'], 'id' => (int) $post->ID ] + $report;
 			if ( $counts['attribute_only'] ) {
 				$out['refused'] = $attr_only;

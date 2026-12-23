@@ -286,6 +286,14 @@ class Undo_Store {
     const DEFAULT_TTL   = 259200; // 72 * 3600 seconds (avoid HOUR_IN_SECONDS eval order in const context)
     /** Most changes a change list returns. */
     const CHANGES_LIMIT = 500;
+
+    /** Whether the last all_changes() list stopped at its limit. */
+    private static $last_capped = false;
+
+    /** Whether the last all_changes() list stopped at its limit, so older matching changes may exist. */
+    public static function last_capped(): bool {
+        return self::$last_capped;
+    }
     /** Snapshot rows decoded per database read while building a change list. */
     const CHANGES_BATCH = 200;
 
@@ -587,12 +595,21 @@ class Undo_Store {
      * busy site never holds every snapshot in memory at once. Owner and
      * capability checks are the caller's job.
      *
+     * With a filter only the matching snapshots count towards the limit: since / until
+     * (Unix seconds, inclusive) and match (a callable given each snapshot). last_capped()
+     * says whether the list stopped at the limit, so older matching changes may exist.
+     *
      * @param int|null $user_id         Only this user's snapshots, or every user's when null.
      * @param bool     $include_expired Also return expired rows the daily sweep hasn't removed yet.
+     * @param array    $filter          Optional since, until, match.
      * @return array<int, array>
      */
-    public static function all_changes( ?int $user_id = null, bool $include_expired = false, int $limit = self::CHANGES_LIMIT ): array {
+    public static function all_changes( ?int $user_id = null, bool $include_expired = false, int $limit = self::CHANGES_LIMIT, array $filter = [] ): array {
         $limit = max( 1, min( self::CHANGES_LIMIT, $limit ) );
+        $since = isset( $filter['since'] ) && is_numeric( $filter['since'] ) ? (int) $filter['since'] : null;
+        $until = isset( $filter['until'] ) && is_numeric( $filter['until'] ) ? (int) $filter['until'] : null;
+        $match = isset( $filter['match'] ) && is_callable( $filter['match'] ) ? $filter['match'] : null;
+        self::$last_capped = false;
         $batch = min( self::CHANGES_BATCH, $limit );
         $out    = [];
         $before = PHP_INT_MAX;
@@ -609,11 +626,17 @@ class Undo_Store {
             foreach ( $rows as $row ) {
                 $before = (int) $row->option_id;
                 $data   = self::visible( self::decode_head( isset( $row->head ) ? (string) $row->head : '' ), $user_id, $include_expired );
-                if ( null !== $data ) {
-                    $out[] = $data;
-                    if ( count( $out ) >= $limit ) {
-                        break;
-                    }
+                if ( null === $data ) {
+                    continue;
+                }
+                $at = (int) ( $data['created_at'] ?? 0 );
+                if ( ( null !== $since && $at < $since ) || ( null !== $until && $at > $until ) || ( $match && ! $match( $data ) ) ) {
+                    continue;
+                }
+                $out[] = $data;
+                if ( count( $out ) >= $limit ) {
+                    self::$last_capped = true;
+                    break;
                 }
             }
             if ( count( $rows ) < $batch ) {

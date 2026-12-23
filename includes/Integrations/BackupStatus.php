@@ -9,7 +9,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 /**
  * Backup status reads for All-in-One WP Migration, WPvivid, Jetpack VaultPress
- * Backup and BackWPup.
+ * Backup, BackWPup and Backuply.
  *
  * Every tool answers in the same shape so a site's backup coverage can be
  * read the same way whichever plugin makes the backups:
@@ -29,6 +29,7 @@ class BackupStatus {
 		'wpvivid_get_backup_status'  => 'handle_wpvivid',
 		'jetpack_get_backup_status'  => 'handle_jetpack',
 		'backwpup_get_backup_status' => 'handle_backwpup',
+		'backuply_get_backup_status' => 'handle_backuply',
 	];
 
 	/** Whether a tool name belongs to this class. */
@@ -36,9 +37,9 @@ class BackupStatus {
 		return is_string( $name ) && isset( self::TOOLS[ $name ] );
 	}
 
-	/** True when at least one of the four backup plugins is running. */
+	/** True when at least one of the backup plugins covered here is running. */
 	public static function is_available() {
-		return self::ai1wm_active() || self::wpvivid_active() || self::jetpack_active() || self::backwpup_active();
+		return self::ai1wm_active() || self::wpvivid_active() || self::jetpack_active() || self::backwpup_active() || self::backuply_active();
 	}
 
 	public static function get_tools() {
@@ -498,6 +499,76 @@ class BackupStatus {
 	// Schemas
 	// ============================================================
 
+	// ============================================================
+	// Backuply
+	// ============================================================
+
+	public static function backuply_active() {
+		return defined( 'BACKUPLY_VERSION' ) && function_exists( 'backuply_get_backups_info_data' );
+	}
+
+	public static function handle_backuply( array $args ) {
+		self::require_cap();
+		if ( ! self::backuply_active() ) {
+			return self::inactive( 'backuply', 'Backuply' );
+		}
+		$data  = (array) \Royal_MCP\Integrations\CachePlugins::quietly( static function () {
+			return backuply_get_backups_info_data( 0, -1 );
+		} );
+		$infos = array_values( array_filter( (array) ( $data['backup_infos'] ?? [] ), 'is_object' ) );
+		// Only the storage type of a remote location is read: the rest of its record holds credentials.
+		$locs = get_option( 'backuply_remote_backup_locs', [] );
+		$locs = is_array( $locs ) ? $locs : [];
+		$type = static function ( $id ) use ( $locs ) {
+			return isset( $locs[ $id ] ) && is_array( $locs[ $id ] ) ? self::key_of( $locs[ $id ]['protocol'] ?? null ) : null;
+		};
+		$items = [];
+		foreach ( array_slice( $infos, 0, self::limit( $args ) ) as $b ) {
+			$loc     = isset( $b->backup_location ) && is_scalar( $b->backup_location ) && '' !== (string) $b->backup_location ? (string) $b->backup_location : '';
+			$items[] = [
+				'id'         => self::opaque_id( 'backuply', isset( $b->name ) && is_scalar( $b->name ) ? (string) $b->name : '' ),
+				'created_at' => self::iso( $b->btime ?? null ),
+				'size'       => isset( $b->size ) && is_numeric( $b->size ) ? (int) $b->size : null,
+				'contents'   => array_values( array_filter( [ ! empty( $b->backup_dir ) ? 'files' : null, ! empty( $b->backup_db ) ? 'database' : null ] ) ),
+				'trigger'    => ! empty( $b->auto_backup ) ? 'scheduled' : 'manual',
+				'remote'     => '' !== $loc ? ( $type( $loc ) ?? 'remote' ) : null,
+				'label'      => isset( $b->backup_note ) && is_scalar( $b->backup_note ) && '' !== (string) $b->backup_note ? self::label_text( (string) $b->backup_note ) : null,
+			];
+		}
+		$latest  = $infos ? $infos[0] : null;
+		$backups = [
+			'count'       => count( $infos ),
+			'latest_at'   => $latest ? self::iso( $latest->btime ?? null ) : null,
+			'latest_size' => $latest && isset( $latest->size ) && is_numeric( $latest->size ) ? (int) $latest->size : null,
+		];
+		$cron = get_option( 'backuply_cron_settings', [] );
+		$cron = is_array( $cron ) ? $cron : [];
+		$next = wp_next_scheduled( 'backuply_auto_backup_cron' );
+		// The running job's record can hold a remote address with credentials, so only its last update time is read.
+		$job     = get_option( 'backuply_status', [] );
+		$updated = is_array( $job ) && isset( $job['last_update'] ) && is_numeric( $job['last_update'] ) ? (int) $job['last_update'] : 0;
+		$last    = (int) get_option( 'backuply_last_backup', 0 );
+		return Envelope::success( self::summary( 'Backuply', $backups ), [
+			'plugin'   => 'backuply',
+			'active'   => true,
+			'version'  => (string) BACKUPLY_VERSION,
+			'backups'  => $backups,
+			'items'    => $items,
+			'schedule' => [
+				'enabled'     => ! empty( $cron['backuply_cron_schedule'] ),
+				'recurrence'  => self::key_of( $cron['backuply_cron_schedule'] ?? null ) ?: null,
+				'next_run_at' => $next ? self::iso( $next ) : null,
+				'keep'        => isset( $cron['backup_rotation'] ) && is_numeric( $cron['backup_rotation'] ) ? (int) $cron['backup_rotation'] : null,
+				'contents'    => array_values( array_filter( [ ! empty( $cron['backup_dir'] ) ? 'files' : null, ! empty( $cron['backup_db'] ) ? 'database' : null ] ) ),
+				'remote'      => ! empty( $cron['backup_location'] ) && is_scalar( $cron['backup_location'] ) ? ( $type( (string) $cron['backup_location'] ) ?? 'remote' ) : null,
+			],
+			'last_run' => [
+				'status'      => $updated > 0 && time() - $updated < 300 ? 'running' : ( $last > 0 ? 'finished' : null ),
+				'finished_at' => self::iso( $last ),
+			],
+		] );
+	}
+
 	private static function item_props() {
 		return [
 			'limit' => [ 'type' => 'integer', 'minimum' => 1, 'maximum' => self::MAX_ITEMS, 'description' => 'How many recent backups to list (default 10).' ],
@@ -525,6 +596,14 @@ class BackupStatus {
 			'backwpup_get_backup_status' => [
 				'name'        => 'backwpup_get_backup_status',
 				'description' => 'Backup health from BackWPup: backups {count (completed), latest_at, failed}, the newest backups [{id, created_at, status, job_id, destinations, trigger, error_code}] (one entry per archive, whatever the number of destinations), jobs [{id, name, contents, destinations, scheduled, next_run_at, last_run_at, last_result {status, errors, warnings, runtime, size}}], schedule {enabled, next_run_at}, last_run. Storage credentials, mail addresses, file names, paths and links are never returned. Read-only. Requires manage_options. { active: false } when the plugin is not active.',
+				'inputSchema' => [
+					'type'       => 'object',
+					'properties' => self::item_props(),
+				],
+			],
+			'backuply_get_backup_status' => [
+				'name'        => 'backuply_get_backup_status',
+				'description' => 'Backup health from Backuply: backups {count, latest_at, latest_size}, the newest items [{id, created_at, size, contents (files, database), trigger (manual, scheduled), remote (storage type, or null when kept on this server), label}], schedule {enabled, recurrence, next_run_at, keep, contents, remote}, last_run {status (running, finished), finished_at}. Storage credentials, file names, links, mail addresses and paths are never returned. Read-only. Requires manage_options. { active: false } when the plugin is not active.',
 				'inputSchema' => [
 					'type'       => 'object',
 					'properties' => self::item_props(),

@@ -102,9 +102,9 @@ class Composers {
 		$tags         = ( isset( $args['tags'] ) && is_array( $args['tags'] ) )
 			? array_map( 'sanitize_text_field', $args['tags'] )
 			: [];
-		$seo_title    = isset( $args['seo_title'] )          ? sanitize_text_field( (string) $args['seo_title'] )          : '';
-		$seo_desc     = isset( $args['seo_description'] )    ? sanitize_text_field( (string) $args['seo_description'] )    : '';
-		$seo_focus_kw = isset( $args['seo_focus_keyword'] )  ? sanitize_text_field( (string) $args['seo_focus_keyword'] )  : '';
+		$seo_title    = isset( $args['seo_title'] )          ? \Royal_MCP\MCP\Support\Seo_Plugin::clean_text( $args['seo_title'] )          : '';
+		$seo_desc     = isset( $args['seo_description'] )    ? \Royal_MCP\MCP\Support\Seo_Plugin::clean_text( $args['seo_description'] )    : '';
+		$seo_focus_kw = isset( $args['seo_focus_keyword'] )  ? \Royal_MCP\MCP\Support\Seo_Plugin::clean_text( $args['seo_focus_keyword'] )  : '';
 
 		$steps    = [];
 		$warnings = [];

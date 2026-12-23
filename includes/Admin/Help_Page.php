@@ -151,12 +151,12 @@ class Help_Page {
 	private static function screen_notes(): array {
 		return [
 			Menu_Layout::PARENT                 => __( 'Connect an AI client, Connection Doctor, what needs your attention, recent changes, Royal plugins on this site.', 'royal-mcp' ),
-			Menu_Layout::CONNECTIONS            => __( 'Switch Royal MCP on, MCP server URL, client approval, OAuth client, API key, session length, Reset OAuth State.', 'royal-mcp' ),
+			Menu_Layout::CONNECTIONS            => __( 'MCP server URL, client approval, OAuth client, API key, session length, Reset OAuth State.', 'royal-mcp' ),
 			Connected_Clients_Page::MENU_SLUG   => __( 'Signed-in AI apps and Application Passwords: access level per client, revoke one or all.', 'royal-mcp' ),
 			Pending_Clients_Page::MENU_SLUG     => __( 'New AI clients waiting for your approval.', 'royal-mcp' ),
 			Context_Page::PAGE_SLUG             => __( 'What AI clients should know about this site, given to every client when it connects.', 'royal-mcp' ),
 			Plugin_Abilities_Page::PAGE_SLUG    => __( 'Let AI clients use the abilities other plugins register.', 'royal-mcp' ),
-			Menu_Layout::SAFETY                 => __( 'What AI clients may do (read-only, drafts only, tool groups, access levels, who can connect), Extra write permissions (options, theme, protected meta), Advanced (WebMCP, Abilities API, PHP error recording, data on uninstall).', 'royal-mcp' ),
+			Menu_Layout::SAFETY                 => __( 'Pause all AI access, What AI clients may do (read-only, drafts only, tool groups, access levels, who can connect), Extra write permissions (options, theme, protected meta), Advanced (WebMCP, Abilities API, PHP error recording, data on uninstall).', 'royal-mcp' ),
 			Changes_Page::MENU_SLUG             => __( 'What AI clients changed, with undo.', 'royal-mcp' ),
 			'royal-mcp-logs'                    => __( 'Every tool call and sign-in event: filter, export, clear, how long entries are kept.', 'royal-mcp' ),
 			Protocol_Insights::PAGE_SLUG        => __( 'Weekly counts of MCP sessions by client and protocol version.', 'royal-mcp' ),

@@ -128,7 +128,7 @@ class Dashboard_Page {
 
 		$attention = [];
 		if ( ! $enabled ) {
-			$attention[] = [ 'text' => __( 'Royal MCP is switched off, so no AI client can connect.', 'royal-mcp' ), 'link' => self::url( Menu_Layout::CONNECTIONS ), 'action' => __( 'Open Connections', 'royal-mcp' ) ];
+			$attention[] = [ 'text' => __( 'AI access is paused, so no AI client can connect.', 'royal-mcp' ), 'link' => self::url( Menu_Layout::SAFETY ), 'action' => __( 'Open Safety', 'royal-mcp' ) ];
 		}
 		if ( $clients['pending'] > 0 ) {
 			/* translators: %s: number of AI clients */
@@ -217,7 +217,7 @@ class Dashboard_Page {
 
 	public static function render() {
 		if ( ! current_user_can( Settings_Page::admin_capability() ) ) { // audit:multisite-manage-options-safe -- capability from admin_capability(); every figure shown is this site's own
-			wp_die( esc_html__( 'You do not have permission to view this page.', 'royal-mcp' ) );
+			wp_die( esc_html__( 'You do not have permission to view this page.', 'royal-mcp' ), '', array( 'response' => 403 ) );
 		}
 		$d      = self::data();
 		$format = trim( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ) );
@@ -227,7 +227,7 @@ class Dashboard_Page {
 		echo '<span id="royal-mcp-dash-live" class="screen-reader-text" role="status" aria-live="polite"></span>';
 		echo '<div class="royal-mcp-dash-head">';
 		echo '<h1>' . esc_html__( 'Royal MCP', 'royal-mcp' ) . '</h1>';
-		echo '<span class="royal-mcp-dash-pill ' . ( $d['enabled'] ? 'is-on' : 'is-off' ) . '">' . esc_html( $d['enabled'] ? __( 'On', 'royal-mcp' ) : __( 'Off', 'royal-mcp' ) ) . '</span>';
+		echo '<span class="royal-mcp-dash-pill ' . ( $d['enabled'] ? 'is-on' : 'is-off' ) . '">' . esc_html( $d['enabled'] ? __( 'On', 'royal-mcp' ) : __( 'Paused', 'royal-mcp' ) ) . '</span>';
 		echo '</div>';
 		// WordPress puts admin notices (ours and other plugins') after this marker, not inside the header row.
 		echo '<hr class="wp-header-end">';

@@ -81,6 +81,91 @@ final class SafeText {
     }
 
     /**
+     * Case-insensitive position of $needle in $haystack, counted in characters like mb_stripos().
+     * WordPress has no fallback for mb_stripos(), so sites without mbstring use a Unicode-aware match.
+     *
+     * @param string $haystack Text to search.
+     * @param string $needle   Text to find.
+     * @return int|false
+     */
+    public static function ci_pos( $haystack, $needle ) {
+        $haystack = (string) $haystack;
+        $needle   = (string) $needle;
+        if ( function_exists( 'mb_stripos' ) ) {
+            return mb_stripos( $haystack, $needle );
+        }
+        return self::ci_pos_without_mbstring( $haystack, $needle );
+    }
+
+    /**
+     * ci_pos() for PHP builds without mbstring.
+     *
+     * @param string $haystack Text to search.
+     * @param string $needle   Text to find (not empty).
+     * @return int|false
+     */
+    public static function ci_pos_without_mbstring( $haystack, $needle ) {
+        $haystack = (string) $haystack;
+        $needle   = (string) $needle;
+        if ( '' === $needle ) {
+            return '' === $haystack ? false : 0;
+        }
+        $bytes = false;
+        if ( 1 === @preg_match( '/' . preg_quote( $needle, '/' ) . '/iu', $haystack, $m, PREG_OFFSET_CAPTURE ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- invalid UTF-8 falls through to stripos()
+            $bytes = (int) $m[0][1];
+        } elseif ( ! preg_match( '/[\x80-\xff]/', $needle ) ) {
+            // Invalid UTF-8 in the text: an ASCII needle can still be matched byte by byte.
+            $bytes = stripos( $haystack, $needle );
+        }
+        return false === $bytes ? false : mb_strlen( substr( $haystack, 0, $bytes ) );
+    }
+
+    /**
+     * Whether $needle occurs in $haystack, ignoring case, on sites with or without mbstring.
+     *
+     * @param string $haystack Text to search.
+     * @param string $needle   Text to find.
+     * @return bool
+     */
+    public static function ci_contains( $haystack, $needle ) {
+        return false !== self::ci_pos( $haystack, $needle );
+    }
+
+    /**
+     * Whether $value is valid UTF-8, on sites with or without mbstring.
+     *
+     * @param string $value Text to check.
+     * @return bool
+     */
+    public static function is_utf8( $value ) {
+        $value = (string) $value;
+        if ( function_exists( 'mb_check_encoding' ) ) {
+            return mb_check_encoding( $value, 'UTF-8' );
+        }
+        return '' === $value || 1 === preg_match( '//u', $value );
+    }
+
+    /**
+     * $text cut to $width characters with $marker at the end when it is longer, like mb_strimwidth().
+     * Without mbstring every character counts as one column.
+     *
+     * @param string $text   Text to shorten.
+     * @param int    $width  Longest result, marker included.
+     * @param string $marker Added when the text is cut.
+     * @return string
+     */
+    public static function trim_width( $text, $width, $marker = '...' ) {
+        $text = (string) $text;
+        if ( function_exists( 'mb_strimwidth' ) ) {
+            return mb_strimwidth( $text, 0, (int) $width, (string) $marker );
+        }
+        if ( mb_strlen( $text ) <= (int) $width ) {
+            return $text;
+        }
+        return mb_substr( $text, 0, max( 0, (int) $width - mb_strlen( (string) $marker ) ) ) . $marker;
+    }
+
+    /**
      * Sanitize a text field while preserving percent-encoded sequences.
      *
      * Mirrors the body of WordPress core's `_sanitize_text_fields()` minus

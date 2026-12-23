@@ -2606,3 +2606,32 @@
 .rmcp-wn-speed-row.is-now i { background: #C9A227; }
 .rmcp-wn-speed-row b { text-align: right; font-family: Consolas, Monaco, monospace; font-size: 11px; }
 .rmcp-wn-speed-row.is-now b { color: #C9A227; }
+
+/* Slide: pause — red banner with Resume over refused client rows */
+.rmcp-wn-pause { background: #fff; border: 1px solid #e6e6e6; border-radius: 12px; padding: 12px; }
+.rmcp-wn-pause-banner { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 10px; border-radius: 8px; background: #fcf0f1; border-left: 4px solid #d63638; color: #8a1f1f; font-size: 11.5px; }
+.rmcp-wn-pause-btn { flex-shrink: 0; padding: 3px 8px; border-radius: 4px; background: #d63638; color: #fff; font-size: 10.5px; font-weight: 700; }
+.rmcp-wn-pause-row { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; padding: 6px 10px; border: 1px solid #eee; border-radius: 6px; font-weight: 600; }
+.rmcp-wn-pause-row i { font-style: normal; font-size: 10.5px; font-weight: 700; color: #d63638; }
+.rmcp-wn-pause-foot { margin-top: 10px; font-size: 10.5px; color: #1e8a3c; font-weight: 600; }
+.rmcp-wn-pause-foot::before { content: "\2713  "; }
+
+/* Slide: change history — rows past the newest 500 */
+.rmcp-wn-hist { background: #FAF8F5; border: 1px solid #ECE4CC; border-radius: 12px; padding: 12px; }
+.rmcp-wn-hist-head { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 10px; font-weight: 700; letter-spacing: 1.1px; text-transform: uppercase; color: #8a7a4a; }
+.rmcp-wn-hist-head b { color: #C9A227; }
+.rmcp-wn-hist-row { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px dashed #e6dcc0; font-size: 11.5px; }
+.rmcp-wn-hist-row i { width: 7px; height: 7px; border-radius: 50%; background: #c8c8c8; flex-shrink: 0; }
+.rmcp-wn-hist-row.is-found { font-weight: 700; }
+.rmcp-wn-hist-row.is-found i { background: #C9A227; box-shadow: 0 0 0 3px rgba(201, 162, 39, 0.25); }
+.rmcp-wn-hist-gap { text-align: center; color: #b9ad86; letter-spacing: 2px; padding: 2px 0; }
+.rmcp-wn-hist-more { margin-top: 9px; text-align: right; font-size: 11px; font-weight: 700; color: #6b5a1e; }
+
+/* Slide: media item shown as written (dark) */
+.rmcp-wn-media { padding: 14px; border-radius: 12px; background: #2B2D42; color: #f0f0f1; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25), 0 0 0 6px rgba(201, 162, 39, 0.08); }
+.rmcp-wn-media-thumb { height: 54px; border-radius: 8px; margin-bottom: 10px; background: linear-gradient(135deg, #4a6fa5 0%, #2f4b7c 55%, #C9A227 160%); }
+.rmcp-wn-media-row { display: grid; grid-template-columns: 58px 1fr; gap: 8px; padding: 4px 0; font-size: 11px; }
+.rmcp-wn-media-row span { color: #b9ad86; }
+.rmcp-wn-media-row b { font-weight: 600; color: #fff; }
+.rmcp-wn-media-was { margin-top: 8px; font-size: 10.5px; color: #c9cbd6; }
+.rmcp-wn-media-was s { color: #e06c6c; }

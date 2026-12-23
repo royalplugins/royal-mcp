@@ -112,7 +112,7 @@ final class Secret_Scrubber {
 		}
 		self::$calls++;
 		try {
-			$opts += [ 'mode' => 'strict', 'exempt_keys' => [], 'content_keys' => [], 'skip_keys' => [] ];
+			$opts += [ 'mode' => 'strict', 'exempt_keys' => [], 'content_keys' => [], 'skip_keys' => [], 'as_stored_keys' => [] ];
 			return self::walk( $value, (string) $key_hint, $opts, 0 );
 		} finally {
 			self::$calls--;
@@ -1146,6 +1146,10 @@ final class Secret_Scrubber {
 		}
 		if ( $depth > self::MAX_DEPTH ) {
 			return self::hidden();
+		}
+		// Text fields the caller shows as stored (public text such as a media item's title): plain strings only.
+		if ( '' !== $key_hint && is_string( $value ) && ! empty( $opts['as_stored_keys'] ) && in_array( $key_hint, $opts['as_stored_keys'], true ) ) {
+			return $value;
 		}
 		if ( '' !== $key_hint && in_array( $key_hint, $opts['skip_keys'], true ) ) {
 			if ( self::is_own_reference( $value ) ) {

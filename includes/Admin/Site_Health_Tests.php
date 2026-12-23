@@ -303,7 +303,7 @@ class Site_Health_Tests {
             $slug,
             'good',
             $label,
-            __( 'Royal MCP is switched off (Royal MCP → Connections → Connection settings), so this check was not run.', 'royal-mcp' ),
+            __( 'AI access is paused (Royal MCP → Safety), so this check was not run.', 'royal-mcp' ),
             [ [ admin_url( 'admin.php?page=royal-mcp-connections' ), __( 'Open Royal MCP → Connections → Connection settings', 'royal-mcp' ) ] ]
         );
     }

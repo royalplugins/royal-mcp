@@ -224,6 +224,10 @@ class Elementor_Coexistence {
 			if ( 0 === strpos( $existing, $prefix ) ) {
 				continue;
 			}
+			// Descriptions stay under 1,000 characters once the site name is added; a long one goes without the pointer.
+			if ( strlen( $prefix . $existing ) > 960 ) {
+				continue;
+			}
 			$tools[ $idx ]['description'] = $prefix . $existing;
 		}
 

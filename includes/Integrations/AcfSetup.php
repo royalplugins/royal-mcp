@@ -817,7 +817,7 @@ class AcfSetup {
 		$mode = isset( $args['mode'] ) && in_array( $args['mode'], self::IMPORT_MODES, true )
 			? (string) $args['mode']
 			: 'update_if_exists';
-		$dry_run = ! empty( $args['dry_run'] );
+		$dry_run = \Royal_MCP\MCP\Server::wants_dry_run( $args );
 
 		$required_keys = [ 'key', 'title', 'fields', 'location' ];
 		foreach ( $groups_in as $g_idx => $group ) {
@@ -1491,7 +1491,7 @@ class AcfSetup {
 				(int) $limit
 			) ) );
 		};
-		if ( $force && $field_name !== '' && ! empty( $args['dry_run'] ) ) {
+		if ( $force && $field_name !== '' && \Royal_MCP\MCP\Server::wants_dry_run( $args ) ) {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- direct read or write of stored rows that no WordPress API covers
 			$would = (int) $wpdb->get_var( $wpdb->prepare(
 				"SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE meta_key = %s AND meta_value = %s",

@@ -4,7 +4,7 @@ Donate link: https://www.royalplugins.com
 Tags: mcp, ai, claude, chatgpt, elementor
 Requires at least: 5.8
 Tested up to: 7.2
-Stable tag: 2.0.7
+Stable tag: 2.0.8
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -168,12 +168,13 @@ When one of these plugins is active, its tools register automatically. Every too
 * **Disable Comments** - where comments are switched off and the plugin settings; switch comments off everywhere, on chosen post types or back on, with dry run and undo
 * **Really Simple Security** - SSL, hardening and vulnerability status
 * **Akismet** - spam status, check pending comments, spam stats
+* **Antispam Bee** - which spam checks are on, spam caught by reason
 * **Jetpack** - site stats and modules
 * **UpdraftPlus** - list, check and start backups, read the schedule
 * **Duplicator** - migration packages and installer links
-* **All-in-One WP Migration**, **WPvivid**, **BackWPup** and **Jetpack VaultPress Backup** - when the last backup ran and whether it finished
+* **All-in-One WP Migration**, **WPvivid**, **BackWPup**, **Backuply** and **Jetpack VaultPress Backup** - when the last backup ran and whether it finished
 * **W3 Total Cache**, **LiteSpeed Cache** and **WP-Optimize** - cache status and purges
-* **WP Rocket**, **WP Fastest Cache**, **SiteGround Speed Optimizer**, **Autoptimize**, **Redis Object Cache** and **Breeze** - cache status, clear everything or one page, WP Rocket preload
+* **WP Rocket**, **WP Fastest Cache**, **WP Super Cache**, **SpeedyCache**, **SiteGround Speed Optimizer**, **Autoptimize**, **Redis Object Cache** and **Breeze** - cache status, clear everything or one page, WP Rocket preload
 * **Smush**, **EWWW Image Optimizer**, **Imagify** and **ShortPixel** - image optimisation status
 * **MonsterInsights** - traffic overview, top pages, sources and search queries
 * **WP Statistics** - visitors and views, top pages, traffic sources and visitors online now, as totals only
@@ -217,7 +218,7 @@ Your site contacts another server only when a tool call asks for it:
 
 1. In WordPress, go to Plugins → Add New, search for Royal MCP and click Install Now (or upload the `royal-mcp` folder to `/wp-content/plugins/`)
 2. Activate the plugin through the 'Plugins' menu in WordPress
-3. Go to Royal MCP → Connections → Connection settings (Royal MCP is switched on when first installed)
+3. Go to Royal MCP → Connections → Connection settings (AI access is on from the start; Royal MCP → Safety has Pause all AI access)
 4. Copy the MCP Server URL from the same page
 5. Add that URL in your AI client. Claude and ChatGPT sign in with OAuth, so there is no key to copy; Claude Code and Codex have copy-ready commands on the settings page; clients without OAuth use the WordPress API Key shown there
 6. New to MCP? Follow the step-by-step connection walkthrough (with videos) at [royalplugins.com/support/royal-mcp/connecting-to-claude/](https://royalplugins.com/support/royal-mcp/connecting-to-claude/)
@@ -364,6 +365,13 @@ Every authenticated MCP request is logged to the Royal MCP activity log with tim
 18. Royal MCP tool list in ChatGPT after connection
 
 == Changelog ==
+
+= 2.0.8 =
+* New: Pause all AI access on the Safety page stops every AI app, the API key and browser agents at once, and Resume puts everything back as it was.
+* New: Tools for Antispam Bee, WP Super Cache, SpeedyCache and Backuply.
+* Enhancement: The change history and Recent Changes reach past the newest 500 changes.
+* Fix: SEO titles and descriptions keep template variables such as %category% when an AI writes them.
+* Fix: Media titles, alt text and captions are no longer redacted when part of them looks like a code or a key.
 
 = 2.0.7 =
 * New: A new chat with your AI app is told what the last AI changed on the site, and you can switch this off on the Context page.
