@@ -1393,7 +1393,7 @@ class WooCommerce {
 								throw new \Exception( 'Order meta key ' . esc_html( $order_meta_key ) . ' is protected and cannot be written.' );
 							}
 							$co_meta_value = $meta['value'] ?? '';
-							$new_order->update_meta_data( $order_meta_key, is_string( $co_meta_value ) && ! current_user_can( 'unfiltered_html' ) ? wp_kses_post( $co_meta_value ) : $co_meta_value );
+							$new_order->update_meta_data( $order_meta_key, \Royal_MCP\MCP\Support\SafeText::field_value( $co_meta_value ) );
 						}
 					}
 				}
@@ -1615,7 +1615,7 @@ class WooCommerce {
 							if ( \Royal_MCP\MCP\Support\Protected_Meta::is_protected_key( $order_meta_key ) ) {
 								throw new \Exception( 'Order meta key ' . esc_html( $order_meta_key ) . ' is protected and cannot be written.' );
 							}
-							$uo_order->update_meta_data( $order_meta_key, $meta['value'] ?? '' );
+							$uo_order->update_meta_data( $order_meta_key, \Royal_MCP\MCP\Support\SafeText::field_value( $meta['value'] ?? '' ) );
 						}
 					}
 				}

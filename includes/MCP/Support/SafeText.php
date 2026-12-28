@@ -81,6 +81,43 @@ final class SafeText {
     }
 
     /**
+     * Text for a field that may hold plain text or HTML. Text without "<" holds no tags: it is kept
+     * as sent (CSS selectors, addresses with "&"), minus control characters. Anything else goes
+     * through wp_kses_post().
+     *
+     * @param mixed $value Input value. Non-scalar → empty string.
+     * @return string
+     */
+    public static function plain_or_html( $value ) : string {
+        if ( is_object( $value ) || is_array( $value ) ) {
+            return '';
+        }
+        $value = (string) $value;
+        return false === strpos( $value, '<' ) ? wp_kses_no_null( $value, [ 'slash_zero' => 'keep' ] ) : wp_kses_post( $value );
+    }
+
+    /**
+     * A field value the current user may store: unchanged with unfiltered_html, else every text in
+     * it, also array keys and text inside arrays and objects, through plain_or_html().
+     *
+     * @param mixed $value Input value.
+     * @return mixed
+     */
+    public static function field_value( $value ) {
+        if ( current_user_can( 'unfiltered_html' ) ) {
+            return $value;
+        }
+        if ( is_array( $value ) || $value instanceof \stdClass ) {
+            $out = [];
+            foreach ( (array) $value as $k => $v ) {
+                $out[ is_string( $k ) ? self::plain_or_html( $k ) : $k ] = self::field_value( $v );
+            }
+            return is_array( $value ) ? $out : (object) $out;
+        }
+        return is_string( $value ) ? self::plain_or_html( $value ) : $value;
+    }
+
+    /**
      * Case-insensitive position of $needle in $haystack, counted in characters like mb_stripos().
      * WordPress has no fallback for mb_stripos(), so sites without mbstring use a Unicode-aware match.
      *

@@ -42,6 +42,7 @@ class Drafts_Policy {
 		'jetengine_update_post_fields'     => 'post_id',
 		'wp_update_seo_meta'               => 'post_id',
 		'elementor_replace_text'           => 'post_id',
+		'bebuilder_save_layout'            => 'post_id',
 		'elementor_replace_image'          => 'post_id',
 		'elementor_add_widget'             => 'post_id',
 		'elementor_apply_template_to_page' => 'post_id',
@@ -49,6 +50,7 @@ class Drafts_Policy {
 		'divi_replace_text'                => 'post_id',
 		'divi_replace_image'               => 'post_id',
 		'divi_import_template'             => 'target_post_id',
+		'tec_update_event'                 => 'post_id',
 	];
 
 	/**
@@ -85,6 +87,7 @@ class Drafts_Policy {
 		// A new table shows nowhere until its shortcode is placed on a page.
 		'tablepress_create_table'   => '',
 		'tablepress_copy_table'     => '',
+		'tec_create_event'          => 'status',
 	];
 
 	/** Tools that change one existing post, and the arguments that name it. */
@@ -110,6 +113,7 @@ class Drafts_Policy {
 		'divi_replace_text'                => [ 'post_id' ],
 		'divi_replace_image'               => [ 'post_id' ],
 		'divi_import_template'             => [ 'target_post_id' ],
+		'tec_update_event'                 => [ 'event_id' ],
 		'acf_update_field'                 => [ 'post_id' ],
 		'jetengine_update_post_fields'     => [ 'post_id' ],
 		'wp_restore_revision'              => [ 'revision_id' ],

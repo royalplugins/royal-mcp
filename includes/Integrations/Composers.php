@@ -23,7 +23,7 @@ class Composers {
 		return [
 			[
 				'name'        => 'wp_publish_and_promote',
-				'description' => 'Publish a WordPress post in one call: optional featured image sideload, post creation, optional category (created if missing), optional tags (created if missing), optional SEO meta write (Yoast / Rank Math / SEOPress / AIOSEO / SEObolt auto-detected). Best-effort composition — the post is the anchor step; if any downstream step (featured image, taxonomy, SEO) fails, the post is still created and the failure surfaces as a warning. Status defaults to "draft"; pass status="publish" to publish the post live. Supports scheduling via publish_date (future date auto-converts status to "future"). Note: payloads with backslash escape sequences (JSON unicode escapes, embedded JSON-LD, Divi loop field bindings) may not survive the MCP → REST → write pipeline as literal backslashes — decode client-side before sending or verify rendered output.',
+				'description' => 'Publish a WordPress post in one call: optional featured image sideload, post creation, optional category (created if missing), optional tags (created if missing), optional SEO meta write (Yoast / Rank Math / SEOPress / SiteSEO / SureRank / AIOSEO / SEObolt auto-detected). Best-effort composition — the post is the anchor step; if any downstream step (featured image, taxonomy, SEO) fails, the post is still created and the failure surfaces as a warning. Status defaults to "draft"; pass status="publish" to publish the post live. Supports scheduling via publish_date (future date auto-converts status to "future"). Note: payloads with backslash escape sequences (JSON unicode escapes, embedded JSON-LD, Divi loop field bindings) may not survive the MCP → REST → write pipeline as literal backslashes — decode client-side before sending or verify rendered output.',
 				'inputSchema' => [
 					'type'       => 'object',
 					'properties' => [
@@ -34,7 +34,7 @@ class Composers {
 						'featured_image_url' => [ 'type' => 'string',  'description' => 'Optional. Publicly-fetchable image URL to sideload as the featured image.' ],
 						'category'           => [ 'type' => 'string',  'description' => 'Optional. Category name. Created if it does not exist.' ],
 						'tags'               => [ 'type' => 'array',   'items' => [ 'type' => 'string' ], 'description' => 'Optional. Array of tag names. Created if they do not exist.' ],
-						'seo_title'          => [ 'type' => 'string',  'description' => 'Optional. Written to the auto-detected SEO plugin (Yoast, Rank Math, SEOPress, AIOSEO or SEObolt).' ],
+						'seo_title'          => [ 'type' => 'string',  'description' => 'Optional. Written to the auto-detected SEO plugin (Yoast, Rank Math, SEOPress, SiteSEO, SureRank, AIOSEO or SEObolt).' ],
 						'seo_description'    => [ 'type' => 'string',  'description' => 'Optional. Written to the auto-detected SEO plugin.' ],
 						'seo_focus_keyword'  => [ 'type' => 'string',  'description' => 'Optional. Written to the auto-detected SEO plugin.' ],
 					],
@@ -310,7 +310,7 @@ class Composers {
 	/**
 	 * The SEO plugin that owns SEO meta writes (same answer as every other tool).
 	 *
-	 * @return string 'seobolt' | 'yoast' | 'rankmath' | 'seopress' | 'aioseo' | 'none'
+	 * @return string A key of Seo_Plugin::NAMES, or 'none'
 	 */
 	private static function detect_seo_plugin() {
 		return \Royal_MCP\MCP\Support\Seo_Plugin::detect();
@@ -361,6 +361,14 @@ class Composers {
 					'focus_keyword' => '_seopress_analysis_target_kw',
 				];
 				break;
+			case 'siteseo':
+			case 'surerank':
+				$refusal = \Royal_MCP\MCP\Support\Seo_Plugin::write_refusal( $plugin );
+				if ( '' !== $refusal ) {
+					return [ 'ok' => false, 'plugin' => $plugin, 'message' => $refusal ];
+				}
+				$map = \Royal_MCP\MCP\Support\Seo_Plugin::field_maps()[ $plugin ];
+				break;
 			case 'aioseo':
 				$aio_refusal = \Royal_MCP\MCP\Support\Seo_Plugin::aioseo_refusal();
 				if ( '' !== $aio_refusal ) {
@@ -371,15 +379,15 @@ class Composers {
 		}
 
 		if ( '' !== $title ) {
-			update_post_meta( $post_id, $map['title'], wp_slash( $title ) );
+			\Royal_MCP\MCP\Support\Seo_Plugin::meta_put( $post_id, $map['title'], $title );
 			$fields[] = 'title';
 		}
 		if ( '' !== $desc ) {
-			update_post_meta( $post_id, $map['description'], wp_slash( $desc ) );
+			\Royal_MCP\MCP\Support\Seo_Plugin::meta_put( $post_id, $map['description'], $desc );
 			$fields[] = 'description';
 		}
 		if ( '' !== $focus_kw ) {
-			update_post_meta( $post_id, $map['focus_keyword'], wp_slash( $focus_kw ) );
+			\Royal_MCP\MCP\Support\Seo_Plugin::meta_put( $post_id, $map['focus_keyword'], $focus_kw );
 			$fields[] = 'focus_keyword';
 		}
 		// AIOSEO serves from its own table: copy the fields there through its save routine.

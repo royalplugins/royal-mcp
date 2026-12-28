@@ -68,12 +68,12 @@ class Change_View {
 		'wp_update_media', 'wp_update_term', 'wp_update_menu_item', 'wp_update_seo_meta',
 		'wc_update_product', 'wc_update_order', 'wc_update_variation', 'wc_update_coupon',
 		'wc_update_order_status', 'wp_set_comment_status',
-		'tablepress_update_cells', 'tablepress_create_table', 'tablepress_copy_table', 'snippets_update_metadata',
+		'tablepress_update_cells', 'tablepress_create_table', 'tablepress_copy_table', 'snippets_update_metadata', 'tec_update_event', 'formidable_update_form_details', 'bebuilder_save_layout',
 		'complianz_update_banner_text', 'complianz_update_cookie_description',
 		'cookieyes_update_banner_text', 'cookieyes_update_cookie_description', 'cookieyes_update_category_description',
 		'cookie_notice_update_banner_text', 'disable_comments_set_mode',
 		'cptui_register_post_type', 'cptui_register_taxonomy', 'cptui_update_post_type_labels', 'cptui_update_taxonomy_labels',
-		'redirection_create_redirect', 'redirection_update_redirect',
+		'redirection_create_redirect', 'redirection_update_redirect', 'eps301_create_redirect', 'eps301_update_redirect',
 		'relevanssi_reindex_post', 'relevanssi_update_synonyms', 'relevanssi_add_stopword',
 		'mailpoet_save_subscriber', 'mailpoet_set_subscriber_lists', 'mailpoet_save_draft',
 		'jetengine_update_post_fields', 'jetengine_update_cct_item', 'mc4wp_update_form_lists',
@@ -148,6 +148,7 @@ class Change_View {
 			case 'elementor_replace_image':
 			case 'elementor_add_widget':
 			case 'elementor_rebuild_post_content':
+			case 'bebuilder_save_layout':
 				return [ [ 'edit_post', $id( 'post_id' ) ] ];
 			case 'elementor_rebuild_post_content_bulk':
 				return [ [ 'edit_posts' ] ];
@@ -159,6 +160,7 @@ class Change_View {
 				return [ [ 'edit_post', $id( 'media_id' ) ] ];
 			case 'wp_set_featured_image':
 			case 'wp_add_post_terms':
+			case 'tec_update_event':
 				return [ [ 'edit_post', $id( 'post_id' ) ] ];
 			case 'wp_create_term':
 				return [ [ 'edit_term', $id( 'term_id' ) ] ];
@@ -185,6 +187,7 @@ class Change_View {
 			case 'wp_set_comment_status':
 				return [ [ 'moderate_comments' ] ];
 			case 'wp_update_option':
+			case 'formidable_update_form_details':
 			case 'wp_update_permalink_structure':
 				return [ [ 'manage_options' ] ];
 			case 'wp_update_menu_item':
@@ -584,6 +587,21 @@ class Change_View {
 				}
 				break;
 
+			case 'formidable_update_form_details':
+				$form = \Royal_MCP\Integrations\Formidable::is_available() ? \Royal_MCP\Integrations\Formidable::form_row( $int( 'formidable_form_id' ) ) : null;
+				foreach ( (array) ( $pre['prior_values'] ?? [] ) as $field => $before ) {
+					$rows[] = self::pair_row( $field, ...array_merge( Form_Entry_Privacy::form_text( [ $before, $pre['applied_values'][ $field ] ?? null, $form[ $field ] ?? null ] ), [ (bool) $form ] ) );
+				}
+				break;
+
+			case 'tec_update_event':
+				$event = get_post( $int( 'post_id' ) );
+				$now   = $event ? \Royal_MCP\Integrations\EventsCalendar::state( $event->ID ) : [];
+				foreach ( (array) ( $pre['prior_values'] ?? [] ) as $field => $before ) {
+					$rows[] = self::pair_row( $field, $before, $pre['applied_values'][ $field ] ?? null, $now[ $field ] ?? null, (bool) $event );
+				}
+				break;
+
 			case 'wp_update_media':
 				$post = get_post( $int( 'media_id' ) );
 				$cols = [ 'title' => 'post_title', 'caption' => 'post_excerpt', 'description' => 'post_content' ];
@@ -693,7 +711,7 @@ class Change_View {
 					} elseif ( in_array( $field, Seo_Plugin::EXTRA_FIELDS, true ) ) {
 						$current = Seo_Plugin::read_extra( $adapter, $pid, $field );
 					} else {
-						$current = isset( $map[ $field ] ) ? (string) get_post_meta( $pid, $map[ $field ], true ) : null;
+						$current = isset( $map[ $field ] ) ? (string) Seo_Plugin::meta_get( $pid, $map[ $field ] ) : null;
 					}
 					$rows[] = self::pair_row( $field, $before, $pre['applied_values'][ $field ] ?? null, $current, $exists );
 				}
@@ -917,6 +935,17 @@ class Change_View {
 				$texts['_elementor_data'] = [ self::pretty_json( $before ), self::pretty_json( $current ) ];
 				break;
 
+			case 'bebuilder_save_layout':
+				$be_key  = (string) ( $t['meta_key'] ?? '' );
+				$be_rows = \Royal_MCP\Integrations\BeBuilder_Store::prior_rows( $pre );
+				$be_was  = \Royal_MCP\Integrations\BeBuilder_Store::decode( $be_rows[ $be_key ][0] ?? [] );
+				$be_now  = \Royal_MCP\Integrations\BeBuilder_Store::decode( get_post_meta( $int( 'post_id' ), $be_key, true ) );
+				$before  = null === $be_was ? '' : (string) wp_json_encode( $be_was );
+				$current = null === $be_now ? '' : (string) wp_json_encode( $be_now );
+				$rows[]  = [ 'field' => $be_key, 'before' => sprintf( '%d bytes', strlen( $before ) ), 'current' => sprintf( '%d bytes', strlen( $current ) ) ];
+				$texts[ $be_key ] = [ self::pretty_json( $before ), self::pretty_json( $current ) ];
+				break;
+
 			case 'elementor_rebuild_post_content':
 				$post   = get_post( $int( 'post_id' ) );
 				$before = (string) ( $pre['prior_content'] ?? '' );
@@ -1009,7 +1038,7 @@ class Change_View {
 		'option_name' => 'option', 'mod_name' => 'theme mod', 'theme_slug' => 'custom CSS of theme',
 		'meta_key' => 'meta key', 'adapter' => 'SEO plugin', 'code' => 'code',
 		'table_id' => 'TablePress table', 'snippet_id' => 'snippet',
-		'banner_id' => 'cookie banner', 'cookie_id' => 'cookie', 'relevanssi_setting' => 'Relevanssi',
+		'banner_id' => 'cookie banner', 'cookie_id' => 'cookie', 'relevanssi_setting' => 'Relevanssi', 'formidable_form_id' => 'Formidable form',
 		'subscriber_id' => 'MailPoet subscriber', 'newsletter_id' => 'MailPoet email',
 		'cct_type' => 'JetEngine content type', 'item_id' => 'item', 'form_id' => 'Mailchimp for WP form',
 	];
@@ -1206,6 +1235,9 @@ class Change_View {
 				return (bool) get_post_meta( $pid, '_aioseo_noindex', true );
 			case 'seopress':
 				return 'yes' === get_post_meta( $pid, '_seopress_robots_index', true );
+			case 'siteseo':
+			case 'surerank':
+				return Seo_Plugin::own_noindex( $adapter, $pid );
 			case 'seobolt':
 				return (bool) get_post_meta( $pid, '_seobolt_robots_noindex', true );
 		}

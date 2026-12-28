@@ -136,23 +136,21 @@ class Rate_Limit {
         $name  = self::PREFIX . md5( (string) $bucket );
         $fresh = $mark . ':1';
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- atomic counter row
-        $wpdb->query( $wpdb->prepare(
+        $done = $wpdb->query( $wpdb->prepare(
             "INSERT INTO {$wpdb->options} ( option_name, option_value, autoload ) VALUES ( %s, %s, 'no' )
-             ON DUPLICATE KEY UPDATE option_value = IF( SUBSTRING_INDEX( option_value, ':', 1 ) = %s,
-                 CONCAT( %s, ':', CAST( SUBSTRING_INDEX( option_value, ':', -1 ) AS UNSIGNED ) + 1 ), %s )",
+             ON DUPLICATE KEY UPDATE option_value = CONCAT( %s, ':', LAST_INSERT_ID( IF( SUBSTRING_INDEX( option_value, ':', 1 ) = %s,
+                 CAST( SUBSTRING_INDEX( option_value, ':', -1 ) AS UNSIGNED ) + 1, 1 ) ) )",
             $name,
             $fresh,
             $mark,
-            $mark,
-            $fresh
+            $mark
         ) );
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- atomic counter row
-        $value = (string) $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $name ) );
+        // An updated row reports the count this request wrote; a new row is the first request.
+        $count = false === $done ? max( 1, self::db_count( $bucket, $window ) ) : ( 2 === (int) $wpdb->rows_affected ? max( 1, (int) $wpdb->insert_id ) : 1 );
         if ( 1 === wp_rand( 1, 50 ) ) {
             self::sweep( 200 );
         }
-        $parts = explode( ':', $value );
-        return [ ( isset( $parts[1] ) && $mark === $parts[0] ) ? (int) $parts[1] : 1, $retry ];
+        return [ $count, $retry ];
     }
 
     /**

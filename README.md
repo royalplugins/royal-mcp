@@ -7,7 +7,7 @@
 [![WordPress](https://img.shields.io/badge/WordPress-5.8+-21759B?style=flat-square&logo=wordpress)](https://wordpress.org/plugins/royal-mcp/)
 [![PHP](https://img.shields.io/badge/PHP-7.4+-777BB4?style=flat-square&logo=php)](https://www.php.net/)
 [![License](https://img.shields.io/badge/License-GPLv2-blue?style=flat-square)](https://www.gnu.org/licenses/gpl-2.0.html)
-[![Version](https://img.shields.io/badge/Version-2.0.8-C9A227?style=flat-square)](https://wordpress.org/plugins/royal-mcp/)
+[![Version](https://img.shields.io/badge/Version-2.0.9-C9A227?style=flat-square)](https://wordpress.org/plugins/royal-mcp/)
 
 [Download on WordPress.org](https://wordpress.org/plugins/royal-mcp/) · [Documentation](https://royalplugins.com/support/royal-mcp/) · [Royal MCP Pro](https://royalplugins.com/royal-mcp-pro/) · [Royal Plugins](https://royalplugins.com)
 
@@ -25,7 +25,7 @@ Ask in plain language. These all work on the free plugin:
 
 | Ask your AI to... | What happens |
 |---|---|
-| *"Draft a post about our spring sale, use this image as the featured image and write the SEO title and description."* | Creates a draft, uploads the image to your media library, sets the featured image and writes the meta for Yoast, Rank Math, AIOSEO or SEOPress. Nothing goes live until you publish. |
+| *"Draft a post about our spring sale, use this image as the featured image and write the SEO title and description."* | Creates a draft, uploads the image to your media library, sets the featured image and writes the meta for Yoast, Rank Math, AIOSEO, SEOPress, SiteSEO or SureRank. Nothing goes live until you publish. |
 | *"Find the pages that still mention our old phone number and update them."* | Searches your content and replaces the text page by page, with an undo token for each change. |
 | *"Which products are low on stock? Create a 15% coupon for orders over $100."* | Reads products filtered by stock status and creates the WooCommerce coupon. |
 | *"Clone the Services page as a new landing page, change the headline and swap the hero image."* | Clones the Elementor page and edits the copy and image in place, keeping the layout intact. |
@@ -57,10 +57,11 @@ Royal MCP answers on its own endpoint and never switches off another plugin's to
 
 ## Capabilities
 
-534 tools: 147 core tools that are always available, plus 387 integration tools across 74 plugins that load only when the matching plugin is active. Your AI only sees the tools for plugins you actually run.
+560 tools: 148 core tools that are always available, plus 412 integration tools across 81 plugins that load only when the matching plugin is active. Your AI only sees the tools for plugins you actually run.
 
-### WordPress core (147 tools)
+### WordPress core (148 tools)
 
+- **Site suggestions** - Ask what your site needs and get counted jobs, such as pages without a search description or images without alt text
 - **Content** - Posts, pages and custom post types (create, read, update, delete, clone as a draft, revisions, featured images); sort by publish or last-modified date and find posts edited since a given date
 - **Taxonomies** - Categories, tags, custom taxonomies, read a single term, term meta, post-term linking
 - **Media** - Browse; upload images, PDFs and other allowed files (by URL, base64 or a file handed over by ChatGPT); convert, resize and compress images on upload; find a file already in the library by address or content and reuse it instead of uploading a copy; update metadata; delete
@@ -72,12 +73,12 @@ Royal MCP answers on its own endpoint and never switches off another plugin's to
 - **Theme** - Custom CSS, theme mods (read one or all), active theme; colours and fonts in Astra, GeneratePress, Kadence and Blocksy, with undo
 - **Site** - Permalink structure, allowlisted options, site info
 - **Search** - Search across content
-- **SEO** - Meta read and write for Yoast, Rank Math, AIOSEO, SEOPress and SEObolt
+- **SEO** - Meta read and write for Yoast, Rank Math, AIOSEO, SEOPress, SiteSEO, SureRank and SEObolt
 - **Safety** - Read-only mode, drafts-only mode, per-connection access levels, Recent Changes and 72-hour undo
 - **Plugins and themes** - Every installed plugin, including must-use plugins and drop-ins, with versions, active status and last-modified dates; installed themes
 - **Diagnostics** - Site status (WordPress, PHP, MySQL, plugins, themes and cron in one call), PHP error-log tail, a record of PHP fatal errors kept by Royal MCP (credentials hidden), cron schedule, and `royal_mcp_connection_health`
 
-### Plugin integrations (387 tools)
+### Plugin integrations (412 tools)
 
 | Plugin | Tools | What's covered |
 |---|---|---|
@@ -98,20 +99,23 @@ Royal MCP answers on its own endpoint and never switches off another plugin's to
 | Loginizer | 7 | Security status, failed logins, lockouts, IP ranges, check an IP, block an IP, clear a lockout |
 | Relevanssi | 7 | Ranked search, index status, search totals, reindex a post, synonyms and stopwords with undo |
 | Custom Post Type UI | 6 | List post types and taxonomies, register new ones, change their labels |
+| Formidable Forms | 6 | Forms, a form's fields, entry counts and entries with personal details hidden by default; change a form's name, description or status, with undo |
 | FormForge | 6 | Forms, entries, entry counts and analytics; duplicate a form or create one from a template |
 | Limit Login Attempts Reloaded | 6 | Status, lockouts and lockout log, allow and deny lists, check an IP, unlock an IP |
+| The Events Calendar | 6 | Events by date, venue, organizer or category; venues and organizers; create events as drafts and change them, with undo |
 | TablePress | 6 | List, read, create, copy and export tables, change cells, with undo |
 | Code Snippets | 5 | List and read snippets (credentials in code are masked), recent deactivations, deactivate a snippet, edit its name, description and tags |
 | Fluent Forms | 5 | Forms and entries, personal details hidden by default |
 | Forminator | 5 | Forms and entries, personal details hidden by default |
 | Ninja Forms | 5 | Forms and entries, personal details hidden by default |
 | Redirection | 5 | List, create and update redirects; list groups; export |
+| 301 Redirects (WebFactory) | 4 | List, create and update redirects; list addresses not found |
 | SiteGround Security | 5 | Security status, lockouts, blocked IPs, activity log, login allowlist |
 | Sucuri Security | 5 | Status, failed and last logins, audit log, trusted IPs |
 | WP Activity Log | 5 | Activity log, single events, summaries and event types |
 | WP Statistics | 5 | Status, traffic summary, top pages, traffic sources, visitors online now |
 | Yoast SEO | 5 | Meta read and write, JSON-LD schema graph, indexed internal links, Premium redirects |
-| All-in-One WP Migration, WPvivid, BackWPup, Jetpack Backup | 4 | When the last backup ran and whether it finished (1 tool each) |
+| All-in-One WP Migration, WPvivid, BackWPup, Backuply, Jetpack Backup | 5 | When the last backup ran and whether it finished (1 tool each) |
 | BuddyPress | 4 | Members, a member profile, groups, activity feed (BuddyBoss Platform too) |
 | Contact Form CFDB7 | 4 | Forms and entries, personal details hidden by default |
 | Cookie Notice & Compliance | 4 | Consent status, banner and categories; change banner text |
@@ -140,9 +144,12 @@ Royal MCP answers on its own endpoint and never switches off another plugin's to
 | SiteGround Speed Optimizer | 3 | Cache status, clear the cache, purge a URL |
 | SiteGuard | 3 | Status, lockouts, login history |
 | W3 Total Cache | 3 | Cache configuration, purge (all, by URL or by post), usage statistics |
+| SpeedyCache | 3 | Cache status, clear the cache, purge a URL |
+| WP Super Cache | 3 | Cache status, clear the cache, purge a URL |
 | WP Fastest Cache | 3 | Cache status, clear the cache, purge a URL |
 | WP Mail SMTP | 3 | Mailer status and last error, send a test email (5 an hour), email log where the plugin keeps one |
 | WPCode | 3 | Read only: snippets, a snippet (credentials masked), its status and last error |
+| Antispam Bee | 2 | Which spam checks are on, spam caught by reason |
 | Autoptimize | 2 | Cache status, clear the cache |
 | FluentSMTP | 2 | Mailer status, send a test email (5 an hour) |
 | Rank Math | 2 | A post's SEO score, the 404 log |
@@ -160,7 +167,7 @@ Not seeing your plugin? The core tools still cover posts on any custom post type
 ### Install
 
 1. Install from [WordPress.org](https://wordpress.org/plugins/royal-mcp/) (recommended, updates through wp-admin) or upload the zip from the [latest GitHub release](https://github.com/royalplugins/royal-mcp/releases/latest).
-2. Go to **Royal MCP → Settings**, switch Royal MCP on and copy the **MCP Server URL**. For clients that use an API key, generate one on the same screen.
+2. Go to **Royal MCP → Connections → Connection settings** and copy the **MCP Server URL**. For clients that use an API key, generate one on the same screen.
 3. Pick a client below.
 
 Your MCP Server URL is `https://yoursite.com/wp-json/royal-mcp/v1/mcp`.
@@ -276,7 +283,7 @@ Pro is one plugin that includes everything in Royal MCP; tools new in Royal MCP 
 | **Divi Pro**: library create, update and delete, Divi 4 to Divi 5 migrator, global preset bulk-apply | — | ✅ +7 tools |
 | **ACF**: field values, field groups and fields, JSON import and export, post types | ✅ 17 tools | ✅ |
 | **ACF options pages and blocks** | — | ✅ +2 tools |
-| **SEO bulk meta writers** for Yoast, Rank Math, AIOSEO, SEOPress and SEObolt | — | ✅ +5 tools |
+| **SEO bulk meta writers** for Yoast, Rank Math, AIOSEO, SEOPress, SiteSEO, SureRank and SEObolt | — | ✅ +7 tools |
 | **Code snippets**: create, edit and activate (Code Snippets, WPCode, Code Engine); Free reads them and can deactivate a broken one | — | ✅ +12 tools |
 | **FormForge**: forms, entries, analytics, duplicate, create from a template | ✅ 6 tools | ✅ |
 | **FormForge bulk**: delete, export, resend notifications | — | ✅ +3 tools |

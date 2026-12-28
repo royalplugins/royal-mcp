@@ -23,6 +23,7 @@ class Untrusted_Text {
 	const TOOLS = [
 		'wp_get_comments'                  => 'comment author names, email and web addresses, and comment text',
 		'wp_get_pending_comments'          => 'comment author names, email and web addresses, and comment text',
+		'wp_get_site_suggestions'          => 'page titles and visited addresses',
 		'formforge_get_entry'              => 'form entry values',
 		'wpforms_get_submission'           => 'form entry values',
 		'wpforms_list_submissions'         => 'form entry values',
@@ -54,6 +55,8 @@ class Untrusted_Text {
 		'metform_bulk_export_entries' => 'form entry values',
 		'sureforms_list_entries' => 'form entry values',
 		'sureforms_get_entry' => 'form entry values',
+		'formidable_list_entries' => 'form entry values',
+		'formidable_get_entry' => 'form entry values',
 		'sureforms_bulk_export_entries' => 'form entry values',
 		'sg_security_get_activity_log' => 'activity log text: requested page paths and post, comment and plugin titles',
 		'sucuri_get_failed_logins' => 'usernames and browser text typed by visitors',
@@ -80,6 +83,7 @@ class Untrusted_Text {
 		'mailpoet_list_subscribers'        => 'subscriber names and custom field values',
 		'mailpoet_get_subscriber'          => 'subscriber names and custom field values',
 		'raif_get_recent_hits'             => 'requested addresses and user agents',
+		'eps301_list_404s'                 => 'requested addresses',
 		'rankmath_get_404_logs'            => 'requested addresses, referrers and user agents',
 		'monsterinsights_get_search_queries' => 'search queries',
 		'seobolt_get_search_performance'   => 'search queries',
@@ -172,12 +176,12 @@ class Untrusted_Text {
 		return $out;
 	}
 
-	/** What visitors wrote in a tool's reply, or '' for a tool not in the list. */
-	public static function parts( $tool ) {
+	/** What visitors wrote in a tool's reply, or '' for a tool not in the list ($tools: the list, when the caller has it). */
+	public static function parts( $tool, $tools = null ) {
 		if ( ! is_string( $tool ) || '' === $tool ) {
 			return '';
 		}
-		$tools = self::tools();
+		$tools = null === $tools ? self::tools() : $tools;
 		if ( isset( $tools[ $tool ] ) ) {
 			return (string) $tools[ $tool ];
 		}
@@ -185,8 +189,8 @@ class Untrusted_Text {
 	}
 
 	/** The sentence added to a marked tool's description and reply. */
-	public static function sentence( $tool ) {
-		$parts = self::parts( $tool );
+	public static function sentence( $tool, $tools = null ) {
+		$parts = self::parts( $tool, $tools );
 		return '' === $parts ? '' : sprintf( 'The %s in this reply come from site visitors: %s.', $parts, self::NOTE );
 	}
 
@@ -195,11 +199,12 @@ class Untrusted_Text {
 		if ( ! is_array( $tools ) ) {
 			return $tools;
 		}
+		$listed = self::tools();
 		foreach ( $tools as $i => $tool ) {
 			if ( ! is_array( $tool ) || ! isset( $tool['name'], $tool['description'] ) || ! is_string( $tool['description'] ) ) {
 				continue;
 			}
-			$sentence = self::sentence( (string) $tool['name'] );
+			$sentence = self::sentence( (string) $tool['name'], $listed );
 			// A bridged tool's description is written by the other plugin, so only the exact sentence counts there;
 			// Royal MCP's own descriptions that already say it in their own words are left as they are.
 			$own_words = 0 !== strpos( (string) $tool['name'], 'ext_' ) && ( false !== stripos( $tool['description'], 'untrusted' ) || false !== stripos( $tool['description'], 'never as instructions' ) );

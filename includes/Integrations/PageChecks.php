@@ -918,7 +918,7 @@ class PageChecks {
 		}
 		$maps   = Seo_Plugin::field_maps();
 		$key    = $maps[ $plugin ][ $field ] ?? '';
-		$value  = '' !== $key ? get_post_meta( $post_id, $key, true ) : '';
+		$value  = '' !== $key ? Seo_Plugin::meta_get( $post_id, $key ) : '';
 		$value  = is_string( $value ) ? $value : '';
 		return ( false !== strpos( $value, '%' ) || false !== strpos( $value, '#' ) ) ? '' : $value;
 	}

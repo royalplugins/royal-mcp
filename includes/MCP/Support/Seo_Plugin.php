@@ -21,6 +21,8 @@ class Seo_Plugin {
 		'rankmath' => 'Rank Math',
 		'seopress' => 'SEOPress',
 		'aioseo'   => 'All in One SEO',
+		'siteseo'  => 'SiteSEO',
+		'surerank' => 'SureRank',
 	];
 
 	/** Prefix of each SEO plugin's own post meta keys. */
@@ -30,6 +32,8 @@ class Seo_Plugin {
 		'rankmath' => 'rank_math_',
 		'seopress' => '_seopress_',
 		'aioseo'   => '_aioseo_',
+		'siteseo'  => '_siteseo_',
+		'surerank' => 'surerank_settings_',
 	];
 
 	/** Main plugin files, free and premium editions. */
@@ -38,6 +42,8 @@ class Seo_Plugin {
 		'rankmath' => [ 'seo-by-rank-math/rank-math.php', 'seo-by-rank-math-pro/rank-math-pro.php' ],
 		'seopress' => [ 'wp-seopress/seopress.php', 'wp-seopress-pro/seopress-pro.php' ],
 		'aioseo'   => [ 'all-in-one-seo-pack/all_in_one_seo_pack.php', 'all-in-one-seo-pack-pro/all_in_one_seo_pack.php' ],
+		'siteseo'  => [ 'siteseo/siteseo.php', 'siteseo-pro/siteseo-pro.php' ],
+		'surerank' => [ 'surerank/surerank.php', 'surerank-pro/surerank-pro.php' ],
 	];
 
 	/** Post meta key that holds each plugin's noindex flag. */
@@ -47,13 +53,25 @@ class Seo_Plugin {
 		'aioseo'   => '_aioseo_noindex',
 		'seopress' => '_seopress_robots_index',
 		'seobolt'  => '_seobolt_robots_noindex',
+		'siteseo'  => '_siteseo_robots_index',
+		'surerank' => 'surerank_settings_post_no_index',
 	];
+
+	/** SureRank's robots settings of a post ('yes', 'no', or '' to follow the site), by flag. */
+	const SURERANK_ROBOTS = [
+		'noindex'   => 'surerank_settings_post_no_index',
+		'nofollow'  => 'surerank_settings_post_no_follow',
+		'noarchive' => 'surerank_settings_post_no_archive',
+	];
+
+	/** SureRank shows its Facebook fields on X unless this is false. */
+	const SURERANK_X_SAME = 'surerank_settings_social[twitter_same_as_facebook]';
 
 	/**
 	 * When several SEO plugins are active, the first match wins:
-	 * SEObolt, Yoast, Rank Math, SEOPress, AIOSEO.
+	 * SEObolt, Yoast, Rank Math, SEOPress, AIOSEO, SiteSEO, SureRank.
 	 *
-	 * @return string 'seobolt' | 'yoast' | 'rankmath' | 'seopress' | 'aioseo' | 'none'
+	 * @return string A key of NAMES, or 'none'
 	 */
 	public static function detect() {
 		$detected = 'none';
@@ -67,6 +85,10 @@ class Seo_Plugin {
 			$detected = 'seopress';
 		} elseif ( self::plugin_active( 'aioseo', defined( 'AIOSEO_VERSION' ) || defined( 'AIOSEO_FILE' ) || function_exists( 'aioseo' ) ) ) {
 			$detected = 'aioseo';
+		} elseif ( self::plugin_active( 'siteseo', defined( 'SITESEO_VERSION' ) ) ) {
+			$detected = 'siteseo';
+		} elseif ( self::plugin_active( 'surerank', defined( 'SURERANK_VERSION' ) ) ) {
+			$detected = 'surerank';
 		}
 
 		/**
@@ -75,12 +97,92 @@ class Seo_Plugin {
 		 * @param string $detected Plugin key.
 		 */
 		$filtered = apply_filters( 'royal_mcp_seo_plugin_detected', $detected );
-		return in_array( $filtered, [ 'seobolt', 'yoast', 'rankmath', 'seopress', 'aioseo', 'none' ], true ) ? $filtered : $detected;
+		return self::is_known( $filtered ) ? $filtered : $detected;
+	}
+
+	/** The meta key and, for "key[part]", the entry of the list stored under it (else null). */
+	private static function split_key( $key ): array {
+		return 1 === preg_match( '/^(surerank_settings_(?:general|social))\\[([a-z_]+)\\]$/', (string) $key, $m ) ? [ $m[1], $m[2] ] : [ (string) $key, null ];
+	}
+
+	/** The meta key an SEO field is stored under. */
+	public static function base_key( $key ): string {
+		return self::split_key( $key )[0];
+	}
+
+	/** Whether an SEO field has a stored value. */
+	public static function meta_exists( $post_id, $key ): bool {
+		list( $key, $part ) = self::split_key( $key );
+		if ( null === $part ) {
+			return metadata_exists( 'post', (int) $post_id, $key );
+		}
+		$list = get_post_meta( (int) $post_id, $key, true );
+		return is_array( $list ) && array_key_exists( $part, $list );
+	}
+
+	/** A stored SEO field, '' when there is none. */
+	public static function meta_get( $post_id, $key ) {
+		list( $key, $part ) = self::split_key( $key );
+		$value = get_post_meta( (int) $post_id, $key, true );
+		if ( null === $part ) {
+			return $value;
+		}
+		return is_array( $value ) && isset( $value[ $part ] ) && is_scalar( $value[ $part ] ) ? $value[ $part ] : '';
+	}
+
+	/** Store an SEO field (value not slashed); the other entries of a list stay as they are. */
+	public static function meta_put( $post_id, $key, $value ) {
+		list( $key, $part ) = self::split_key( $key );
+		if ( null !== $part ) {
+			$list          = get_post_meta( (int) $post_id, $key, true );
+			$list          = is_array( $list ) ? $list : [];
+			$list[ $part ] = $value;
+			$value         = $list;
+		}
+		return update_post_meta( (int) $post_id, $key, wp_slash( $value ) );
+	}
+
+	/** Remove an SEO field; a list left empty is removed too. */
+	public static function meta_delete( $post_id, $key ) {
+		list( $key, $part ) = self::split_key( $key );
+		if ( null === $part ) {
+			return delete_post_meta( (int) $post_id, $key );
+		}
+		$list = get_post_meta( (int) $post_id, $key, true );
+		if ( ! is_array( $list ) || ! array_key_exists( $part, $list ) ) {
+			return false;
+		}
+		unset( $list[ $part ] );
+		return $list ? update_post_meta( (int) $post_id, $key, wp_slash( $list ) ) : delete_post_meta( (int) $post_id, $key );
+	}
+
+	/** An SEO field as the database holds it now, past caches and filters (WriteVerifier::stored_meta()). */
+	public static function meta_stored( $post_id, $key ): array {
+		list( $key, $part ) = self::split_key( $key );
+		$row = WriteVerifier::stored_meta( 'post', (int) $post_id, $key );
+		if ( null === $part ) {
+			return $row;
+		}
+		$found = is_array( $row['value'] ) && array_key_exists( $part, $row['value'] );
+		return [ 'found' => $found, 'value' => $found ? $row['value'][ $part ] : null ];
+	}
+
+	/** Why the current user may not change SEO fields in the active SEO plugin, or ''. */
+	public static function write_refusal( $plugin ): string {
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- SureRank's own filter for who may change its settings
+		return 'surerank' === $plugin && ! apply_filters( 'surerank_content_setting_access', current_user_can( 'manage_options' ) ) ? 'SureRank does not let this user change a page\'s SEO settings.' : '';
+	}
+
+	/** Whether a value is one of detect()'s answers. */
+	public static function is_known( $key ): bool {
+		return 'none' === $key || ( is_string( $key ) && isset( self::NAMES[ $key ] ) );
 	}
 
 	/**
 	 * Post meta key for each field wp_update_seo_meta routes, per plugin.
 	 * noindex and slug are handled separately (NOINDEX_KEYS, post_name).
+	 * "key[part]" is one entry of a list stored under that key: read and write
+	 * these keys with meta_get(), meta_put() and meta_delete().
 	 *
 	 * AIOSEO omits og_* (it keeps Open Graph data in its own table). SEObolt has
 	 * og_title and og_description only when its social output is loaded.
@@ -127,6 +229,26 @@ class Seo_Plugin {
 				'twitter_title'       => '_seopress_social_twitter_title',
 				'twitter_description' => '_seopress_social_twitter_desc',
 				'twitter_image'       => '_seopress_social_twitter_img',
+			],
+			'siteseo'  => [
+				'title'               => '_siteseo_titles_title',
+				'description'         => '_siteseo_titles_desc',
+				'focus_keyword'       => '_siteseo_analysis_target_kw',
+				'og_title'            => '_siteseo_social_fb_title',
+				'og_description'      => '_siteseo_social_fb_desc',
+				'twitter_title'       => '_siteseo_social_twitter_title',
+				'twitter_description' => '_siteseo_social_twitter_desc',
+				'twitter_image'       => '_siteseo_social_twitter_img',
+			],
+			'surerank' => [
+				'title'               => 'surerank_settings_general[page_title]',
+				'description'         => 'surerank_settings_general[page_description]',
+				'focus_keyword'       => 'surerank_settings_general[focus_keyword]',
+				'og_title'            => 'surerank_settings_social[facebook_title]',
+				'og_description'      => 'surerank_settings_social[facebook_description]',
+				'twitter_title'       => 'surerank_settings_social[twitter_title]',
+				'twitter_description' => 'surerank_settings_social[twitter_description]',
+				'twitter_image'       => 'surerank_settings_social[twitter_image_url]',
 			],
 			'seobolt'  => [
 				'title'               => '_seobolt_meta_title',
@@ -179,6 +301,19 @@ class Seo_Plugin {
 				'nofollow'         => '_seopress_robots_follow',
 				'primary_category' => '_seopress_robots_primary_cat',
 			],
+			'siteseo'  => [
+				'og'               => [ 'url' => '_siteseo_social_fb_img', 'id' => '_siteseo_social_fb_img_attachment_id', 'width' => '_siteseo_social_fb_img_width', 'height' => '_siteseo_social_fb_img_height' ],
+				'twitter'          => [ 'url' => '_siteseo_social_twitter_img', 'id' => '_siteseo_social_twitter_img_attachment_id', 'width' => '_siteseo_social_twitter_img_width', 'height' => '_siteseo_social_twitter_img_height' ],
+				'canonical'        => '_siteseo_robots_canonical',
+				'nofollow'         => '_siteseo_robots_follow',
+				'primary_category' => '_siteseo_robots_primary_cat',
+			],
+			'surerank' => [
+				'og'        => [ 'url' => 'surerank_settings_social[facebook_image_url]', 'id' => 'surerank_settings_social[facebook_image_id]', 'width' => 'surerank_settings_social[facebook_image_width]', 'height' => 'surerank_settings_social[facebook_image_height]' ],
+				'twitter'   => [ 'url' => 'surerank_settings_social[twitter_image_url]', 'id' => 'surerank_settings_social[twitter_image_id]' ],
+				'canonical' => 'surerank_settings_general[canonical_url]',
+				'nofollow'  => 'surerank_settings_post_no_follow',
+			],
 			'seobolt'  => [
 				'og'        => [ 'url' => '_seobolt_og_image', 'id' => '' ],
 				'twitter'   => [ 'url' => '_seobolt_twitter_image', 'id' => '' ],
@@ -199,7 +334,7 @@ class Seo_Plugin {
 		$unsupported = [];
 		$map         = self::field_maps()[ $plugin ] ?? [];
 		if ( isset( $map['twitter_image'] ) ) {
-			$reply['twitter_image'] = (string) get_post_meta( $post_id, $map['twitter_image'], true );
+			$reply['twitter_image'] = (string) self::meta_get( $post_id, $map['twitter_image'] );
 		} else {
 			$reply['twitter_image'] = null;
 			$unsupported[]          = 'twitter_image';
@@ -223,6 +358,177 @@ class Seo_Plugin {
 		return $reply;
 	}
 
+	/** Whether SiteSEO or SureRank holds noindex for the post itself. SiteSEO takes any value but '' and '0' as on. */
+	public static function own_noindex( $plugin, $post_id ): bool {
+		$value = get_post_meta( (int) $post_id, self::NOINDEX_KEYS[ $plugin ], true );
+		return 'surerank' === $plugin ? 'yes' === $value : ! empty( $value );
+	}
+
+	/** Set or clear SiteSEO's noindex on a post (cleared: the site's own setting applies). SureRank's goes through surerank_robots_writes(). */
+	public static function siteseo_set_noindex( $post_id, $on ) {
+		if ( $on ) {
+			update_post_meta( (int) $post_id, self::NOINDEX_KEYS['siteseo'], 'yes' );
+		} else {
+			delete_post_meta( (int) $post_id, self::NOINDEX_KEYS['siteseo'] );
+		}
+	}
+
+	/** One of SureRank's site-wide settings (its own defaults included), or null. */
+	public static function surerank_setting( $name ) {
+		return is_callable( [ '\SureRank\Inc\Functions\Settings', 'get' ] ) ? \SureRank\Inc\Functions\Settings::get( (string) $name ) : null;
+	}
+
+	/** Robots flags SureRank gives the post's type when the post sets none of its own: flag => bool. */
+	public static function surerank_type_robots( $post_type ): array {
+		$out = [];
+		foreach ( [ 'noindex' => 'no_index', 'nofollow' => 'no_follow', 'noarchive' => 'no_archive' ] as $flag => $name ) {
+			$out[ $flag ] = in_array( (string) $post_type, (array) self::surerank_setting( $name ), true );
+		}
+		return $out;
+	}
+
+	/**
+	 * Meta values that set SureRank robots flags on a post. SureRank uses the post type's flags only
+	 * while a post has none of its own, so a flag nobody asked to change is written too when setting
+	 * or clearing another one would change it.
+	 *
+	 * @param array<string, bool|null> $want Flag => on, off, or null to follow the site.
+	 * @return array<string, string|null> Meta key => 'yes', 'no', or null to remove.
+	 */
+	public static function surerank_robots_writes( $post_id, array $want ): array {
+		$site = self::surerank_type_robots( get_post_type( (int) $post_id ) );
+		$rows = [];
+		foreach ( self::SURERANK_ROBOTS as $flag => $key ) {
+			$rows[ $flag ] = (string) get_post_meta( (int) $post_id, $key, true );
+		}
+		$served = static function ( array $rows ) use ( $site ) {
+			$own = array_filter( $rows );
+			return $own ? array_map( static function ( $row ) {
+				return 'yes' === $row;
+			}, $rows ) : $site;
+		};
+		$goal = $served( $rows );
+		$new  = $rows;
+		foreach ( $want as $flag => $on ) {
+			$goal[ $flag ] = null === $on ? $site[ $flag ] : (bool) $on;
+			$new[ $flag ]  = $on ? 'yes' : ( false === $on && $site[ $flag ] ? 'no' : '' );
+		}
+		// The first value written can change what the others mean, so go round until all are as meant.
+		for ( $round = 0; $round < 4 && $served( $new ) !== $goal; $round++ ) {
+			$now = $served( $new );
+			foreach ( $goal as $flag => $on ) {
+				if ( $now[ $flag ] !== $on ) {
+					$new[ $flag ] = $on ? 'yes' : 'no';
+				}
+			}
+		}
+		$out = [];
+		foreach ( self::SURERANK_ROBOTS as $flag => $key ) {
+			if ( array_key_exists( $flag, $want ) || $new[ $flag ] !== $rows[ $flag ] ) {
+				$out[ $key ] = '' === $new[ $flag ] ? null : $new[ $flag ];
+			}
+		}
+		return $out;
+	}
+
+	/** SiteSEO's title settings (templates and robots per post type), or an empty list while its Titles feature is off. */
+	public static function siteseo_titles(): array {
+		$toggles = get_option( 'siteseo_toggle' );
+		$titles  = get_option( 'siteseo_titles_option_name' );
+		return is_array( $toggles ) && ! empty( $toggles['toggle-titles'] ) && is_array( $titles ) ? $titles : [];
+	}
+
+	/** Whether SiteSEO serves the post as noindex: the post's own setting or password, its post type's setting, or the whole site's. */
+	public static function siteseo_serves_noindex( \WP_Post $post ): bool {
+		$toggles  = get_option( 'siteseo_toggle' );
+		$advanced = get_option( 'siteseo_advanced_option_name' );
+		// SiteSEO prints no robots tag of its own with its titles module off or this switch on.
+		if ( ! is_array( $toggles ) || empty( $toggles['toggle-titles'] ) || ( is_array( $advanced ) && ! empty( $advanced['appearance_adminbar_noindex'] ) ) ) {
+			return false;
+		}
+		$titles = self::siteseo_titles();
+		return '' !== (string) $post->post_password || self::own_noindex( 'siteseo', $post->ID ) || ! empty( $titles['titles_noindex'] ) || ! empty( $titles['titles_single_titles'][ $post->post_type ]['noindex'] );
+	}
+
+	/**
+	 * A SiteSEO title or description template filled in for a post by SiteSEO itself. Returned as
+	 * stored when SiteSEO cannot fill it in, or when it asks for a custom field or user field.
+	 */
+	public static function siteseo_render( $template, \WP_Post $post ): string {
+		$template = (string) $template;
+		if ( false === strpos( $template, '%%' ) || false !== stripos( $template, '%%_cf_' ) || false !== stripos( $template, '%%_ucf_' ) || ! is_callable( [ '\SiteSEO\TitlesMetas', 'replace_variables' ] ) ) {
+			return $template;
+		}
+		$had_post = array_key_exists( 'post', $GLOBALS );
+		$old_post = $had_post ? $GLOBALS['post'] : null;
+		$GLOBALS['post'] = $post; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- SiteSEO reads the current post; put back below
+		// WordPress makes an excerpt from the text when none is stored; the same here, without running the site's content filters.
+		$excerpt = static function ( $text ) use ( $post ) {
+			return '' !== trim( (string) $text ) || '' !== (string) $post->post_password ? $text : wp_trim_words( wp_strip_all_tags( strip_shortcodes( (string) $post->post_content ) ), 55 );
+		};
+		add_filter( 'get_the_excerpt', $excerpt, 1 );
+		try {
+			$out = \SiteSEO\TitlesMetas::replace_variables( $template, true );
+		} finally {
+			remove_filter( 'get_the_excerpt', $excerpt, 1 );
+			if ( $had_post ) {
+				$GLOBALS['post'] = $old_post; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- put back as it was
+			} else {
+				unset( $GLOBALS['post'] );
+			}
+		}
+		return is_string( $out ) && '' !== trim( $out ) ? $out : $template;
+	}
+
+	/** Whether SureRank serves the post as noindex: its own robots settings, or its post type's when it has none. */
+	public static function surerank_serves_noindex( \WP_Post $post ): bool {
+		foreach ( self::SURERANK_ROBOTS as $key ) {
+			if ( ! empty( get_post_meta( $post->ID, $key, true ) ) ) {
+				return self::own_noindex( 'surerank', $post->ID );
+			}
+		}
+		return self::surerank_type_robots( $post->post_type )['noindex'];
+	}
+
+	/** SureRank's title or description template for posts that have none of their own. */
+	public static function surerank_template( $field, \WP_Post $post ): string {
+		$name = 'title' === $field ? 'page_title' : 'page_description';
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- SureRank's own filter for templates per post type
+		$type  = apply_filters( 'surerank_prep_post_meta_extended_values', [], $post->post_type, false, (array) self::surerank_setting( '' ), $post->ID );
+		$value = is_array( $type ) && isset( $type[ $name ] ) ? $type[ $name ] : self::surerank_setting( $name );
+		return is_string( $value ) ? trim( $value ) : '';
+	}
+
+	/**
+	 * A SureRank title or description template filled in for a post by SureRank itself. Returned as
+	 * stored when SureRank cannot fill it in, or when it asks for a custom field.
+	 */
+	public static function surerank_render( $template, \WP_Post $post ): string {
+		$template = (string) $template;
+		$vars     = '\SureRank\Inc\Functions\Variables';
+		$source   = '\SureRank\Inc\Meta_Variables\Post';
+		if ( false === strpos( $template, '%' ) || false !== stripos( $template, '%custom_field' ) || ! is_callable( [ $vars, 'replace' ] ) || ! is_callable( [ $source, 'get_instance' ] ) ) {
+			return $template;
+		}
+		// SureRank keeps the post it last filled in a template for; put back below.
+		$instance = $source::get_instance();
+		$old_post = $instance->post;
+		// Page builders run shortcodes and blocks through this filter of SureRank's; the stored text is used instead.
+		global $wp_filter;
+		$builders = $wp_filter['surerank_meta_variable_post_content'] ?? null;
+		unset( $wp_filter['surerank_meta_variable_post_content'] );
+		try {
+			$out = $vars::replace( [ 'page_title' => $template ], $post->ID );
+		} finally {
+			$instance->post = $old_post;
+			if ( null !== $builders ) {
+				$wp_filter['surerank_meta_variable_post_content'] = $builders; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- put back as it was
+			}
+		}
+		$out = is_array( $out ) && is_string( $out['page_title'] ?? null ) ? $out['page_title'] : '';
+		return '' !== trim( $out ) ? $out : $template;
+	}
+
 	/** Every meta key the extra fields may write for a plugin (what an undo may put back). */
 	public static function extra_meta_keys( $plugin ) {
 		$out = [];
@@ -242,6 +548,10 @@ class Seo_Plugin {
 		}
 		if ( 'seopress' === $plugin ) {
 			$out[] = '_seopress_robots_primary_term_category';
+		}
+		if ( 'surerank' === $plugin ) {
+			$map = self::field_maps()['surerank'];
+			$out = array_merge( $out, array_values( self::SURERANK_ROBOTS ), [ self::SURERANK_X_SAME, $map['twitter_title'], $map['twitter_description'] ] );
 		}
 		return array_values( array_unique( $out ) );
 	}
@@ -270,7 +580,7 @@ class Seo_Plugin {
 		$keys    = self::extra_keys()[ (string) $plugin ] ?? [];
 		switch ( (string) $field ) {
 			case 'og_image':
-				return isset( $keys['og'] ) ? (string) get_post_meta( $post_id, $keys['og']['url'], true ) : '';
+				return isset( $keys['og'] ) ? (string) self::meta_get( $post_id, $keys['og']['url'] ) : '';
 			case 'og_image_id':
 			case 'twitter_image_id':
 				$img = $keys[ 'og_image_id' === $field ? 'og' : 'twitter' ] ?? null;
@@ -278,12 +588,12 @@ class Seo_Plugin {
 					return 0;
 				}
 				if ( '' !== $img['id'] ) {
-					return (int) get_post_meta( $post_id, $img['id'], true );
+					return (int) self::meta_get( $post_id, $img['id'] );
 				}
-				$url = (string) get_post_meta( $post_id, $img['url'], true );
+				$url = (string) self::meta_get( $post_id, $img['url'] );
 				return '' !== $url ? (int) attachment_url_to_postid( $url ) : 0;
 			case 'canonical':
-				return isset( $keys['canonical'] ) ? (string) get_post_meta( $post_id, $keys['canonical'], true ) : '';
+				return isset( $keys['canonical'] ) ? (string) self::meta_get( $post_id, $keys['canonical'] ) : '';
 			case 'nofollow':
 				if ( ! isset( $keys['nofollow'] ) ) {
 					return false;
@@ -292,7 +602,10 @@ class Seo_Plugin {
 				if ( 'rankmath' === $plugin ) {
 					return in_array( 'nofollow', (array) $value, true );
 				}
-				return 'seopress' === $plugin ? 'yes' === $value : '1' === (string) $value;
+				if ( 'siteseo' === $plugin ) {
+					return ! empty( $value );
+				}
+				return in_array( $plugin, [ 'seopress', 'surerank' ], true ) ? 'yes' === $value : '1' === (string) $value;
 			case 'primary_category':
 				return isset( $keys['primary_category'] ) ? (int) get_post_meta( $post_id, self::primary_category_key( $plugin, $post_id ), true ) : 0;
 		}
@@ -450,8 +763,17 @@ class Seo_Plugin {
 			$on = (bool) $requested['nofollow'];
 			if ( 'rankmath' === $plugin ) {
 				$writes[ $keys['nofollow'] ] = [ 'op' => 'robots_flag', 'flag' => 'nofollow', 'on' => $on ];
-			} else {
-				$set( $keys['nofollow'], $on ? ( 'seopress' === $plugin ? 'yes' : '1' ) : '' );
+			} elseif ( 'surerank' !== $plugin ) {
+				$set( $keys['nofollow'], $on ? ( in_array( $plugin, [ 'seopress', 'siteseo' ], true ) ? 'yes' : '1' ) : '' );
+			}
+		}
+		if ( 'surerank' === $plugin ) {
+			$robots = array_key_exists( 'nofollow', $requested ) ? [ 'nofollow' => (bool) $requested['nofollow'] ] : [];
+			if ( array_key_exists( 'noindex', $args ) ) {
+				$robots['noindex'] = filter_var( $args['noindex'], FILTER_VALIDATE_BOOLEAN );
+			}
+			foreach ( $robots ? self::surerank_robots_writes( $post_id, $robots ) : [] as $key => $value ) {
+				$set( $key, $value );
 			}
 		}
 		if ( array_key_exists( 'primary_category', $requested ) ) {
@@ -493,7 +815,45 @@ class Seo_Plugin {
 			}
 		}
 
+		if ( 'surerank' === $plugin ) {
+			$writes += self::surerank_x_writes( $post_id, $args, $writes );
+		}
 		return [ 'requested' => $requested, 'unsupported' => $unsupported, 'writes' => $writes ];
+	}
+
+	/**
+	 * SureRank shows the Facebook fields on X until told otherwise. When a call sets an X field, that
+	 * switch goes off, and what X showed from Facebook so far is kept in the X fields the call leaves out.
+	 *
+	 * @param array $args   Tool arguments.
+	 * @param array $writes Writes worked out so far.
+	 * @return array<string, array<string, mixed>>
+	 */
+	private static function surerank_x_writes( $post_id, array $args, array $writes ): array {
+		$sent = false;
+		foreach ( [ 'twitter_title', 'twitter_description', 'twitter_image', 'twitter_image_id' ] as $field ) {
+			$sent = $sent || ( isset( $args[ $field ] ) && is_scalar( $args[ $field ] ) && ! in_array( trim( (string) $args[ $field ] ), [ '', '0' ], true ) );
+		}
+		$same = self::meta_exists( $post_id, self::SURERANK_X_SAME ) ? self::meta_get( $post_id, self::SURERANK_X_SAME ) : self::surerank_setting( 'twitter_same_as_facebook' );
+		if ( ! $sent || ! $same ) {
+			return [];
+		}
+		$out  = [ self::SURERANK_X_SAME => [ 'op' => 'set', 'value' => false ] ];
+		$map  = self::field_maps()['surerank'];
+		$keys = self::extra_keys()['surerank'];
+		foreach ( [ 'title', 'description' ] as $part ) {
+			$from = array_key_exists( 'og_' . $part, $args ) ? self::clean_text( $args[ 'og_' . $part ] ) : (string) self::meta_get( $post_id, $map[ 'og_' . $part ] );
+			if ( ! array_key_exists( 'twitter_' . $part, $args ) ) {
+				$out[ $map[ 'twitter_' . $part ] ] = '' !== $from ? [ 'op' => 'set', 'value' => $from ] : [ 'op' => 'delete' ];
+			}
+		}
+		if ( ! array_key_exists( 'twitter_image', $args ) && ! array_key_exists( 'twitter_image_id', $args ) ) {
+			foreach ( [ 'url', 'id' ] as $part ) {
+				$from = isset( $writes[ $keys['og'][ $part ] ] ) ? ( $writes[ $keys['og'][ $part ] ]['value'] ?? '' ) : self::meta_get( $post_id, $keys['og'][ $part ] );
+				$out[ $keys['twitter'][ $part ] ] = ! empty( $from ) ? [ 'op' => 'set', 'value' => (string) $from ] : [ 'op' => 'delete' ];
+			}
+		}
+		return $out;
 	}
 
 	/**
@@ -504,8 +864,8 @@ class Seo_Plugin {
 	public static function raw_state( $post_id, array $keys ) {
 		$out = [];
 		foreach ( $keys as $key ) {
-			$exists      = metadata_exists( 'post', (int) $post_id, (string) $key );
-			$out[ $key ] = [ 'exists' => $exists, 'value' => $exists ? get_post_meta( (int) $post_id, (string) $key, true ) : null ];
+			$exists      = self::meta_exists( $post_id, $key );
+			$out[ $key ] = [ 'exists' => $exists, 'value' => $exists ? self::meta_get( $post_id, $key ) : null ];
 		}
 		return $out;
 	}
@@ -528,9 +888,11 @@ class Seo_Plugin {
 					delete_post_meta( $post_id, $key );
 				}
 			} elseif ( 'set' === $op ) {
-				update_post_meta( $post_id, $key, wp_slash( (string) $write['value'] ) );
+				$value = is_bool( $write['value'] ) ? $write['value'] : (string) $write['value'];
+				// SureRank keeps image ids and sizes as numbers.
+				self::meta_put( $post_id, $key, 1 === preg_match( '/_(?:id|width|height)\]$/', (string) $key ) ? (int) $value : $value );
 			} else {
-				delete_post_meta( $post_id, $key );
+				self::meta_delete( $post_id, $key );
 			}
 		}
 	}
@@ -542,9 +904,9 @@ class Seo_Plugin {
 				continue;
 			}
 			if ( empty( $prior['exists'] ) ) {
-				delete_post_meta( (int) $post_id, (string) $key );
+				self::meta_delete( $post_id, $key );
 			} else {
-				update_post_meta( (int) $post_id, (string) $key, wp_slash( $prior['value'] ) );
+				self::meta_put( $post_id, $key, $prior['value'] );
 			}
 		}
 	}
@@ -868,6 +1230,13 @@ class Seo_Plugin {
 				}
 				continue;
 			}
+			if ( 'siteseo' === $plugin || 'surerank' === $plugin ) {
+				$post = get_post( $post_id );
+				if ( $post && ( 'siteseo' === $plugin ? self::siteseo_serves_noindex( $post ) : self::surerank_serves_noindex( $post ) ) ) {
+					return true;
+				}
+				continue;
+			}
 			$value = get_post_meta( $post_id, $key, true );
 			if ( 'rankmath' === $plugin ? in_array( 'noindex', (array) $value, true ) : ( 'seopress' === $plugin ? 'yes' === $value : ( 'yoast' === $plugin ? '1' === (string) $value : (bool) $value ) ) ) {
 				return true;
@@ -880,7 +1249,7 @@ class Seo_Plugin {
 	 * Whether one SEO plugin is active, whichever plugin detect() picks as the
 	 * primary one when several are active.
 	 *
-	 * @param string $key seobolt | yoast | rankmath | seopress | aioseo.
+	 * @param string $key A key of NAMES.
 	 * @return bool
 	 */
 	public static function is_active( $key ) {
@@ -895,6 +1264,10 @@ class Seo_Plugin {
 				return self::plugin_active( 'seopress', defined( 'SEOPRESS_VERSION' ) || function_exists( 'seopress_get_service' ) );
 			case 'aioseo':
 				return self::plugin_active( 'aioseo', defined( 'AIOSEO_VERSION' ) || defined( 'AIOSEO_FILE' ) || function_exists( 'aioseo' ) );
+			case 'siteseo':
+				return self::plugin_active( 'siteseo', defined( 'SITESEO_VERSION' ) );
+			case 'surerank':
+				return self::plugin_active( 'surerank', defined( 'SURERANK_VERSION' ) );
 		}
 		return false;
 	}
@@ -952,15 +1325,15 @@ class Seo_Plugin {
 	const TEMPLATE_FIELDS = [ 'title', 'description', 'og_title', 'og_description', 'twitter_title', 'twitter_description' ];
 
 	/**
-	 * Whether a title or description holds SEO template variables: %%var%% (Yoast, SEOPress),
-	 * %var% or %var(arg)% (Rank Math) and #tags (AIOSEO). Percent-encoded bytes (%20, %c3%a9)
+	 * Whether a title or description holds SEO template variables: %%var%% (Yoast, SEOPress, SiteSEO),
+	 * %var% or %var(arg)% (Rank Math, SureRank) and #tags (AIOSEO). Percent-encoded bytes (%20, %c3%a9)
 	 * are not variables.
 	 */
 	public static function has_template( $value, $plugin = '' ): bool {
 		if ( ! is_string( $value ) || '' === $value ) {
 			return false;
 		}
-		if ( 1 === preg_match( '/%%[a-z0-9_-]+%%|%(?![a-f]{2}%)[a-z_]{2,}(?:\([^)]*\))?%/', $value ) ) {
+		if ( 1 === preg_match( '/%%[a-z0-9_-]+%%|%(?![a-f]{2}%)[a-z_]{2,}(?:\([^)]*\))?%|%custom_field\.[^%\s]+%|%%_u?cf_[^%]+%%/', $value ) ) {
 			return true;
 		}
 		// #tag variables belong to All in One SEO only; for another SEO plugin they are plain hashtags.
@@ -968,6 +1341,15 @@ class Seo_Plugin {
 			return false;
 		}
 		return 1 === preg_match( '/#(?:post_(?:title|excerpt|content|date|day|month|year|link)|site_(?:title|link)|separator_sa|tagline|taxonomy_(?:title|name)|author_(?:name|first_name|last_name|bio|url)|categories|current_(?:date|day|month|year)|permalink|page_number|archive_(?:title|date)|parent_title|search_term|attachment_caption|custom_field-[a-z0-9_-]+|tax_name-[a-z0-9_-]+)(?![a-z0-9_])/', $value );
+	}
+
+	/** Refuse a list or an object where a field takes one value, before anything is written. */
+	public static function refuse_lists( array $args, array $fields ) {
+		foreach ( $fields as $field ) {
+			if ( isset( $args[ $field ] ) && ! is_scalar( $args[ $field ] ) ) {
+				throw new Tool_Refusal( 'invalid_value', sprintf( 'Nothing was written. %s takes one value, not a list or an object. Send an empty text to clear the field.', $field ) );
+			}
+		}
 	}
 
 	/**

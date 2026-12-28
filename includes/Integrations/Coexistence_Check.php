@@ -359,6 +359,7 @@ class Coexistence_Check {
 		'novamira'         => [ 'name' => 'Novamira', 'folders' => [ 'novamira' ], 'constant' => '', 'namespace' => '', 'endpoint' => '', 'root_oauth' => false, 'takes' => 'the site-root sign-in documents when its OAuth is on; it also bundles its own copy of the MCP Adapter', 'fix' => 'Deactivate Novamira if this site does not need it.' ],
 		'flex-mcp'         => [ 'name' => 'Flex MCP', 'folders' => [ 'stifli-flex-mcp' ], 'constant' => '', 'namespace' => '', 'endpoint' => '', 'root_oauth' => false, 'takes' => 'the site-root sign-in documents when its OAuth is on', 'fix' => 'Use Application Passwords in Flex MCP, or deactivate it if this site does not need it.' ],
 		'ai-puffer'        => [ 'name' => 'AI Puffer', 'folders' => [ 'gpt3-ai-content-generator' ], 'constant' => '', 'namespace' => '', 'endpoint' => '', 'root_oauth' => false, 'takes' => '', 'fix' => 'Turn off the MCP feature in AI Puffer if this site does not need it.' ],
+		'formidable'       => [ 'name' => 'Formidable Forms MCP', 'folders' => [ 'formidable' ], 'constant' => '', 'namespace' => '', 'endpoint' => '/wp-json/mcp/formidable-mcp', 'root_oauth' => false, 'takes' => '', 'fix' => 'Royal MCP\'s formidable_* tools work either way; turn off MCP in Formidable\'s global settings if you do not use it.' ],
 		'wpbakery-ai'      => [ 'name' => 'WPBakery AI', 'folders' => [ 'wpbakery-ai' ], 'constant' => '', 'namespace' => 'wpbakery-ai/v1', 'endpoint' => '/wp-json/wpbakery-ai/v1/mcp', 'root_oauth' => false, 'takes' => '', 'fix' => 'WPBakery AI\'s MCP signs in through WPBakery\'s own server and does not share Royal MCP\'s sign-in addresses; both can run side by side.' ],
 	];
 
@@ -520,6 +521,9 @@ class Coexistence_Check {
 				$fallback = (string) get_option( 'easy_mcp_ai_oauth_root_fallback', 'auto' );
 				$armed    = 'on' === $fallback || ( 'auto' === $fallback && (bool) get_option( 'easy_mcp_ai_oauth_root_discovery', false ) );
 				$detail   = sprintf( 'sign-in %s; answers the site-root discovery documents; root fallback %s (%s)', $on ? 'on' : 'off', in_array( $fallback, [ 'auto', 'on', 'off' ], true ) ? $fallback : 'auto', $armed ? 'armed' : 'not armed' );
+			} elseif ( 'formidable' === $id ) {
+				$on     = did_action( 'init' ) && class_exists( '\FrmMcpController' ) && is_callable( [ '\FrmMcpController', 'is_enabled' ] ) && \FrmMcpController::is_enabled();
+				$detail = $on ? 'its own MCP server is switched on' : 'Formidable Forms active, its own MCP server is off';
 			} elseif ( 'wpbakery-ai' === $id ) {
 				$detail = self::wpbakery_detail();
 			}
@@ -859,6 +863,8 @@ class Coexistence_Check {
 		'contact-form-cfdb7/' => [ 'plugin' => 'Contact Form CFDB7', 'royal_mcp_tools' => 'cfdb7_*' ],
 		'metform/' => [ 'plugin' => 'MetForm', 'royal_mcp_tools' => 'metform_*' ],
 		'sureforms/' => [ 'plugin' => 'SureForms', 'royal_mcp_tools' => 'sureforms_*' ],
+		'formidable/' => [ 'plugin' => 'Formidable Forms', 'royal_mcp_tools' => 'formidable_*' ],
+		'the-events-calendar/' => [ 'plugin' => 'The Events Calendar', 'royal_mcp_tools' => 'tec_*' ],
 		'simple-history/' => [ 'plugin' => 'Simple History', 'royal_mcp_tools' => 'simplehistory_*' ],
 		'disable-comments/' => [ 'plugin' => 'Disable Comments', 'royal_mcp_tools' => 'disable_comments_*' ],
 		'easy-wp-smtp/' => [ 'plugin' => 'Easy WP SMTP', 'royal_mcp_tools' => 'easywpsmtp_*' ],

@@ -34,6 +34,7 @@ class Registry {
 		if ( strpos( $tool_name, 'acf_' ) === 0 )        return ACF::get( $tool_name );
 		if ( strpos( $tool_name, 'raif_' ) === 0 )       return RAIF::get( $tool_name );
 		if ( strpos( $tool_name, 'redirection_' ) === 0 ) return Redirection::get( $tool_name );
+		if ( strpos( $tool_name, 'eps301_' ) === 0 )     return Redirects301::get( $tool_name );
 
 		// Core namespace: wp_* + royal_mcp_*.
 		return Core::get( $tool_name );

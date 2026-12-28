@@ -409,6 +409,18 @@ class Core {
 				),
 				'required'   => array( 'checked_at', 'other_mcp_servers', 'shared_addresses', 'abilities' ),
 			),
+			'wp_get_site_suggestions' => array(
+				'type'       => 'object',
+				'properties' => array(
+					'suggestions' => array( 'type' => 'array', 'items' => array( 'type' => 'object' ) ),
+					'not_listed'  => array( 'type' => 'integer' ),
+					'not_checked' => array( 'type' => 'array', 'items' => array( 'type' => 'object' ) ),
+					'put_off'     => array( 'type' => 'array', 'items' => array( 'type' => 'string' ) ),
+					'access'      => array( 'type' => 'string' ),
+					'note'        => array( 'type' => 'string' ),
+					'checked_at'  => array( 'type' => 'string' ),
+				),
+			),
 			'wp_get_site_status' => array(
 				'type'       => 'object',
 				'properties' => array(
