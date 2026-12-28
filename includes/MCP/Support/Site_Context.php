@@ -111,7 +111,23 @@ class Site_Context {
 
 	/** The text as a client receives it. */
 	public static function for_client() {
-		return (string) Secret_Scrubber::scrub_text( self::mask( self::get() ), 'content' );
+		$held = [];
+		// An everyday word after "token=", "Authorization:" or "Basic" is the owner's own wording.
+		$text = (string) preg_replace_callback(
+			'/(?<![A-Za-z0-9_-])(?i:token=|authorization:[ ]|basic[ ])(?!(?i:bearer|basic|digest|token|bot|apikey|api|key|secret|pass|password|auth|oauth|negotiate|hmac|aws|is|was|the|my|our|your)(?![a-z]))(?:(?<=basic[ ]|Basic[ ])[A-Z]?[a-z]{2,15}|[A-Z]?[a-z]{2,12}(?:-[a-z]{2,12}){0,3})(?=[\\s.,;!?)&]|$)/m',
+			static function ( $m ) use ( &$held ) {
+				$held[] = $m[0];
+				return "\x02" . ( count( $held ) - 1 ) . "\x02";
+			},
+			str_replace( "\x02", '', self::mask( self::get() ) )
+		);
+		return (string) preg_replace_callback(
+			'/\x02(\d+)\x02/',
+			static function ( $m ) use ( $held ) {
+				return $held[ (int) $m[1] ] ?? '';
+			},
+			(string) Secret_Scrubber::scrub_text( $text, 'content' )
+		);
 	}
 
 	/** How many parts of the saved text a client receives masked. */

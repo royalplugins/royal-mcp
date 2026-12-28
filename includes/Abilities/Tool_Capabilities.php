@@ -76,6 +76,7 @@ class Tool_Capabilities {
 			'wp_reorder_menu_items' => 'edit_theme_options',
 
 			// ==================== Core: comments moderation ====================
+			'wp_get_site_suggestions' => 'edit_posts',
 			'wp_get_pending_comments' => 'moderate_comments',
 			'wp_approve_comment'      => 'moderate_comments',
 			'wp_spam_comment'         => 'moderate_comments',
@@ -239,6 +240,11 @@ class Tool_Capabilities {
 		if ( strpos( $tool_name, 'divi_' ) === 0 )      return 'edit_posts';
 		if ( strpos( $tool_name, 'yoast_' ) === 0 )     return 'edit_posts';
 		if ( strpos( $tool_name, 'redirection_' ) === 0 ) return 'manage_options';
+		if ( strpos( $tool_name, 'eps301_' ) === 0 ) return 'manage_options';
+		// Events are public content, so reading needs no more than wp_get_posts; writing uses the plugin's own capabilities.
+		if ( strpos( $tool_name, 'tec_' ) === 0 && ! \Royal_MCP\Integrations\EventsCalendar::is_available() ) return 'manage_options';
+		if ( preg_match( '/^tec_(get|list)_/', $tool_name ) ) return 'read';
+		if ( strpos( $tool_name, 'tec_' ) === 0 )  return \Royal_MCP\Integrations\EventsCalendar::cap( \Royal_MCP\Integrations\EventsCalendar::EVENT, 'edit_posts' );
 		// TablePress's own capabilities, which exist only while TablePress is active;
 		// each handler then checks the table.
 		if ( strpos( $tool_name, 'tablepress_' ) === 0 && ! \Royal_MCP\Integrations\TablePress::is_available() ) return 'manage_options';
@@ -282,6 +288,7 @@ class Tool_Capabilities {
 		if ( strpos( $tool_name, 'cfdb7_' ) === 0 ) return 'manage_options';
 		if ( strpos( $tool_name, 'metform_' ) === 0 ) return 'manage_options';
 		if ( strpos( $tool_name, 'sureforms_' ) === 0 ) return 'manage_options';
+		if ( strpos( $tool_name, 'formidable_' ) === 0 ) return 'manage_options';
 		if ( strpos( $tool_name, 'simplehistory_' ) === 0 ) return 'edit_pages';
 		if ( strpos( $tool_name, 'disable_comments_' ) === 0 ) return 'manage_options';
 		if ( strpos( $tool_name, 'easywpsmtp_' ) === 0 ) return 'manage_options';

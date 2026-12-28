@@ -80,6 +80,11 @@ class Form_Entry_Privacy {
 		'médicale', 'médicament', 'médicaments', 'maladies', 'impôts', 'impots', 'fiscale',
 		'médica', 'medica', 'medicamento', 'medicamentos', 'enfermedades', 'alergia', 'alergias', 'diagnóstico', 'diagnostico', 'impuestos',
 		'krankheiten', 'allergie', 'allergien', 'medikament', 'medikamente', 'steuern', 'farmaco', 'farmaci', 'tasse',
+		// Names and contact details in more languages.
+		'navn', 'fornavn', 'efternavn', 'etternavn', 'namn', 'förnamn', 'efternamn', 'nimi', 'etunimi', 'sukunimi', 'osoite', 'puhelin',
+		'imię', 'imie', 'nazwisko', 'jméno', 'jmeno', 'příjmení', 'prijmeni', 'meno', 'priezvisko', 'név', 'nume', 'prenume', 'isim', 'adı', 'soyadı', 'soyad', 'tên',
+		'имя', 'фамилия', 'отчество', 'фио', 'адрес', 'телефон', 'почта', 'ім', 'прізвище', 'пошта', 'име', 'όνομα', 'ονοματεπώνυμο', 'επώνυμο', 'τηλέφωνο', 'διεύθυνση',
+		'שם', 'טלפון', 'כתובת', 'اسم', 'الاسم', 'هاتف', 'الهاتف', 'عنوان', 'العنوان', 'नाम', 'फोन', 'पता',
 	];
 
 	/** Word stems that mark personal data anywhere in a field's name or label once separators are removed. */
@@ -95,6 +100,8 @@ class Form_Entry_Privacy {
 		'medica', 'médica', 'médico', 'medicament', 'médicament', 'maladie', 'alerg', 'diagn', 'krankheit', 'impôt', 'impot',
 		'codicefiscale', 'assicurazion', 'indirizzo', 'passaport', 'endereco', 'endereço', 'sobrenome', 'telefone', 'telefoon',
 		'verzekering', 'medisch', 'achternaam', 'voornaam', 'geboortedatum', 'medikament',
+		// Languages written without spaces, or that inflect names of fields.
+		'фамили', 'телефон', 'имяи', '氏名', '名前', '姓名', '住所', '電話', '电话', '地址', '邮箱', '郵箱', '手机', '手機', '이름', '성함', '성명', '전화', '연락처', '주소', 'ชื่อ',
 	];
 
 	/**
@@ -358,6 +365,10 @@ class Form_Entry_Privacy {
 	 * name [at] domain [dot] tld or name at domain dot com.
 	 */
 	public static function hide_emails( $text, $written_out = true ) {
+		// Nothing in the text can be part of an address: skip the patterns, which are slow on long text without spaces.
+		if ( 0 === preg_match( '/[@＠]|[\[\(\{<\s]at[\]\)\}>\s]/iu', (string) $text ) ) {
+			return (string) $text;
+		}
 		$text = (string) preg_replace( '/[^\s<>"\'(),;:]+[@＠][^\s<>"\'(),;:]+/u', '[email hidden]', (string) $text );
 		if ( $written_out ) {
 			$at   = '(?:@|＠|\s*[\[\(\{<]\s*at\s*[\]\)\}>]\s*|\s+at\s+)';
@@ -382,7 +393,16 @@ class Form_Entry_Privacy {
 		if ( ! is_string( $value ) || '' === $value ) {
 			return $value;
 		}
-		return self::hide_form_phones( self::hide_emails( $value ) );
+		$text = self::hide_form_phones( self::hide_emails( $value ) );
+		// An address may be written with entities or percent codes.
+		$plain = html_entity_decode( rawurldecode( $text ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		if ( $plain !== $text ) {
+			$hidden = self::hide_emails( $plain );
+			if ( $hidden !== $plain ) {
+				return self::hide_form_phones( $hidden );
+			}
+		}
+		return $text;
 	}
 
 	/** Phone-shaped numbers in form text replaced (see form_text()). */

@@ -300,7 +300,7 @@ class Elementor {
 		if ( ! $post ) {
 			return '';
 		}
-		return md5( $post->post_title . "\0" . $post->post_content . "\0" . (string) get_post_meta( $post->ID, '_elementor_data', true ) . "\0" . $post->post_modified_gmt );
+		return md5( $post->post_title . "\0" . $post->post_content . "\0" . (string) get_post_meta( $post->ID, '_elementor_data', true ) . "\0" . $post->post_modified_gmt . ( metadata_exists( 'post', $post->ID, BeBuilder_Store::ITEMS ) ? BeBuilder_Store::fingerprint( $post->ID ) . BeBuilder_Store::options_fingerprint( $post->ID ) : '' ) );
 	}
 
 	/**

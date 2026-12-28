@@ -261,7 +261,7 @@ final class Envelope {
             return $result;
         }
 
-        $json = wp_json_encode( $payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES );
+        $json = wp_json_encode( $payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
         if ( $json === false ) {
             return $result;
         }

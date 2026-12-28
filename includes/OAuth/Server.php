@@ -571,7 +571,7 @@ class Server {
      * namespace, e.g. /wp-json/royal-mcp/v1.
      */
     public static function namespace_issuer_path() {
-        return '/' . trim( (string) rest_get_url_prefix(), '/' ) . '/royal-mcp/v1';
+        return \Royal_MCP_Plugin::namespace_issuer_path();
     }
 
     /**

@@ -3,7 +3,7 @@
  * Plugin Name: Royal MCP – Secure AI Connector for Claude, ChatGPT & any LLM via MCP
  * Plugin URI: https://royalplugins.com/support/royal-mcp/
  * Description: Integrate Model Context Protocol (MCP) servers with WordPress to enable LLM interactions with your site
- * Version: 2.0.8
+ * Version: 2.0.9
  * Author: Royal Plugins
  * Author URI: https://www.royalplugins.com
  * License: GPL v2 or later
@@ -48,7 +48,7 @@ if ( class_exists( 'Royal_MCP_Plugin', false ) || $royal_mcp_pro_active ) {
 }
 
 // Define plugin constants.
-defined( 'ROYAL_MCP_VERSION' )          || define( 'ROYAL_MCP_VERSION', '2.0.8' );
+defined( 'ROYAL_MCP_VERSION' )          || define( 'ROYAL_MCP_VERSION', '2.0.9' );
 defined( 'ROYAL_MCP_PLUGIN_DIR' )       || define( 'ROYAL_MCP_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 defined( 'ROYAL_MCP_PLUGIN_URL' )       || define( 'ROYAL_MCP_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 defined( 'ROYAL_MCP_PLUGIN_FILE' )      || define( 'ROYAL_MCP_PLUGIN_FILE', __FILE__ );
@@ -199,7 +199,7 @@ class Royal_MCP_Plugin {
         \Royal_MCP\Integrations\MaintenanceMode::register();
 
         // The public IndexNow key address the launch tools point search engines to.
-        \Royal_MCP\Integrations\LaunchTools::register();
+        \Royal_MCP\Integrations\IndexNow_Key::register();
 
         // Other plugins' WordPress abilities the owner turned on, offered as tools.
         \Royal_MCP\Abilities\Plugin_Abilities::register();
@@ -410,6 +410,7 @@ class Royal_MCP_Plugin {
         }
 
         // Mark schema as current so the runtime migration check is a no-op for fresh installs.
+        self::store_page_view_options();
         update_option('royal_mcp_db_version', ROYAL_MCP_VERSION);
     }
 
@@ -482,6 +483,7 @@ class Royal_MCP_Plugin {
         }
 
         if ($token_store_ok && $session_store_ok && $this->required_tables_exist()) {
+            self::store_page_view_options();
             update_option('royal_mcp_db_version', ROYAL_MCP_VERSION);
             delete_option('royal_mcp_db_upgrade_last_failed_at');
             // Invalidate the discovery-document transients so any card-shape
@@ -765,6 +767,20 @@ class Royal_MCP_Plugin {
         ] );
     }
 
+    /** Path of the namespace issuer: the REST prefix and Royal MCP's namespace. */
+    public static function namespace_issuer_path() {
+        return '/' . trim( (string) rest_get_url_prefix(), '/' ) . '/royal-mcp/v1';
+    }
+
+    /**
+     * Store the options every page view reads, so WordPress loads them with its other
+     * autoloaded options. An option that exists keeps its value.
+     */
+    private static function store_page_view_options() {
+        add_option( 'royal_mcp_abilities_registration_enabled', '', '', true );
+        add_option( 'royal_mcp_maintenance', '', '', true );
+    }
+
     /**
      * Register rewrite rules for OAuth endpoints at domain root.
      */
@@ -778,7 +794,7 @@ class Royal_MCP_Plugin {
         add_rewrite_rule( '\.well-known/oauth-protected-resource/(.+?)/?$', 'index.php?royal_mcp_oauth=protected_resource_endpoint&royal_mcp_resource_path=$matches[1]', 'top' );
         add_rewrite_rule( '\.well-known/oauth-protected-resource/?$', 'index.php?royal_mcp_oauth=protected_resource', 'top' );
         // RFC 8414 path-inserted documents for the namespace issuer.
-        $issuer_path = preg_quote( ltrim( Royal_MCP\OAuth\Server::namespace_issuer_path(), '/' ), '#' );
+        $issuer_path = preg_quote( ltrim( self::namespace_issuer_path(), '/' ), '#' );
         add_rewrite_rule( '\.well-known/oauth-authorization-server/' . $issuer_path . '/?$', 'index.php?royal_mcp_oauth=metadata_scoped', 'top' );
         add_rewrite_rule( '\.well-known/openid-configuration/' . $issuer_path . '/?$', 'index.php?royal_mcp_oauth=metadata_oidc_scoped', 'top' );
         add_rewrite_rule( '\.well-known/oauth-authorization-server/mcp/?$', 'index.php?royal_mcp_oauth=metadata_mcp', 'top' );
@@ -1206,7 +1222,7 @@ class Royal_MCP_Plugin {
             return $parse;
         }
 
-        if ( '' === Royal_MCP\OAuth\Server::namespace_issuer() ) {
+        if ( 0 !== strpos( $path, '/.well-known/' ) || '' === Royal_MCP\OAuth\Server::namespace_issuer() ) {
             return $parse;
         }
 
@@ -1386,6 +1402,7 @@ class Royal_MCP_Plugin {
             \Royal_MCP\Admin\Other_Notices::register();
             \Royal_MCP\Admin\Connection_Doctor::register();
             \Royal_MCP\MCP\Support\Agent_Readiness::register();
+            \Royal_MCP\MCP\Support\Site_Suggestions::register();
             \Royal_MCP\Admin\Skills_Page::register();
             \Royal_MCP\Admin\Menu_Layout::register();
             \Royal_MCP\Admin\Context_Page::register();

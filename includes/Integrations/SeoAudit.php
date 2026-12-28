@@ -50,7 +50,7 @@ class SeoAudit {
 		return [
 			'wp_audit_seo_bulk' => [
 				'name'        => 'wp_audit_seo_bulk',
-				'description' => 'On-page SEO audit across a post type: title and description length, noindex, H1 count, word count, images and alt text, featured image. Titles and descriptions come from the active SEO plugin (SEObolt, Yoast, Rank Math, SEOPress or AIOSEO), else from the post title and excerpt; plugin scores are not reported. Returns findings per page and, unless rollup is false, a summary. Published content only unless include_drafts is true. Shortcodes, blocks and embeds are not run: pages whose content is built when served are marked content_made_when_served, and pages whose theme prints the title outside the content are marked h1_unverifiable_theme_title. Title and description text is cut to 300 characters; the full length is given. A call stops after about 20 seconds or 1 MB of findings (stopped_early, with remaining_post_ids to send back as post_ids, and next_page). post_ids takes up to 500 IDs; results come in ID order. Read-only. Requires manage_options.',
+				'description' => 'On-page SEO audit across a post type: title and description length, noindex, H1 count, word count, images and alt text, featured image. Titles and descriptions come from the active SEO plugin (SEObolt, Yoast, Rank Math, SEOPress, SiteSEO, SureRank or AIOSEO), else from the post title and excerpt; plugin scores are not reported. Returns findings per page and, unless rollup is false, a summary. Published content only unless include_drafts is true. Shortcodes, blocks and embeds are not run: pages whose content is built when served are marked content_made_when_served, and pages whose theme prints the title outside the content are marked h1_unverifiable_theme_title. Title and description text is cut to 300 characters; the full length is given. A call stops after about 20 seconds or 1 MB of findings (stopped_early, with remaining_post_ids to send back as post_ids, and next_page). post_ids takes up to 500 IDs; results come in ID order. Read-only. Requires manage_options.',
 				'inputSchema' => [
 					'type'       => 'object',
 					'properties' => [
@@ -310,13 +310,13 @@ class SeoAudit {
 	 * filter can force one of the listed values (a fork of an SEO plugin, a
 	 * custom stack); anything else falls back to what was detected.
 	 *
-	 * @return string 'seobolt' | 'yoast' | 'rankmath' | 'seopress' | 'aioseo' | 'none'
+	 * @return string A key of Seo_Plugin::NAMES, or 'none'
 	 */
 	public static function detect_seo_plugin() {
-		// Same precedence as the free tools (SEObolt, Yoast, Rank Math, SEOPress, AIOSEO).
+		// Same precedence as the free tools (SEObolt, Yoast, Rank Math, SEOPress, AIOSEO, SiteSEO, SureRank).
 		$detected = Seo_Plugin::detect();
 		$filtered = apply_filters( 'royal_mcp_seo_plugin_detected', $detected );
-		return in_array( $filtered, [ 'seobolt', 'yoast', 'rankmath', 'seopress', 'aioseo', 'none' ], true )
+		return Seo_Plugin::is_known( $filtered )
 			? $filtered
 			: $detected;
 	}
@@ -544,6 +544,18 @@ class SeoAudit {
 					'description' => (string) get_post_meta( $post_id, '_seopress_titles_desc', true ),
 					'noindex'     => get_post_meta( $post_id, '_seopress_robots_index', true ) === 'yes',
 				];
+			case 'siteseo':
+				return [
+					'title'       => (string) get_post_meta( $post_id, '_siteseo_titles_title', true ),
+					'description' => (string) get_post_meta( $post_id, '_siteseo_titles_desc', true ),
+					'noindex'     => Seo_Plugin::siteseo_serves_noindex( $post ),
+				];
+			case 'surerank':
+				return [
+					'title'       => (string) Seo_Plugin::meta_get( $post_id, 'surerank_settings_general[page_title]' ),
+					'description' => (string) Seo_Plugin::meta_get( $post_id, 'surerank_settings_general[page_description]' ),
+					'noindex'     => Seo_Plugin::surerank_serves_noindex( $post ),
+				];
 			case 'seobolt':
 				return [
 					'title'       => (string) get_post_meta( $post_id, '_seobolt_meta_title', true ),
@@ -593,6 +605,8 @@ class SeoAudit {
 	 *   RankMath: get_option('rank-math-options-titles')['pt_<pt>_title' | 'pt_<pt>_description']
 	 *   AIOSEO:   aioseo()->meta->title->getPostTitle($post_id) / description->getDescription($post)
 	 *   SEOPress: get_option('seopress_titles_option_name')['seopress_titles_single_titles'][<pt>][title|description]
+	 *   SiteSEO:  get_option('siteseo_titles_option_name')['titles_single_titles'][<pt>][title|description]
+	 *   SureRank: its page_title / page_description settings, one for every post type
 	 *   SEObolt:  no template system for post meta — returns '' (caller falls to post_title)
 	 */
 	private static function get_site_default_template( $engine, $field, \WP_Post $post ) {
@@ -704,6 +718,14 @@ class SeoAudit {
 					}
 					break;
 
+				case 'siteseo':
+					$conf = Seo_Plugin::siteseo_titles()['titles_single_titles'][ $post_type ] ?? [];
+					$conf = is_array( $conf ) ? ( $conf[ 'title' === $field ? 'title' : 'description' ] ?? '' ) : '';
+					return is_string( $conf ) ? trim( $conf ) : '';
+
+				case 'surerank':
+					return Seo_Plugin::surerank_template( $field, $post );
+
 				case 'seobolt':
 					// SEObolt has title templates for posts and pages only.
 					if ( 'title' === $field && in_array( $post_type, [ 'post', 'page' ], true ) ) {
@@ -746,7 +768,7 @@ class SeoAudit {
 	 * on being able to render an arbitrary template through the AIOSEO branch.
 	 *
 	 * @param string   $template Stored template (may contain engine-specific variables)
-	 * @param string   $engine   Detected SEO engine slug (yoast|rankmath|aioseo|seopress|seobolt)
+	 * @param string   $engine   Detected SEO engine slug (yoast|rankmath|aioseo|seopress|siteseo|surerank|seobolt)
 	 * @param string   $field    'title' or 'description' — routes AIOSEO to the right generator
 	 * @param \WP_Post $post     Post context — resolvers need it for %%page%% / %title% / etc.
 	 * @return string Rendered string (or raw template if resolver unavailable/failed)
@@ -849,6 +871,12 @@ class SeoAudit {
 					}
 					break;
 
+				case 'siteseo':
+					return Seo_Plugin::siteseo_render( $template, $post );
+
+				case 'surerank':
+					return Seo_Plugin::surerank_render( $template, $post );
+
 				case 'seobolt':
 					// SEObolt fills its variables in when the page is served. The common ones are filled in here;
 					// any other is left in place, which makes the caller fall back to the WordPress field.
@@ -891,8 +919,11 @@ class SeoAudit {
 		switch ( $engine ) {
 			case 'yoast':
 			case 'seopress':
-				// Both use %%…%% syntax
-				return (bool) preg_match( '/%%[a-z_]+%%/', $s );
+			case 'siteseo':
+				// All use %%…%% syntax; SEO field names inside SiteSEO's markers can hold digits and dashes
+				return (bool) preg_match( 'siteseo' === $engine ? '/%%(?:[a-z0-9_-]+|_u?cf_[^%]+)%%/i' : '/%%[a-z_]+%%/', $s );
+			case 'surerank':
+				return (bool) preg_match( '/%[a-z_]+(?:\.[^%\s]+)?%/i', $s );
 			case 'rankmath':
 				// Single %…% — narrow to lowercase+underscore to skip URL-encoded
 				// %20, "%K" literal text, etc. Real Rank Math variables are all

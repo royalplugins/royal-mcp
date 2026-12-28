@@ -68,6 +68,10 @@ class Categories {
 				'label'       => __( 'Royal MCP: Redirection', 'royal-mcp' ),
 				'description' => __( 'Redirection plugin: list/create/update redirects, list groups.', 'royal-mcp' ),
 			),
+			'eps-301-redirects' => array(
+				'label'       => __( 'Royal MCP: 301 Redirects', 'royal-mcp' ),
+				'description' => __( '301 Redirects plugin: list, create and update redirects, list addresses that were not found.', 'royal-mcp' ),
+			),
 			'divi' => array(
 				'label'       => __( 'Royal MCP: Divi', 'royal-mcp' ),
 				'description' => __( 'Divi page and library operations: outline, find and replace, clone, image swap, templates and presets.', 'royal-mcp' ),
@@ -123,6 +127,10 @@ class Categories {
 			'buddypress' => array(
 				'label'       => __( 'Royal MCP: BuddyPress', 'royal-mcp' ),
 				'description' => __( 'BuddyPress members, groups and activity.', 'royal-mcp' ),
+			),
+			'events-calendar' => array(
+				'label'       => __( 'Royal MCP: The Events Calendar', 'royal-mcp' ),
+				'description' => __( 'The Events Calendar events, venues and organizers: list, read, create and change.', 'royal-mcp' ),
 			),
 			'tablepress'    => array(
 				'label'       => __( 'Royal MCP: TablePress', 'royal-mcp' ),
@@ -239,6 +247,10 @@ class Categories {
 			'metform' => array(
 				'label'       => __( 'Royal MCP: MetForm', 'royal-mcp' ),
 				'description' => __( 'MetForm forms and their entries with personal details masked.', 'royal-mcp' ),
+			),
+			'formidable' => array(
+				'label'       => __( 'Royal MCP: Formidable Forms', 'royal-mcp' ),
+				'description' => __( 'Formidable forms and their entries with personal details masked.', 'royal-mcp' ),
 			),
 			'sureforms' => array(
 				'label'       => __( 'Royal MCP: SureForms', 'royal-mcp' ),

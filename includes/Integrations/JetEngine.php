@@ -635,10 +635,10 @@ class JetEngine {
 					}
 					$clean = $value;
 				} else {
-					$clean = current_user_can( 'unfiltered_html' ) ? $value : wp_kses_post( $value );
+					$clean = \Royal_MCP\MCP\Support\SafeText::field_value( $value );
 				}
 				if ( $clean !== $value ) {
-					$warnings[] = sprintf( 'Field %s: markup your account may not save was removed.', $name );
+					$warnings[] = sprintf( 'Field %s: markup or characters your account may not save were removed.', $name );
 				}
 				return [ 'value' => $clean ];
 

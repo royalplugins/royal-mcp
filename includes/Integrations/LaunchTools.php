@@ -34,69 +34,8 @@ class LaunchTools {
 		'wp_migrate_theme_assets'       => [ 'handle_migrate_theme_assets', 'undo_migrate_theme_assets', 'edit_others_posts' ],
 	];
 
-	/** The public address search engines read the site's IndexNow key from. */
-	const KEY_ROUTE = '/indexnow-key';
-
 	/** The key whose file this plugin wrote in the site root ('' when none). */
 	const KEY_FILE_OPTION = 'royal_mcp_indexnow_key_file';
-
-	public static function register() {
-		// The IndexNow protocol has search engines fetch the site's key, signed out, to confirm
-		// the site sent a submission. The key is a public identifier, not a secret.
-		add_action( 'rest_api_init', static function () {
-			register_rest_route( 'royal-mcp/v1', self::KEY_ROUTE, [
-				'methods'             => 'GET',
-				// security-ignore: WP-AUTH-001 -- the IndexNow protocol needs a public GET of the key
-				'permission_callback' => '__return_true',
-				'callback'            => static function () {
-					// Read only: the key is made when a submission is first sent, never by a visitor.
-					$key = get_option( 'royal_mcp_indexnow_key', '' );
-					if ( ! is_string( $key ) || 32 !== strlen( $key ) || ! ctype_xdigit( $key ) ) {
-						return new \WP_Error( 'not_found', 'No key.', [ 'status' => 404 ] );
-					}
-					return new \WP_REST_Response( $key, 200, [ 'Content-Type' => 'text/plain; charset=utf-8' ] );
-				},
-			] );
-		} );
-		// IndexNow accepts URLs only under the folder its key file sits in, so the key is also served
-		// at the site's root as /<key>.txt (the address search engines check first). Where the root is
-		// writable a real file is written too, for servers that answer .txt addresses without WordPress.
-		add_action( 'parse_request', static function () {
-			if ( empty( $_SERVER['REQUEST_URI'] ) ) {
-				return;
-			}
-			$asked = (string) wp_parse_url( esc_url_raw( wp_unslash( $_SERVER['REQUEST_URI'] ) ), PHP_URL_PATH ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- compared to a fixed path only
-			// Only an address shaped like a key file reads the stored key (other requests skip the lookup).
-			if ( ! preg_match( '#/[0-9a-f]{32}\.txt$#', $asked ) ) {
-				return;
-			}
-			$key = get_option( 'royal_mcp_indexnow_key', '' );
-			if ( ! is_string( $key ) || 32 !== strlen( $key ) || ! ctype_xdigit( $key ) || $asked !== (string) wp_parse_url( self::indexnow_key_url( $key ), PHP_URL_PATH ) ) {
-				return;
-			}
-			if ( ! headers_sent() ) {
-				status_header( 200 );
-				header( 'Content-Type: text/plain; charset=utf-8' );
-				header( 'X-Robots-Tag: noindex' );
-			}
-			echo esc_html( $key );
-			exit;
-		}, 0 );
-		// The key is compared byte for byte, so it goes out as plain text, not as a JSON string.
-		add_filter( 'rest_pre_serve_request', static function ( $served, $result, $request ) {
-			if ( $served || ! $request instanceof \WP_REST_Request || '/royal-mcp/v1' . self::KEY_ROUTE !== strtolower( untrailingslashit( $request->get_route() ) ) ) {
-				return $served;
-			}
-			if ( ! $result instanceof \WP_REST_Response || 200 !== $result->get_status() || ! is_string( $result->get_data() ) ) {
-				return $served;
-			}
-			if ( ! headers_sent() ) {
-				header( 'Content-Type: text/plain; charset=utf-8' );
-			}
-			echo esc_html( $result->get_data() );
-			return true;
-		}, 10, 3 );
-	}
 
 	public static function handles( $name ) {
 		return is_string( $name ) && isset( self::TOOLS[ $name ] );
@@ -873,7 +812,7 @@ class LaunchTools {
 				'run'        => static function () use ( $post_id, $auto_fix_title, $auto_fix_desc, $deps, &$audit_data, &$seo_meta_snapshot, &$rollback_stack ) {
 					$pre = self::read_seo_meta_universal( $post_id, $deps );
 					if ( ! $pre['ok'] ) {
-						return [ 'status' => 'skipped', 'message' => 'no supported SEO plugin detected (Yoast / Rank Math / AIOSEO / SEOPress / SEObolt required for auto-fix)' ];
+						return [ 'status' => 'skipped', 'message' => 'no supported SEO plugin detected (Yoast / Rank Math / AIOSEO / SEOPress / SiteSEO / SureRank / SEObolt required for auto-fix)' ];
 					}
 					$audit_for_rules = is_array( $audit_data ) ? $audit_data : [];
 					$new_title = $auto_fix_title ? self::rules_based_title( $post_id, (string) $pre['title'], $audit_for_rules ) : (string) $pre['title'];
@@ -2054,6 +1993,10 @@ class LaunchTools {
 
 		$snap = $payload['seo_meta_snapshot'] ?? null;
 		if ( is_array( $snap ) && $post_exists ) {
+			$refusal = \Royal_MCP\MCP\Support\Seo_Plugin::write_refusal( (string) ( $snap['plugin'] ?? '' ) );
+			if ( '' !== $refusal ) {
+				throw new \Exception( esc_html( $refusal . ' Nothing was undone.' ) );
+			}
 			$deps     = self::probe_dependencies();
 			$restored = self::restore_seo_meta_universal(
 				$post_id,
@@ -2302,6 +2245,8 @@ class LaunchTools {
 				'rankmath' => class_exists( '\\RankMath' ) || defined( 'RANK_MATH_VERSION' ),
 				'aioseo'   => class_exists( '\\AIOSEO\\Plugin' ) || function_exists( 'aioseo' ),
 				'seopress' => defined( 'SEOPRESS_VERSION' ) || function_exists( 'seopress_get_service' ),
+				'siteseo'  => defined( 'SITESEO_VERSION' ),
+				'surerank' => defined( 'SURERANK_VERSION' ),
 			],
 		];
 	}
@@ -2454,6 +2399,18 @@ class LaunchTools {
 			if ( $focus_kw !== '' ) { update_post_meta( $post_id, '_seopress_analysis_target_kw', wp_slash( $focus_kw ) ); $wrote_any = true; }
 		}
 
+		elseif ( 'siteseo' === $seo_detected || 'surerank' === $seo_detected ) {
+			$plugin  = $seo_detected;
+			$refusal = \Royal_MCP\MCP\Support\Seo_Plugin::write_refusal( $plugin );
+			if ( '' !== $refusal ) {
+				return [ 'ok' => false, 'plugin' => $plugin, 'message' => $refusal ];
+			}
+			$map = \Royal_MCP\MCP\Support\Seo_Plugin::field_maps()[ $plugin ];
+			foreach ( [ 'title' => $title, 'description' => $desc, 'focus_keyword' => $focus_kw ] as $field => $value ) {
+				if ( $value !== '' ) { \Royal_MCP\MCP\Support\Seo_Plugin::meta_put( $post_id, $map[ $field ], $value ); $wrote_any = true; }
+			}
+		}
+
 		elseif ( 'seobolt' === $seo_detected ) {
 			$plugin = 'seobolt';
 			if ( $title !== '' ) { update_post_meta( $post_id, '_seobolt_meta_title', wp_slash( $title ) ); $wrote_any = true; }
@@ -2473,6 +2430,8 @@ class LaunchTools {
 			'rankmath' => [ 't' => 'rank_math_title',          'd' => 'rank_math_description',    'k' => 'rank_math_focus_keyword' ],
 			'aioseo'   => [ 't' => '_aioseo_title',            'd' => '_aioseo_description',      'k' => '_aioseo_focus_keyphrase' ],
 			'seopress' => [ 't' => '_seopress_titles_title',   'd' => '_seopress_titles_desc',    'k' => '_seopress_analysis_target_kw' ],
+			'siteseo'  => [ 't' => '_siteseo_titles_title',    'd' => '_siteseo_titles_desc',     'k' => '_siteseo_analysis_target_kw' ],
+			'surerank' => [ 't' => 'surerank_settings_general[page_title]', 'd' => 'surerank_settings_general[page_description]', 'k' => 'surerank_settings_general[focus_keyword]' ],
 			'seobolt'  => [ 't' => '_seobolt_meta_title',      'd' => '_seobolt_meta_description', 'k' => '_seobolt_focus_keyword' ],
 		];
 
@@ -2493,6 +2452,10 @@ class LaunchTools {
 				$selected_plugin = 'aioseo';
 			} elseif ( 'seopress' === $seo_detected ) {
 				$selected_plugin = 'seopress';
+			} elseif ( 'siteseo' === $seo_detected ) {
+				$selected_plugin = 'siteseo';
+			} elseif ( 'surerank' === $seo_detected ) {
+				$selected_plugin = 'surerank';
 			} elseif ( 'seobolt' === $seo_detected ) {
 				$selected_plugin = 'seobolt';
 			}
@@ -2508,9 +2471,9 @@ class LaunchTools {
 		}
 
 		$keys = $key_maps[ $selected_plugin ];
-		$title    === '' ? delete_post_meta( $pid, $keys['t'] ) : update_post_meta( $pid, $keys['t'], wp_slash( (string) $title ) );
-		$desc     === '' ? delete_post_meta( $pid, $keys['d'] ) : update_post_meta( $pid, $keys['d'], wp_slash( (string) $desc ) );
-		$focus_kw === '' ? delete_post_meta( $pid, $keys['k'] ) : update_post_meta( $pid, $keys['k'], wp_slash( (string) $focus_kw ) );
+		$title    === '' ? \Royal_MCP\MCP\Support\Seo_Plugin::meta_delete( $pid, $keys['t'] ) : \Royal_MCP\MCP\Support\Seo_Plugin::meta_put( $pid, $keys['t'], (string) $title );
+		$desc     === '' ? \Royal_MCP\MCP\Support\Seo_Plugin::meta_delete( $pid, $keys['d'] ) : \Royal_MCP\MCP\Support\Seo_Plugin::meta_put( $pid, $keys['d'], (string) $desc );
+		$focus_kw === '' ? \Royal_MCP\MCP\Support\Seo_Plugin::meta_delete( $pid, $keys['k'] ) : \Royal_MCP\MCP\Support\Seo_Plugin::meta_put( $pid, $keys['k'], (string) $focus_kw );
 		if ( 'aioseo' === $selected_plugin ) {
 			\Royal_MCP\MCP\Support\Seo_Plugin::aioseo_write( $pid, [ 'title' => (string) $title, 'description' => (string) $desc, 'focus_keyword' => (string) $focus_kw ] );
 		}
@@ -2601,7 +2564,7 @@ class LaunchTools {
 				'blocks_found'   => count( $blocks ),
 				'note'           => $found_target
 					? 'JSON-LD schema detected on rendered post.'
-					: 'No Article / WebPage schema detected in rendered post <head>. Enable schema output in your SEO plugin (Yoast / Rank Math / AIOSEO / SEOPress) for this post type.',
+					: 'No Article / WebPage schema detected in rendered post <head>. Enable schema output in your SEO plugin (Yoast / Rank Math / AIOSEO / SEOPress / SiteSEO / SureRank) for this post type.',
 			],
 		];
 	}
@@ -2672,7 +2635,7 @@ class LaunchTools {
 
 	/** Where the site's IndexNow key is served: the site root, which covers every page URL. */
 	private static function indexnow_key_url( $key ) {
-		return self::site_root_url() . '/' . $key . '.txt';
+		return IndexNow_Key::url( $key );
 	}
 
 	/**
@@ -2965,6 +2928,16 @@ class LaunchTools {
 				'focus_keyword' => (string) get_post_meta( $pid, '_seopress_analysis_target_kw', true ),
 			];
 		}
+		if ( 'siteseo' === $seo_detected || 'surerank' === $seo_detected ) {
+			$map = \Royal_MCP\MCP\Support\Seo_Plugin::field_maps()[ $seo_detected ];
+			return [
+				'ok'            => true,
+				'plugin'        => $seo_detected,
+				'title'         => (string) \Royal_MCP\MCP\Support\Seo_Plugin::meta_get( $pid, $map['title'] ),
+				'description'   => (string) \Royal_MCP\MCP\Support\Seo_Plugin::meta_get( $pid, $map['description'] ),
+				'focus_keyword' => (string) \Royal_MCP\MCP\Support\Seo_Plugin::meta_get( $pid, $map['focus_keyword'] ),
+			];
+		}
 		if ( 'seobolt' === $seo_detected ) {
 			return [
 				'ok'            => true,
@@ -2999,7 +2972,7 @@ class LaunchTools {
 					'description'  => [ 'value' => '', 'length' => 0, 'issue' => 'no_seo_plugin' ],
 					'issues'       => [ [ 'field' => 'plugin', 'issue' => 'no_seo_plugin', 'note' => 'Auto-fix cannot run without an active SEO plugin.' ] ],
 					'issues_found' => 1,
-					'note'         => 'No supported SEO plugin detected. Install Yoast, Rank Math, AIOSEO, SEOPress, or SEObolt.',
+					'note'         => 'No supported SEO plugin detected. Install Yoast, Rank Math, AIOSEO, SEOPress, SiteSEO, SureRank, or SEObolt.',
 				],
 			];
 		}
@@ -3331,7 +3304,7 @@ class LaunchTools {
 			return [ 'name' => $name, 'description' => $desc, 'inputSchema' => [ 'type' => 'object', 'required' => $req, 'properties' => $props, 'additionalProperties' => false ] ];
 		};
 		$out  = [
-			$tool( 'wp_publish_and_launch', 'Publish a post with its launch steps in one call: optional SiteVault backup first, featured image from a public URL, the post, category and tags, SEO title / description / focus keyword (written to the active SEO plugin: Yoast, Rank Math, AIOSEO, SEOPress or SEObolt), optional seo_automation steps, and a cache purge. status defaults to publish, so the post goes LIVE unless you pass status "draft". compose_mode defaults to strict: a failed step stops the run and the steps already done are taken back. The reply lists every step with its result. An IndexNow submission cannot be recalled. Undo removes the post, the image it uploaded (unless another post uses it by then) and categories or tags the call created that nothing else uses. For a plain publish without these steps use wp_publish_and_promote. Requires publish_posts.', [
+			$tool( 'wp_publish_and_launch', 'Publish a post with its launch steps in one call: optional SiteVault backup first, featured image from a public URL, the post, category and tags, SEO title / description / focus keyword (written to the active SEO plugin: Yoast, Rank Math, AIOSEO, SEOPress, SiteSEO, SureRank or SEObolt), optional seo_automation steps, and a cache purge. status defaults to publish, so the post goes LIVE unless you pass status "draft". compose_mode defaults to strict: a failed step stops the run and the steps already done are taken back. The reply lists every step with its result. An IndexNow submission cannot be recalled. Undo removes the post, the image it uploaded (unless another post uses it by then) and categories or tags the call created that nothing else uses. For a plain publish without these steps use wp_publish_and_promote. Requires publish_posts.', [
 				'title'              => [ 'type' => 'string', 'description' => 'Post title.' ],
 				'content'            => [ 'type' => 'string', 'description' => 'Post body (HTML or blocks).' ],
 				'status'             => [ 'type' => 'string', 'enum' => [ 'publish', 'draft', 'pending', 'private', 'future' ], 'description' => 'Defaults to publish.' ],

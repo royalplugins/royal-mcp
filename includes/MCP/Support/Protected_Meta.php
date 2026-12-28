@@ -241,6 +241,9 @@ final class Protected_Meta {
 	 */
 	public static function has_spelling_clash( $key, $object_id, $type = 'post' ) {
 		global $wpdb;
+		if ( 'post' === $type && self::reads_as_other_spelling( (string) $key, \Royal_MCP\Integrations\BeBuilder_Store::OWN_KEYS ) ) {
+			return true;
+		}
 		$table  = 'term' === $type ? $wpdb->termmeta : $wpdb->postmeta;
 		$column = 'term' === $type ? 'term_id' : 'post_id';
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter -- the spellings as stored; the object cache keys them exactly
@@ -265,6 +268,35 @@ final class Protected_Meta {
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * Whether the database reads a post meta key as one of the given keys although it is spelled differently.
+	 *
+	 * @param string   $key   Meta key.
+	 * @param string[] $known Exact keys.
+	 * @return bool True also when the database can't answer for a key outside printable ASCII.
+	 */
+	private static function reads_as_other_spelling( $key, array $known ) {
+		global $wpdb;
+		if ( '' === $key || in_array( $key, $known, true ) ) {
+			return false;
+		}
+		// Within printable ASCII only letter case and trailing spaces are read as equal.
+		if ( 1 === preg_match( '/^[\x20-\x7E]+$/D', $key ) ) {
+			return in_array( strtolower( rtrim( $key, ' ' ) ), $known, true );
+		}
+		$collation = self::key_collation( 'post' );
+		if ( '' === $collation ) {
+			return true;
+		}
+		$charset  = substr( $collation, 0, (int) strpos( $collation, '_' ) );
+		$marks    = implode( ', ', array_fill( 0, count( $known ), '%s' ) );
+		$suppress = $wpdb->suppress_errors( true );
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter -- the collation name passed a strict pattern in key_collation(); placeholders built above
+		$answer = $wpdb->get_var( $wpdb->prepare( "SELECT CONVERT( %s USING {$charset} ) COLLATE {$collation} IN ( {$marks} )", array_merge( [ $key ], $known ) ) );
+		$wpdb->suppress_errors( $suppress );
+		return '0' !== (string) $answer;
 	}
 
 	/**

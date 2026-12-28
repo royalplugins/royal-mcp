@@ -61,6 +61,9 @@ function royal_mcp_uninstall_site() {
     delete_option('royal_mcp_rewrite_version');
     delete_option('royal_mcp_connection_doctor');
     delete_option('royal_mcp_agent_readiness');
+    delete_option('royal_mcp_suggestions_hidden');
+    // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- removes this plugin's own stored results
+    $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE '_transient_royal_mcp_suggestions_%' OR option_name LIKE '_transient_timeout_royal_mcp_suggestions_%'");
     delete_option('royal_mcp_db_upgrade_last_failed_at');
     delete_option('royal_mcp_tables_checked_at');
     delete_option('royal_mcp_wpmailsmtp_test_sends');
@@ -180,6 +183,10 @@ function royal_mcp_uninstall_site() {
     // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
     $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE 'royal\_mcp\_rt\_retry\_%'");
     delete_option( 'royal_mcp_rejected_cimd_clients' );
+    // A switch the owner never set holds no choice to keep.
+    if ( '' === get_option( 'royal_mcp_abilities_registration_enabled', null ) ) {
+        delete_option( 'royal_mcp_abilities_registration_enabled' );
+    }
     delete_option( 'royal_mcp_maintenance' );
     // The IndexNow key file written in the site root, when it still holds the key it was written for.
     $royal_mcp_key_file = (string) get_option( 'royal_mcp_indexnow_key_file', '' );

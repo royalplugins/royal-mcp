@@ -266,6 +266,8 @@ class Dashboard_Page {
 		Connection_Doctor::render_card();
 		\Royal_MCP\MCP\Support\Agent_Readiness::render_card();
 
+		\Royal_MCP\MCP\Support\Site_Suggestions::render_card();
+
 		// ---- needs attention
 		echo '<div class="royal-mcp-dash-card">';
 		echo '<h2>' . esc_html__( 'Needs your attention', 'royal-mcp' ) . '</h2>';
