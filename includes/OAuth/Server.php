@@ -354,16 +354,28 @@ class Server {
      * @return string[]
      */
     public static function mcp_resource_paths() {
-        $paths = apply_filters( 'royal_mcp_resource_paths', [
-            '/wp-json/royal-mcp/v1/mcp',      // canonical — what the Help page tells users to paste
-            '/wp-json/royal-mcp/v1',          // namespace-root alias
-            '/wp-json/royal-mcp/v1/messages', // legacy alias
-            '/mcp',                           // root alias (Cloudflare WebMCP bridge default)
-        ] );
+        $rest  = self::rest_namespace_path();
+        $known = [
+            $rest . '/mcp',      // canonical — what the Help page tells users to paste
+            $rest,               // namespace-root alias
+            $rest . '/messages', // legacy alias
+            '/mcp',              // root alias (Cloudflare WebMCP bridge default)
+        ];
+        // A site with its own REST prefix also answers for the standard addresses, so an app that
+        // holds one of them still finds its document.
+        if ( '/wp-json/royal-mcp/v1' !== $rest ) {
+            array_push( $known, '/wp-json/royal-mcp/v1/mcp', '/wp-json/royal-mcp/v1', '/wp-json/royal-mcp/v1/messages' );
+        }
+        $paths = apply_filters( 'royal_mcp_resource_paths', $known );
         return array_values( array_filter( array_map( static function ( $p ) {
             $p = '/' . trim( (string) $p, '/' );
             return '/' === $p ? '' : $p;
         }, (array) $paths ) ) );
+    }
+
+    /** Royal MCP's REST namespace as this site serves it: the site's REST prefix and the namespace. */
+    public static function rest_namespace_path() {
+        return \Royal_MCP_Plugin::namespace_issuer_path();
     }
 
     /**
@@ -458,7 +470,7 @@ class Server {
      */
     public static function default_resource_path() {
         $paths = self::mcp_resource_paths();
-        return isset( $paths[0] ) ? $paths[0] : '/wp-json/royal-mcp/v1/mcp';
+        return isset( $paths[0] ) ? $paths[0] : self::rest_namespace_path() . '/mcp';
     }
 
     /**
@@ -516,7 +528,7 @@ class Server {
         }
 
         $resolved = self::resolve_resource_path( $path );
-        return null !== $resolved ? $resolved : '/wp-json/royal-mcp/v1/mcp';
+        return null !== $resolved ? $resolved : self::rest_namespace_path() . '/mcp';
     }
 
     private function protected_resource_metadata() {
@@ -623,16 +635,16 @@ class Server {
             'registration_endpoint'                 => $base . '/' . $slug_for( $paths, 'register' ),
             'response_types_supported'              => [ 'code' ],
             'grant_types_supported'                 => [ 'authorization_code', 'refresh_token' ],
-            'token_endpoint_auth_methods_supported' => [ 'none', 'client_secret_post' ],
+            'token_endpoint_auth_methods_supported' => [ 'none', 'client_secret_post', 'client_secret_basic' ],
             'code_challenge_methods_supported'       => [ 'S256' ],
             'scopes_supported'                      => [ 'mcp:full' ],
             'service_documentation'                 => 'https://royalplugins.com/support/royal-mcp/',
             // Clients whose client_id is the URL of a JSON metadata document are
-            // treated as registered when the document validates. Filterable off
-            // via royal_mcp_cimd_enabled for site owners who want to lock to
-            // dynamic-registration only. Not advertised for a while after the
-            // site could not fetch such a document, so clients register instead.
-            'client_id_metadata_document_supported' => (bool) apply_filters( 'royal_mcp_cimd_enabled', true ) && ! Token_Store::cimd_fallback_active(),
+            // treated as registered when the document validates, unless the site
+            // owner switched that off (Token_Store::cimd_enabled()). Not advertised
+            // for a while after the site could not fetch such a document, so clients
+            // register instead.
+            'client_id_metadata_document_supported' => Token_Store::cimd_enabled() && ! Token_Store::cimd_fallback_active(),
             // Every /authorize response names its issuer in `iss`.
             'authorization_response_iss_parameter_supported' => true,
         ];
@@ -652,7 +664,7 @@ class Server {
             $metadata['token_endpoint']                             = $issuer . '/oauth/token';
             $metadata['registration_endpoint']                      = $issuer . '/oauth/register';
             $metadata['revocation_endpoint']                        = $issuer . '/oauth/revoke';
-            $metadata['revocation_endpoint_auth_methods_supported'] = [ 'none', 'client_secret_post' ];
+            $metadata['revocation_endpoint_auth_methods_supported'] = [ 'none', 'client_secret_post', 'client_secret_basic' ];
             return $metadata;
         }
 
@@ -662,7 +674,7 @@ class Server {
         $revoke_slug = isset( $paths['revoke'] ) ? ltrim( trim( (string) $paths['revoke'] ), '/' ) : '';
         if ( '' !== $revoke_slug && \Royal_MCP_Plugin::has_oauth_rewrite_rule( 'revoke' ) ) {
             $metadata['revocation_endpoint']                       = $base . '/' . $revoke_slug;
-            $metadata['revocation_endpoint_auth_methods_supported'] = [ 'none', 'client_secret_post' ];
+            $metadata['revocation_endpoint_auth_methods_supported'] = [ 'none', 'client_secret_post', 'client_secret_basic' ];
         }
 
         return $metadata;
@@ -928,6 +940,45 @@ class Server {
         return __( 'Unknown client_id. The application has not been registered.', 'royal-mcp' );
     }
 
+    /**
+     * Continue only for a signed-in user who may connect AI clients. A visitor who is not signed
+     * in goes to this site's login page and comes back to the same sign-in request; a user
+     * without the right gets a 403 page.
+     *
+     * @param array $return_params Query parameters of the request to come back to, not yet encoded.
+     */
+    private function require_connect_user( array $return_params ) {
+        if ( ! is_user_logged_in() ) {
+            $authorize_url = add_query_arg( array_map( 'rawurlencode', $return_params ), self::authorize_page_url() );
+            wp_safe_redirect( wp_login_url( $authorize_url ) );
+            exit;
+        }
+
+        // Only users the site owner allows may connect AI clients (Settings, default administrators).
+        if ( ! \Royal_MCP\MCP\Support\Route_Roles::connect_allowed() ) {
+            $this->log_event( 'connect_role_refused', 'Authorize request from a user who may not connect AI clients.', 403 );
+            wp_die( esc_html__( 'Your account is not allowed to connect AI clients to this site. Ask a site administrator.', 'royal-mcp' ), '', [ 'response' => 403 ] );
+        }
+    }
+
+    /**
+     * The client a sign-in request names, or null. For a client identified by a web address this
+     * reads its client information document, so callers check the user first. While such clients
+     * are switched off, one stored earlier is not accepted either; the site owner's own static
+     * client always is.
+     *
+     * @param string $client_id Client identifier from the request.
+     * @return array|null
+     */
+    private function resolve_authorize_client( $client_id ) {
+        Token_Store::resolve_cimd_client( $client_id );
+        $client = Token_Store::get_client( $client_id );
+        if ( $client && 'disabled' === Token_Store::cimd_failure_reason() && empty( $client['is_static'] ) ) {
+            return null;
+        }
+        return $client ? $client : null;
+    }
+
     /* ------------------------------------------------------------------
      *  GET /authorize  — Show consent screen
      * ----------------------------------------------------------------*/
@@ -962,13 +1013,32 @@ class Server {
             $this->log_event( 'resource_indicator', 'authorize resource=' . $resource_indicator, 200, 'success' );
         }
 
-        // Resolve URL-shaped client_ids against their metadata document before
-        // the standard lookup. Non-URL client_ids short-circuit to null so this
-        // is a no-op for the dynamic-registration path.
-        Token_Store::resolve_cimd_client( $client_id );
+        // The request as it is repeated after sign-in.
+        $return_params = [
+            'response_type'         => $response_type,
+            'client_id'             => $client_id,
+            'redirect_uri'          => $redirect_uri,
+            'code_challenge'        => $code_challenge,
+            'code_challenge_method' => $code_challenge_method,
+            'state'                 => $state,
+            'scope'                 => $scope,
+        ];
+        if ( null === $resource_indicator ) {
+            // Kept in the request, so it is refused after sign-in as well.
+            $asked                     = isset( $_GET['resource'] ) && is_string( $_GET['resource'] ) ? esc_url_raw( trim( wp_unslash( $_GET['resource'] ) ) ) : '';
+            $return_params['resource'] = '' !== $asked ? $asked : 'invalid';
+        } elseif ( '' !== $resource_indicator ) {
+            $return_params['resource'] = $resource_indicator;
+        }
+
+        // An application identified by a web address is looked up by reading that address,
+        // which the site does only for a signed-in user who may connect AI clients.
+        if ( Token_Store::is_cimd_client( $client_id ) && Token_Store::cimd_enabled() ) {
+            $this->require_connect_user( $return_params );
+        }
 
         // Validate client FIRST — never redirect to unvalidated redirect_uri (OAuth 2.1 §4.1.2.1).
-        $client = Token_Store::get_client( $client_id );
+        $client = $this->resolve_authorize_client( $client_id );
         if ( ! $client ) {
             $cimd_reason = Token_Store::cimd_failure_reason();
             $this->log_event( 'invalid_client', '' !== $cimd_reason ? 'Client metadata document not usable at /authorize: ' . $cimd_reason . '.' : 'Unknown client_id at /authorize.', 400 );
@@ -1024,34 +1094,8 @@ class Server {
             $this->authorize_error( $redirect_uri, $state, 'invalid_target', 'The requested resource is not served by this authorization server.' );
         }
 
-        // Ensure user is logged into WordPress.
-        if ( ! is_user_logged_in() ) {
-            // Build the full authorize URL with all params to come back after login.
-            $authorize_url = add_query_arg(
-                array_map(
-                    'rawurlencode',
-                    [
-                        'response_type'         => $response_type,
-                        'client_id'             => $client_id,
-                        'redirect_uri'          => $redirect_uri,
-                        'code_challenge'        => $code_challenge,
-                        'code_challenge_method' => $code_challenge_method,
-                        'state'                 => $state,
-                        'scope'                 => $scope,
-                    ] + ( '' !== $resource_indicator ? [ 'resource' => $resource_indicator ] : [] )
-                ),
-                self::authorize_page_url()
-            );
-
-            wp_safe_redirect( wp_login_url( $authorize_url ) );
-            exit;
-        }
-
-        // Only users the site owner allows may connect AI clients (Settings, default administrators).
-        if ( ! \Royal_MCP\MCP\Support\Route_Roles::connect_allowed() ) {
-            $this->log_event( 'connect_role_refused', 'Authorize request from a user who may not connect AI clients.', 403 );
-            wp_die( esc_html__( 'Your account is not allowed to connect AI clients to this site. Ask a site administrator.', 'royal-mcp' ), '', [ 'response' => 403 ] );
-        }
+        // Only a signed-in user who may connect AI clients sees the consent screen.
+        $this->require_connect_user( $return_params );
 
         // User is logged in — render consent screen.
         $current_user = wp_get_current_user();
@@ -1127,15 +1171,23 @@ class Server {
             $this->authorize_error( $redirect_uri, $state, 'access_denied', 'The user denied the authorization request.' );
         }
 
-        // Refresh CIMD metadata if the cached document has expired between
-        // /authorize GET and this POST. Idempotent for DCR client_ids.
-        Token_Store::resolve_cimd_client( $client_id );
+        // Must be logged in and allowed to connect AI clients; checked before the client is looked up.
+        if ( ! is_user_logged_in() ) {
+            $this->log_event( 'unauthorized', 'Authorize POST received without an authenticated WP user session.', 401 );
+            wp_die( esc_html__( 'Not authenticated.', 'royal-mcp' ), '', [ 'response' => 401 ] );
+        }
+        if ( ! \Royal_MCP\MCP\Support\Route_Roles::connect_allowed() ) {
+            $this->log_event( 'connect_role_refused', 'Authorize POST from a user who may not connect AI clients.', 403 );
+            wp_die( esc_html__( 'Your account is not allowed to connect AI clients to this site. Ask a site administrator.', 'royal-mcp' ), '', [ 'response' => 403 ] );
+        }
 
-        // Validate client still exists.
-        $client = Token_Store::get_client( $client_id );
+        // Validate client still exists. Its client information document is read
+        // again when the cached copy has expired since the consent screen.
+        $client = $this->resolve_authorize_client( $client_id );
         if ( ! $client ) {
             $this->log_event( 'invalid_client', 'Unknown client_id at /authorize (POST).', 400 );
-            wp_die( esc_html__( 'Unknown client.', 'royal-mcp' ), '', [ 'response' => 400 ] );
+            $message = 'disabled' === Token_Store::cimd_failure_reason() ? $this->unknown_client_message( $client_id, 'disabled' ) : __( 'Unknown client.', 'royal-mcp' );
+            wp_die( esc_html( $message ), '', [ 'response' => 400 ] );
         }
 
         // Second-line pending-approval check. The GET path already blocks
@@ -1150,16 +1202,6 @@ class Server {
         if ( empty( $redirect_uri ) || ! Token_Store::validate_redirect_uri( $redirect_uri, $client ) ) {
             $this->log_event( 'invalid_redirect_uri', 'Invalid or missing redirect_uri at /authorize (POST).', 400 );
             wp_die( esc_html__( 'Invalid redirect URI.', 'royal-mcp' ), '', [ 'response' => 400 ] );
-        }
-
-        // Must be logged in.
-        if ( ! is_user_logged_in() ) {
-            $this->log_event( 'unauthorized', 'Authorize POST received without an authenticated WP user session.', 401 );
-            wp_die( esc_html__( 'Not authenticated.', 'royal-mcp' ), '', [ 'response' => 401 ] );
-        }
-        if ( ! \Royal_MCP\MCP\Support\Route_Roles::connect_allowed() ) {
-            $this->log_event( 'connect_role_refused', 'Authorize POST from a user who may not connect AI clients.', 403 );
-            wp_die( esc_html__( 'Your account is not allowed to connect AI clients to this site. Ask a site administrator.', 'royal-mcp' ), '', [ 'response' => 403 ] );
         }
 
         if ( null === $resource_indicator ) {
@@ -1258,7 +1300,7 @@ class Server {
         // The issuance budgets are checked before a code or refresh token is used,
         // so a 429 never uses one up: one per client and user (so one user cannot
         // use up another's), and a larger one per client.
-        $limit_client = isset( $_POST['client_id'] ) && is_string( $_POST['client_id'] ) ? sanitize_text_field( wp_unslash( $_POST['client_id'] ) ) : '';
+        $limit_client = $this->request_client_id();
         $known_client = '' !== $limit_client && Token_Store::get_client( $limit_client );
         if ( $known_client ) {
             $grant_row = null;
@@ -1304,7 +1346,7 @@ class Server {
     private function token_authorization_code() {
         $code          = isset( $_POST['code'] ) ? sanitize_text_field( wp_unslash( $_POST['code'] ) ) : '';
         $redirect_uri  = isset( $_POST['redirect_uri'] ) && is_string( $_POST['redirect_uri'] ) ? Token_Store::sanitize_redirect_uri( wp_unslash( $_POST['redirect_uri'] ) ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitize_redirect_uri() is the sanitizer registration stores with
-        $client_id     = isset( $_POST['client_id'] ) ? sanitize_text_field( wp_unslash( $_POST['client_id'] ) ) : '';
+        $client_id     = $this->request_client_id();
         $code_verifier = isset( $_POST['code_verifier'] ) ? sanitize_text_field( wp_unslash( $_POST['code_verifier'] ) ) : '';
 
         if ( empty( $code ) || empty( $client_id ) || empty( $code_verifier ) || empty( $redirect_uri ) ) {
@@ -1395,7 +1437,7 @@ class Server {
      */
     private function token_refresh() {
         $refresh_token = isset( $_POST['refresh_token'] ) ? sanitize_text_field( wp_unslash( $_POST['refresh_token'] ) ) : '';
-        $client_id     = isset( $_POST['client_id'] ) ? sanitize_text_field( wp_unslash( $_POST['client_id'] ) ) : '';
+        $client_id     = $this->request_client_id();
 
         if ( empty( $refresh_token ) || empty( $client_id ) ) {
             $this->json_error( 'invalid_request', 'Missing required parameters: refresh_token, client_id.', 400 );
@@ -1499,7 +1541,7 @@ class Server {
         }
 
         $token     = isset( $_POST['token'] ) ? sanitize_text_field( wp_unslash( $_POST['token'] ) ) : '';
-        $client_id = isset( $_POST['client_id'] ) ? sanitize_text_field( wp_unslash( $_POST['client_id'] ) ) : '';
+        $client_id = $this->request_client_id();
 
         if ( '' === $token ) {
             $this->json_error( 'invalid_request', 'Missing required parameter: token.', 400 );
@@ -1516,7 +1558,7 @@ class Server {
             $owner  = $client ? null : Token_Store::token_client( $token );
             $orphan = null !== $owner && hash_equals( $owner, $client_id );
             if ( ! $orphan && ( ! $client || 'client_secret_post' === ( $client['token_endpoint_auth_method'] ?? 'none' ) ) ) {
-                $client_secret = isset( $_POST['client_secret'] ) ? sanitize_text_field( wp_unslash( $_POST['client_secret'] ) ) : '';
+                $client_secret = $this->presented_client_secret( $client_id );
                 $secret_result = $client ? $this->check_client_secret( $client, $client_secret ) : 'bad';
                 if ( 'blocked' === $secret_result ) {
                     $this->rate_limited( $this->secret_wait );
@@ -1595,7 +1637,9 @@ class Server {
                 'error'             => $error,
                 'error_description' => $description,
             ],
-            $status
+            $status,
+            // A client that authenticated with the Authorization header is told the scheme (RFC 6749 section 5.2).
+            401 === (int) $status && $this->basic_credentials()['sent'] ? [ 'WWW-Authenticate' => 'Basic realm="Royal MCP"' ] : []
         );
     }
 
@@ -1758,6 +1802,9 @@ class Server {
      * (client_id, grant_type, response_type). Never use for secrets.
      */
     private function log_pick_param( $key ) {
+        if ( 'client_id' === $key && in_array( $this->current_action, [ 'token', 'revoke' ], true ) ) {
+            return $this->request_client_id();
+        }
         // phpcs:disable WordPress.Security.NonceVerification.Missing,WordPress.Security.NonceVerification.Recommended -- OAuth endpoints are intentionally nonceless; logged values are public identifiers.
         if ( isset( $_POST[ $key ] ) ) {
             return sanitize_text_field( wp_unslash( $_POST[ $key ] ) );
@@ -1915,6 +1962,82 @@ class Server {
     /** Seconds to wait set by check_client_secret() when it answers 'blocked'. */
     private $secret_wait = 0;
 
+    /** The Authorization: Basic credentials of this request, once read. */
+    private $basic = null;
+
+    /**
+     * The client credentials in an Authorization: Basic header. The header is read the way the
+     * REST API reads it for the MCP endpoint, so the same server set-ups pass it on. Client id
+     * and secret are form-encoded in it (RFC 6749 section 2.3.1). A header without a readable
+     * client id and secret counts as none.
+     *
+     * @return array{sent: bool, id: string, secret: string} 'sent' is true for any Basic header.
+     */
+    private function basic_credentials() {
+        if ( null !== $this->basic ) {
+            return $this->basic;
+        }
+        $this->basic = [ 'sent' => false, 'id' => '', 'secret' => '' ];
+        $headers     = ( new \WP_REST_Server() )->get_headers( wp_unslash( $_SERVER ) );
+        $header      = isset( $headers['AUTHORIZATION'] ) && is_string( $headers['AUTHORIZATION'] ) ? trim( $headers['AUTHORIZATION'] ) : '';
+        if ( 1 !== preg_match( '/^Basic(?:\s+(.*))?$/is', $header, $m ) ) {
+            return $this->basic;
+        }
+        $this->basic['sent'] = true;
+        $encoded             = trim( (string) ( $m[1] ?? '' ) );
+        $pair                = '' !== $encoded && strlen( $encoded ) <= 8192 ? base64_decode( $encoded, true ) : false; // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- HTTP Basic credentials
+        if ( ! is_string( $pair ) || false === strpos( $pair, ':' ) ) {
+            return $this->basic;
+        }
+        list( $id, $secret ) = array_map( 'sanitize_text_field', array_map( 'urldecode', explode( ':', $pair, 2 ) ) );
+        if ( '' !== $id && '' !== $secret ) {
+            $this->basic['id']     = $id;
+            $this->basic['secret'] = $secret;
+        }
+        return $this->basic;
+    }
+
+    /**
+     * The client a token or revocation request names: client_id in the body, or else the one in
+     * its Authorization: Basic header when that is a registered client with a secret. Any other
+     * header, such as the one for a password-protected site, names no client.
+     *
+     * @return string
+     */
+    private function request_client_id() {
+        // phpcs:disable WordPress.Security.NonceVerification.Missing -- OAuth endpoints; clients cannot send WordPress nonces.
+        $posted = isset( $_POST['client_id'] ) ? sanitize_text_field( wp_unslash( $_POST['client_id'] ) ) : '';
+        // phpcs:enable WordPress.Security.NonceVerification.Missing
+        $id = '' === $posted ? $this->basic_credentials()['id'] : '';
+        if ( '' === $id ) {
+            return $posted;
+        }
+        $client = Token_Store::get_client( $id );
+        return $client && 'none' !== ( $client['token_endpoint_auth_method'] ?? 'none' ) ? $id : '';
+    }
+
+    /**
+     * The secret a client presents, from the request body or from its Authorization: Basic header.
+     * One in both places is refused. A header that names anyone else, such as the one for a
+     * password-protected site, is not this client's: only the body counts then.
+     *
+     * @param string $client_id The client the request names.
+     * @return string
+     */
+    private function presented_client_secret( $client_id ) {
+        // phpcs:disable WordPress.Security.NonceVerification.Missing -- OAuth endpoints; clients cannot send WordPress nonces.
+        $posted = isset( $_POST['client_secret'] ) && is_string( $_POST['client_secret'] ) ? sanitize_text_field( wp_unslash( $_POST['client_secret'] ) ) : '';
+        // phpcs:enable WordPress.Security.NonceVerification.Missing
+        $basic = $this->basic_credentials();
+        if ( '' === $basic['secret'] || ! hash_equals( (string) $client_id, $basic['id'] ) ) {
+            return $posted;
+        }
+        if ( '' !== $posted ) {
+            $this->json_error( 'invalid_request', 'Send the client secret once: in the request body or in the Authorization header, not in both.', 400 );
+        }
+        return $basic['secret'];
+    }
+
     /**
      * Authenticate a confidential client at the token endpoint. Callers reach this only
      * with a live code or refresh token of the client. Wrong secrets count against the
@@ -1923,16 +2046,13 @@ class Server {
      * @param array $client Client record.
      */
     private function authenticate_client( array $client ) {
-        // phpcs:disable WordPress.Security.NonceVerification.Missing -- OAuth token endpoint; clients cannot send WordPress nonces.
-        $client_secret = isset( $_POST['client_secret'] ) && is_string( $_POST['client_secret'] ) ? sanitize_text_field( wp_unslash( $_POST['client_secret'] ) ) : '';
-        $result        = $this->check_client_secret( $client, $client_secret );
+        $result = $this->check_client_secret( $client, $this->presented_client_secret( (string) ( $client['client_id'] ?? '' ) ) );
         if ( 'blocked' === $result ) {
             $this->rate_limited( $this->secret_wait );
         }
         if ( 'ok' !== $result ) {
             $this->json_error( 'invalid_client', 'Client authentication failed.', 401 );
         }
-        // phpcs:enable WordPress.Security.NonceVerification.Missing
     }
 
     /**

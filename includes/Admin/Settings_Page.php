@@ -319,6 +319,15 @@ class Settings_Page {
         $sanitized['allow_option_writes'] = isset($input['allow_option_writes']) ? (bool) $input['allow_option_writes'] : false;
         $sanitized['allow_theme_writes'] = isset($input['allow_theme_writes']) ? (bool) $input['allow_theme_writes'] : false;
         $sanitized['require_client_approval'] = isset($input['require_client_approval']) ? (bool) $input['require_client_approval'] : false;
+        // AI apps identified by a web address: on unless switched off. An unticked box is absent from
+        // the form; any other save without the value keeps the stored choice.
+        $royal_mcp_ckey = \Royal_MCP\OAuth\Token_Store::CIMD_SETTING;
+        $royal_mcp_cwas = \Royal_MCP\OAuth\Token_Store::cimd_setting();
+        $royal_mcp_cset = is_array( $input ) && array_key_exists( $royal_mcp_ckey, $input );
+        $sanitized[ $royal_mcp_ckey ] = $royal_mcp_cset ? ( is_scalar( $input[ $royal_mcp_ckey ] ) && (bool) $input[ $royal_mcp_ckey ] ) : ( $from_form ? false : $royal_mcp_cwas );
+        if ( $royal_mcp_cwas !== $sanitized[ $royal_mcp_ckey ] ) {
+            $this->log_toggle_change( 'settings:client_documents_enabled', $royal_mcp_cwas, $sanitized[ $royal_mcp_ckey ] );
+        }
         $prior_groups = isset( $settings[ \Royal_MCP\MCP\Support\Tool_Groups::SETTING ] ) && is_array( $settings[ \Royal_MCP\MCP\Support\Tool_Groups::SETTING ] ) ? $settings[ \Royal_MCP\MCP\Support\Tool_Groups::SETTING ] : null;
         $sanitized[ \Royal_MCP\MCP\Support\Tool_Groups::SETTING ] = \Royal_MCP\MCP\Support\Tool_Groups::sanitize( is_array( $input ) ? ( $input[ \Royal_MCP\MCP\Support\Tool_Groups::SETTING ] ?? null ) : null, $prior_groups, $from_form );
         // Royal MCP Pro keeps its own group switches in the same option; a save here leaves them as stored.

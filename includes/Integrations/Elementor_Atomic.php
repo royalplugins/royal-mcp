@@ -59,6 +59,9 @@ class Elementor_Atomic {
 		if ( ! is_string( $subject ) || '' === $subject || '' === $find ) {
 			return $subject;
 		}
+		if ( isset( $counter['size'] ) ) {
+			$counter['size']->replacing( $subject, $find, $replace, $case_insensitive );
+		}
 		$n = 0;
 		if ( $case_insensitive ) {
 			$out = preg_replace( '/' . preg_quote( $find, '/' ) . '/iu', str_replace( [ '\\', '$' ], [ '\\\\', '\\$' ], $replace ), $subject, -1, $n );

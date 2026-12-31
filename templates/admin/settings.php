@@ -156,6 +156,30 @@ $royal_mcp_view = isset( $royal_mcp_view ) && in_array( $royal_mcp_view, [ 'conn
                                 </p>
                             </td>
                         </tr>
+                        <tr>
+                            <th scope="row">
+                                <label for="client_documents_enabled"><?php esc_html_e('Let AI apps identify themselves by a web address', 'royal-mcp'); ?></label>
+                            </th>
+                            <td>
+                                <?php $royal_mcp_docs_setting = \Royal_MCP\OAuth\Token_Store::cimd_setting(); ?>
+                                <label class="switch">
+                                    <input type="checkbox"
+                                           name="royal_mcp_settings[client_documents_enabled]"
+                                           id="client_documents_enabled"
+                                           value="1"
+                                           <?php checked( $royal_mcp_docs_setting ); ?>>
+                                    <span class="slider"></span>
+                                </label>
+                                <p class="description">
+                                    <?php esc_html_e('Some AI apps give a web address instead of registering with this site. When someone who may connect AI apps signs in, the site reads that address to get the app\'s name and where to send them back. When off, the site never reads such an address: apps have to register first, and new sign-ins from apps that only give an address are refused. Apps already connected stay connected until their sign-in ends.', 'royal-mcp'); ?>
+                                </p>
+                                <?php if ( \Royal_MCP\OAuth\Token_Store::cimd_enabled() !== $royal_mcp_docs_setting ) : ?>
+                                <p class="description">
+                                    <strong><?php echo esc_html( $royal_mcp_docs_setting ? __( 'Code on this site (a plugin or theme) keeps this off, whatever is chosen here.', 'royal-mcp' ) : __( 'Code on this site (a plugin or theme) keeps this on, whatever is chosen here.', 'royal-mcp' ) ); ?></strong>
+                                </p>
+                                <?php endif; ?>
+                            </td>
+                        </tr>
                     </table>
 
                     <!-- Advanced (manual OAuth credentials) -->

@@ -25,6 +25,10 @@
     background: #fff;
     width: 100%;
     max-width: 780px;
+    /* The window minus the space above and below: the slides scroll, the header and footer bar stay in view. */
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100vh - 80px);
     border-radius: 12px;
     box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
     position: relative;
@@ -33,6 +37,7 @@
 }
 
 .rmcp-wn-header {
+    flex-shrink: 0;
     display: flex;
     align-items: center;
     gap: 14px;
@@ -83,7 +88,8 @@
 }
 
 .rmcp-wn-slides {
-    max-height: calc(100vh - 180px);
+    flex: 1 1 auto;
+    min-height: 0;
     overflow-y: auto;
     padding: 0;
 }
@@ -314,6 +320,7 @@
 
 /* Pro upsell footer */
 .rmcp-wn-upsell {
+    flex-shrink: 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -353,6 +360,13 @@
 .rmcp-wn-upsell-btn:focus {
     background: #B89020;
     color: #fff;
+}
+
+/* Very low windows: the whole box scrolls, so the slides keep their room. */
+@media (max-height: 480px) {
+    .rmcp-wn-modal {
+        max-height: none;
+    }
 }
 
 /* Chrome header trigger button */
@@ -2695,3 +2709,52 @@
 .rmcp-wn-load-row i { display: block; height: 22px; border-radius: 4px; background: #cfcac0; }
 .rmcp-wn-load-row.is-now i { background: #C9A227; }
 .rmcp-wn-load-row b { text-align: right; white-space: nowrap; }
+
+/* Slide: page layout with a swapped picture and headline */
+.rmcp-wn-layout { padding: 10px; border: 1px solid #ECE4CC; border-radius: 12px; background: #FAF8F5; }
+.rmcp-wn-layout-hero { position: relative; display: flex; align-items: center; justify-content: center; height: 76px; border-radius: 7px; background: linear-gradient(135deg, #F3E7BF 0%, #DDBB4E 100%); color: #7a5f0c; }
+.rmcp-wn-vis .rmcp-wn-layout-hero > svg { width: 30px; height: 30px; }
+.rmcp-wn-layout-hero span { position: absolute; right: 7px; bottom: 7px; display: flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 999px; background: #fff; color: #2C2C2C; font-size: 10.5px; font-weight: 700; }
+.rmcp-wn-vis .rmcp-wn-layout-hero span svg { width: 11px; height: 11px; }
+.rmcp-wn-layout-title { margin: 9px 0; padding: 7px 9px; border: 1.5px dashed #C9A227; border-radius: 7px; background: #fff; }
+.rmcp-wn-layout-title s { margin-right: 8px; color: #6b6b6b; }
+.rmcp-wn-layout-title b { font-size: 14px; }
+.rmcp-wn-layout-wraps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.rmcp-wn-layout-wraps i { height: 26px; border-radius: 5px; background: #ECE6D8; }
+.rmcp-wn-layout-foot { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 11px; font-weight: 700; color: #6b5a1e; }
+
+/* Slide: sign-in switch over two kinds of apps, dark */
+.rmcp-wn-signin { padding: 14px; border-radius: 12px; background: #2C2C2C; color: #fff; }
+.rmcp-wn-signin-switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid #4a4a4a; font-weight: 600; }
+.rmcp-wn-signin-switch .rmcp-wn-toggle { background: #6b6b6b; }
+.rmcp-wn-signin-app { display: grid; grid-template-columns: 24px 1fr; align-items: center; gap: 1px 10px; margin-top: 11px; }
+.rmcp-wn-signin-app i { grid-row: span 2; display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; }
+.rmcp-wn-signin-app span { font-size: 11.5px; color: #d6d6d6; }
+.rmcp-wn-signin-app b { font-size: 12px; }
+.rmcp-wn-signin-app.is-in i { background: #C9A227; color: #2C2C2C; }
+.rmcp-wn-signin-app.is-in b { color: #E3C65C; }
+.rmcp-wn-signin-app.is-out i { border: 1.5px solid #8a8a8a; color: #d6d6d6; }
+
+/* Slide: redirect loop and a protected address */
+.rmcp-wn-loopback-ring { position: relative; height: 130px; }
+.rmcp-wn-vis .rmcp-wn-loopback-ring > svg { width: 100%; height: 130px; }
+.rmcp-wn-loopback-ring .is-go { color: #C9A227; stroke: currentColor; }
+.rmcp-wn-loopback-ring .is-back { color: #b3472f; stroke: currentColor; }
+.rmcp-wn-loopback-ring span { position: absolute; top: 52px; left: 0; width: 44%; padding: 5px 0; border: 1px solid #d9cfae; border-radius: 6px; background: #FAF8F5; font-family: Consolas, Monaco, monospace; font-size: 12px; text-align: center; }
+.rmcp-wn-loopback-ring span + span { left: auto; right: 0; }
+.rmcp-wn-loopback-ring em { position: absolute; left: 50%; bottom: 5px; display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin-left: -12px; border-radius: 50%; background: #b3472f; color: #fff; }
+.rmcp-wn-loopback-row { display: flex; align-items: center; gap: 7px; padding: 7px 2px; border-top: 1px solid #eee7d6; }
+.rmcp-wn-loopback-row b { margin-left: auto; color: #7a5f0c; }
+.rmcp-wn-loopback-row.is-bad b { color: #b3472f; }
+
+/* Slide: dial past its limit */
+.rmcp-wn-dial { text-align: center; }
+.rmcp-wn-vis.rmcp-wn-dial svg { width: 200px; height: 112px; margin: 0 auto; }
+.rmcp-wn-dial .is-ok { color: #C9A227; stroke: currentColor; }
+.rmcp-wn-dial .is-over { color: #E3C3B8; stroke: currentColor; }
+.rmcp-wn-dial .is-needle { stroke: currentColor; }
+.rmcp-wn-dial .is-hub { fill: currentColor; stroke: none; }
+.rmcp-wn-dial-size { margin-top: 6px; font-size: 24px; font-weight: 800; line-height: 1.2; }
+.rmcp-wn-dial-limit { color: #6b6b6b; }
+.rmcp-wn-dial-foot { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.rmcp-wn-dial-foot span { padding: 3px 10px; border: 1px solid #d9cfae; border-radius: 999px; background: #FAF8F5; font-size: 11px; font-weight: 600; }

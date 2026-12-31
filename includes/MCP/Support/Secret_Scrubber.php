@@ -487,6 +487,9 @@ final class Secret_Scrubber {
 	/** @var string Nearest named block above the block being walked; decides whether a "pass" key holds a test result. */
 	private static $named_parent = '';
 
+	/** Names of a login half; their values are hidden in log text only (see scrub_log_text()). */
+	const LOG_LOGIN_NAMES = 'db_user|db_username|username|user_login|admin_user';
+
 	/** Digest length in hex for each algorithm name. */
 	const DIGEST_LENGTHS = [ 'md5' => 32, 'sha1' => 40, 'sha224' => 56, 'sha256' => 64, 'sha384' => 96, 'sha512' => 128 ];
 
@@ -2176,10 +2179,13 @@ final class Secret_Scrubber {
 			},
 		];
 
-		// Quoted pairs: "name": "value", 'name' => 'value' (JSON, PHP arrays, JS objects).
+		// Quoted pairs: "name": "value", 'name' => 'value' (JSON, PHP arrays, JS objects). In strict mode also
+		// straight after "[" (['name' => 'value']). A private property in a var_dump, ["name":"Class":private],
+		// names its class there, not a value.
+		$open = $strict ? '' : '(?<!\[)';
 		foreach ( [ '"', "'" ] as $q ) {
 			$steps[] = [
-				'/(?<!\[)(["\'])([^"\'\r\n]{1,128})\1([ \t]*(?:=>|:)[ \t]*)' . $q . '([^' . $q . '\\\\\r\n]*+(?:\\\\.[^' . $q . '\\\\\r\n]*+)*+)' . $q . '/',
+				'/' . $open . '(["\'])([^"\'\r\n]{1,128})\1([ \t]*(?:=>|:)[ \t]*)' . $q . '([^' . $q . '\\\\\r\n]*+(?:\\\\.[^' . $q . '\\\\\r\n]*+)*+)' . $q . '(?!:private\])/',
 				static function ( $x ) use ( $m, $q ) {
 					return self::pair_value_is_secret( $x[2], stripslashes( $x[4] ) ) ? $x[1] . $x[2] . $x[1] . $x[3] . $q . $m . $q : $x[0];
 				},
@@ -2337,6 +2343,235 @@ final class Secret_Scrubber {
 			}
 		}
 		return self::release_test_results( $s, $held );
+	}
+
+	/**
+	 * Replace credentials in debug log lines. Log text is mostly dumps and request data rather than
+	 * prose, so on top of the strict text checks it hides login names, whole cookie headers, header
+	 * credentials of any length and the full value of a pair where strict mode stops at a separator.
+	 * Line breaks are kept, so the result has as many lines as the input.
+	 *
+	 * @param string $s One or more log lines.
+	 */
+	public static function scrub_log_text( $s ) {
+		if ( ! is_string( $s ) || '' === $s ) {
+			return $s;
+		}
+		$s = self::run_log_steps( self::log_header_steps(), $s );
+		if ( null === $s ) {
+			return self::MARKER;
+		}
+		$s = self::run_log_steps( self::log_pair_steps(), self::scrub_text( $s, 'strict' ) );
+		return null === $s ? self::MARKER : $s;
+	}
+
+	/** Apply steps (pattern, replacement, with offsets) to text; null when a pattern fails to run. */
+	private static function run_log_steps( array $steps, $s ) {
+		foreach ( $steps as $step ) {
+			$s = self::rx( $step[0], $step[1], $s, ! empty( $step[2] ) );
+			if ( null === $s ) {
+				return null;
+			}
+		}
+		return $s;
+	}
+
+	/**
+	 * Log steps for stack traces, encoded pairs, and credential and cookie headers. They run before the
+	 * strict checks, which would hide the scheme word instead of a short credential.
+	 */
+	private static function log_header_steps() {
+		$m    = self::MARKER;
+		$pair = static function ( $x ) use ( $m ) {
+			// Of a name with keys in brackets, "user[pass]" in its encoded form, any part counts.
+			foreach ( preg_split( '/%(?:25)*5[bd]/i', $x['name'], -1, PREG_SPLIT_NO_EMPTY ) as $name ) {
+				if ( self::log_pair_is_secret( $name, $x['value'] ) ) {
+					return $x['before'] . $m;
+				}
+			}
+			return $x[0];
+		};
+		return [
+			// A stack trace frame, "#1 /path/file.php(12): call('text', 5)": every text argument that is not empty, whatever the call.
+			[
+				'/(?<![\w#&])(#\d+ (?:(?:(?!#\d+ )[^\r\n])*?\(\d+\)|\[internal function\]): )([^\r\n]+)/',
+				static function ( $x ) use ( $m ) {
+					// A text ends at a quote that another argument or the end of the call follows; one that never ends goes to the line end.
+					$end  = '(?=, (?:\'|-?\d|\.\.\.|[A-Za-z_\\\\][\w\\\\]*(?:\(|::|: |[,)]| id #))|\)(?:\s|\\\\|"|$))';
+					$args = preg_replace(
+						'/(?<=[(, ])\'(?:\'' . $end . '(*SKIP)(*FAIL)|.*?\'' . $end . '|.*$)/',
+						"'" . $m . "'",
+						$x[2]
+					);
+					return $x[1] . ( null === $args ? $m : $args );
+				},
+			],
+			// A pair of a URL-encoded body: name%3Dvalue%26name%3Dvalue. Looked for word by word, in words with an encoded equals sign.
+			[
+				'/[^\s"\'<>&,;]++/',
+				static function ( $x ) use ( $m, $pair ) {
+					if ( false === stripos( $x[0], '3d' ) || false === strpos( $x[0], '%' ) ) {
+						return $x[0];
+					}
+					$word = preg_replace_callback(
+						'/(?:(?<![\w\-.])|(?=%))(?<before>(?:%(?:25){0,4}[0-9a-f]{2}){0,8}(?<name>[a-z_][\w\-.]{0,99}(?:%(?:25)*5b[\w\-]*%(?:25)*5d){0,8})%(?:25)*3d)(?<value>(?:(?!%(?:25)*26)[^\s"\'<>&,;])+)/i',
+						$pair,
+						$x[0]
+					);
+					return null === $word ? $m : $word;
+				},
+			],
+			// A pair of JSON held in a JSON text: \"name\":\"value\".
+			[
+				'/(?<before>(?<q>\\\\+")(?<name>[^"\\\\\r\n]{1,128})\k<q>[ \t]*:[ \t]*\k<q>)(?<value>(?:(?!(?<!\\\\)\k<q>)[^\r\n])+)/',
+				$pair,
+			],
+			// A name at the end of a line and its value alone on the next one.
+			[
+				'/(?<before>(?<![\w\-])(?<name>[a-z_][\w\-.]{0,127})["\']?[ \t]*(?:=>?|:)[ \t]*\r?\n[ \t]*(?<quote>["\']?))(?<value>(?(?=(?<=["\']))[^"\'\r\n]+|[^\s"\'\[\]{}()#<>]+(?=[ \t]*[,;]?[ \t]*(?:\r|\n|\z))))/i',
+				$pair,
+			],
+			// A credential of any length after its scheme; "Basic auth failed" is a sentence.
+			[
+				'/\b(authorization["\']?[ \t]*[:=][ \t]*["\']?(?:Bearer|Basic|Token|Digest|Bot|ApiKey)[ \t]+)(?![a-z]+[ \t]+[a-z])[^\s"\',;]+/i',
+				'$1' . self::MARKER,
+			],
+			[
+				'/(cookie[ \t]*:[ \t]*)([^\r\n]+)/i',
+				static function ( $x ) {
+					return $x[1] . self::hide_cookie_values( $x[2] );
+				},
+			],
+		];
+	}
+
+	/** Log steps for name and value pairs and long values. They run on text the strict checks have been through. */
+	private static function log_pair_steps() {
+		$m     = self::MARKER;
+		$login = '(?:' . self::LOG_LOGIN_NAMES . ')';
+		// An unquoted value: up to a space, quote, comma, semicolon or closing bracket, or an "&" that starts the next pair.
+		$bare = '(?:[^\s"\';,)&]|&(?![A-Za-z_][\w\-.]*(?:\[[\w\-]*\])*=))+';
+		// What makes a colon part of a PHP static call (Password::hash()) and not a separator.
+		$call = ':[A-Za-z_]\w*(?:\(|\s|$)';
+		$quoted = static function ( $x ) use ( $m ) {
+			return self::log_pair_is_secret( $x[3], $x[5] ) ? $x[1] . $x[4] . $m . $x[4] : $x[0];
+		};
+		return [
+			// Login names: define( 'NAME', 'value' ) and 'NAME' => 'value'.
+			[
+				'/(define[ \t]*\([ \t]*(["\'])' . $login . '\2[ \t]*,[ \t]*|(["\'])' . $login . '\3[ \t]*=>[ \t]*)(["\'])((?:(?!\4)[^\\\\\r\n]|\\\\.)++)\4/i',
+				'$1$4' . $m . '$4',
+			],
+			// Login names: name=value, name: value, name => value, with or without quotes.
+			[
+				'/(?<![A-Za-z_])(' . $login . '[ \t]*(?:={1,3}+>?|:(?!' . $call . '))[ \t]*)(?:(["\'])(?:(?!\2)[^\\\\\r\n]|\\\\.|\2\2)++\2|' . $bare . ')/i',
+				static function ( $x ) use ( $m ) {
+					$quote = isset( $x[2] ) ? $x[2] : '';
+					return $x[1] . $quote . $m . $quote;
+				},
+			],
+			// Quoted names: define( 'NAME', 'value' ), 'NAME' => 'value', $_ENV['NAME'] = 'value', $cfg['a']['NAME'] = 'value'.
+			[ '/(define[ \t]*\([ \t]*(["\'])([^"\'\r\n]{1,128})\2[ \t]*,[ \t]*)(["\'])((?:(?!\4)[^\\\\\r\n]|\\\\.)*+)\4/i', $quoted ],
+			[ '/((["\'])([^"\'\r\n]{1,128})\2[ \t]*=>[ \t]*)(["\'])((?:(?!\4)[^\\\\\r\n]|\\\\.)*+)\4/', $quoted ],
+			[ '/(\[[ \t]*(["\'])([^"\'\r\n]{1,128})\2[ \t]*\][ \t]*=[ \t]*)(["\'])((?:(?!\4)[^\\\\\r\n]|\\\\.)*+)\4/', $quoted ],
+			// putenv( 'NAME=value' ).
+			[
+				'/(putenv[ \t]*\([ \t]*(["\'])([A-Za-z_][A-Za-z0-9_]{0,127})=)((?:(?!\2)[^\r\n])+)(?=\2)/i',
+				static function ( $x ) use ( $m ) {
+					return self::log_pair_is_secret( $x[3], $x[4] ) ? $x[1] . $m : $x[0];
+				},
+			],
+			// print_r: [name] => value, up to the next element or the line end. After an opening bracket on
+			// the same line ("Array ( [name] => value ) in file.php") the value ends at the closing one.
+			[
+				'/(\[([^\]\r\n:]{1,128})(?::[^\]\r\n]{1,128})?\][ \t]*=>[ \t]*)(?!Array\b|[A-Za-z_\\\\]+ Object\b)([^\r\n]+?)(?=[ \t]*\[[^\[\]\r\n]{1,128}\][ \t]*=>|\r|\n|$)/',
+				static function ( $x, $subject ) use ( $m ) {
+					$value = $x[3][0];
+					$after = '';
+					if ( false !== strpos( self::line_at( $subject, $x[0][1] )[0], '(' ) && preg_match( '/[ \t]+\).*$|\)(?:\s.*)?$/', $value, $close, PREG_OFFSET_CAPTURE ) ) {
+						$after = $close[0][0];
+						$value = substr( $value, 0, $close[0][1] );
+					}
+					return self::log_pair_is_secret( trim( $x[2][0], "'\" " ), $value ) ? $x[1][0] . $m . $after : $x[0][0];
+				},
+				true,
+			],
+			// Password and token pairs whose value holds a separator, or whose name follows a dash, a dot or a digit (--password=x).
+			[
+				'/(?<![A-Za-z_])((?:db_|user_)?pass(?:word|wd)?|pwd|api[_\-]?key|access[_\-]?token|refresh[_\-]?token|client[_\-]?secret|token|secret|bearer)([ \t]*(?:={1,3}+>?|:(?!' . $call . '))[ \t]*["\']?)(' . $bare . ')/i',
+				static function ( $x, $subject ) use ( $m ) {
+					$value = $x[3][0];
+					$sep   = trim( $x[2][0], " \t\"'" );
+					$prev  = $x[0][1] > 0 ? $subject[ $x[0][1] - 1 ] : ' ';
+					if ( $m === $value || ( strlen( $sep ) > 1 && preg_match( '/^(?:null|true|false|0|1)$/i', $value ) ) ) {
+						return $x[0][0];
+					}
+					// Test outcomes ("PASS: 101 102") were judged by the strict checks.
+					if ( 1 === strlen( $sep ) && 0 === strcasecmp( 'pass', $x[1][0] ) && preg_match( '/^#?\d+(?:\/\d+)?$/', $value ) && ! preg_match( '/[\w.@\/\-?&#]/', $prev ) ) {
+						return $x[0][0];
+					}
+					if ( self::is_prose_word_value( $value, $subject, $x[0][1] + strlen( $x[0][0] ) ) ) {
+						return $x[0][0];
+					}
+					return $x[1][0] . $x[2][0] . $m;
+				},
+				true,
+			],
+			// The user and the password of a URL. Digits after a host name are a port ("example.test:8080/path").
+			[ '#(\b[a-z][a-z0-9+.\-]{1,15}://)(?!(?:localhost|[^:@/\s"\'<>,]+\.[^:@/\s"\'<>,]+):\d+(?:[/"\'?\#,]|$))[^:@/\s"\'<>,]*:[^@\s]+@(?:[^@/\s]+@)*#i', '$1' . $m . ':' . $m . '@' ],
+			// Long generated values anywhere, inside paths and file names too.
+			[
+				'/[A-Za-z0-9_\-]{40,}/',
+				static function ( $x ) use ( $m ) {
+					return self::is_secret_value( $x[0] ) ? $m : $x[0];
+				},
+			],
+		];
+	}
+
+	/** The cookies after a cookie header hidden: every value in the "a=1; b=2" list, then long values on the rest of the line. */
+	private static function hide_cookie_values( $cookies ) {
+		$m = self::MARKER;
+		// A check that fails to run hides the whole line.
+		if ( 1 !== preg_match( '/^(?:[^\s;]++;[ \t]*+)*+[^\s;]*+/', $cookies, $found ) ) {
+			return $m;
+		}
+		$list = $found[0];
+		$rest = (string) substr( $cookies, strlen( $list ) );
+		$list = preg_replace_callback(
+			'/([^\s=;"\']+=)(["\']?)([^\s;"\']+)/',
+			static function ( $x ) use ( $m ) {
+				$attribute = strlen( $x[3] ) < 8 && preg_match( '/^(?:path|domain|expires|max-age|samesite|version)=$/i', $x[1] );
+				return $attribute ? $x[0] : $x[1] . $x[2] . $m;
+			},
+			$list
+		);
+		$rest = preg_replace( '/([A-Za-z0-9_\-.]+[ \t]*=[ \t]*)[A-Za-z0-9._\-+\/=%]{8,}/', '$1' . $m, $rest );
+		return null === $list || null === $rest ? $m : $list . $rest;
+	}
+
+	/**
+	 * Whether a pair in a log dump is hidden: a credential name, or any other name with a credential
+	 * word in it ("reset_token", "password_hint"), unless the value is a flag or a count.
+	 *
+	 * @param string $name  Name.
+	 * @param string $value Value.
+	 */
+	private static function log_pair_is_secret( $name, $value ) {
+		$value = trim( (string) $value );
+		if ( '' === $value || self::MARKER === $value ) {
+			return false;
+		}
+		// A value hidden only in part under a credential name is hidden whole.
+		if ( self::pair_value_is_secret( $name, $value ) || ( 0 === strpos( $value, self::MARKER ) && self::is_secret_name( $name ) ) ) {
+			return true;
+		}
+		$name = self::normalize_name( $name );
+		if ( self::is_slot_key_name( $name ) || self::is_public_key_name( $name ) || preg_match( '/^(?:0|1|true|false|yes|no|on|off|null)$/i', $value )
+			|| ( is_numeric( $value ) && self::is_numeric_field_name( $name ) ) ) {
+			return false;
+		}
+		return 0 !== preg_match( '/passw|pwd|secret|token|salt|bearer|(?:^|_)(?:pass|keys?|auth)(?:_|$)/', $name );
 	}
 
 	/** Webhook endpoints whose path is the credential. */

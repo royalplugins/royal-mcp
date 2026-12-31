@@ -58,12 +58,12 @@ class Redirection {
 					'type'       => 'object',
 					'properties' => array(
 						'source_url'  => array( 'type' => 'string', 'description' => 'Source path (e.g. /old-page/) or full URL' ),
-						'target_url'  => array( 'type' => 'string', 'description' => 'Destination path or full URL' ),
+						'target_url'  => array( 'type' => 'string', 'description' => 'Destination path or full URL. An address that leads back to source_url is refused, also as ?p=, ?page_id= or ?attachment_id=.' ),
 						'status_code' => array( 'type' => 'integer', 'enum' => array( 301, 302, 307 ), 'description' => 'HTTP status code (301 permanent, 302 temp, 307 preserved-method)' ),
 						'group_id'    => array( 'type' => 'integer', 'description' => 'Group to file this redirect under. Defaults to the first enabled Redirection group; the reply says which.' ),
-						'regex'       => array( 'type' => 'boolean', 'description' => 'Treat source_url as a regex pattern. Default false. Regex sources are limited to 250 characters, may not nest repeats such as (a+)+, and may not name wp-admin, wp-login, xmlrpc, wp-json or wp-cron.' ),
+						'regex'       => array( 'type' => 'boolean', 'description' => 'Treat source_url as a regex pattern. Default false. Regex sources are limited to 250 characters, may not nest repeats such as (a+)+, and may not name wp-admin, wp-login, xmlrpc, wp-json, wp-cron or .well-known, or match an address AI apps connect through.' ),
 						'title'       => array( 'type' => 'string', 'description' => 'Optional human-readable title for admin display.' ),
-						'allow_protected_source' => array( 'type' => 'boolean', 'description' => 'Allow a source that matches the home page, wp-login.php, wp-admin, the REST API, xmlrpc.php or wp-cron.php. Redirecting those can lock everyone out of the site. Only counts together with confirm_protected_source: true. Default false.' ),
+						'allow_protected_source' => array( 'type' => 'boolean', 'description' => 'Allow a source that matches the home page, wp-login.php, wp-admin, the REST API, xmlrpc.php, wp-cron.php, /.well-known/ or an address AI apps connect through (/mcp, /authorize, /token, /register, /revoke). Redirecting those can lock everyone out of the site or break the connection of AI apps. Only counts together with confirm_protected_source: true. Default false.' ),
 						'confirm_protected_source' => array( 'type' => 'boolean', 'description' => 'Second switch for allow_protected_source; both must be true. Default false.' ),
 						'allow_external_destination' => array( 'type' => 'boolean', 'description' => 'Allow a target on another site (a full URL with another host). Default false.' ),
 						'confirm'     => array( 'type' => 'boolean', 'description' => 'Required as true for a regex source that can match more than one address (anything but ^/one/literal/path$), after the user agreed to the pattern.' ),
@@ -79,10 +79,10 @@ class Redirection {
 					'type'       => 'object',
 					'properties' => array(
 						'id'          => array( 'type' => 'integer', 'description' => 'Redirect ID (use redirection_list_redirects to discover)' ),
-						'target_url'  => array( 'type' => 'string', 'description' => 'New destination path or full URL' ),
+						'target_url'  => array( 'type' => 'string', 'description' => 'New destination path or full URL. An address that leads back to the source is refused, also as ?p=, ?page_id= or ?attachment_id=.' ),
 						'status_code' => array( 'type' => 'integer', 'enum' => array( 301, 302, 307 ) ),
 						'enabled'     => array( 'type' => 'boolean', 'description' => 'Enable (true) or disable (false) the redirect' ),
-						'allow_protected_source' => array( 'type' => 'boolean', 'description' => 'Allow a source that matches the home page, wp-login.php, wp-admin, the REST API, xmlrpc.php or wp-cron.php. Redirecting those can lock everyone out of the site. Only counts together with confirm_protected_source: true. Default false.' ),
+						'allow_protected_source' => array( 'type' => 'boolean', 'description' => 'Allow a source that matches the home page, wp-login.php, wp-admin, the REST API, xmlrpc.php, wp-cron.php, /.well-known/ or an address AI apps connect through (/mcp, /authorize, /token, /register, /revoke). Redirecting those can lock everyone out of the site or break the connection of AI apps. Only counts together with confirm_protected_source: true. Default false.' ),
 						'confirm_protected_source' => array( 'type' => 'boolean', 'description' => 'Second switch for allow_protected_source; both must be true. Default false.' ),
 						'allow_external_destination' => array( 'type' => 'boolean', 'description' => 'Allow a target on another site (a full URL with another host). Default false.' ),
 						'confirm'     => array( 'type' => 'boolean', 'description' => 'Required as true for a regex source that can match more than one address (anything but ^/one/literal/path$), after the user agreed to the pattern.' ),
@@ -198,43 +198,79 @@ class Redirection {
 		return $clean;
 	}
 
+	/** A path as two redirect addresses are compared: decoded, lower-case, without query or trailing slash. */
+	private static function compared_path( $path ) {
+		// The query is left out: with Redirection's "ignore query" matching the same path still loops.
+		$path = strtolower( rawurldecode( (string) strtok( (string) $path, '?#' ) ) );
+		$path = '/' . ltrim( (string) preg_replace( '#/+#', '/', $path ), '/' );
+		$path = rtrim( $path, '/' );
+		return '' === $path ? '/' : $path;
+	}
+
 	/**
-	 * Refuse a plain redirect whose destination is its own source on this site: visitors
-	 * would loop. Paths are compared decoded, lower-case, without query or trailing slash.
+	 * The addresses on this site a visitor passes when sent to a target: the target itself, then
+	 * wherever WordPress sends that request on (the permalink behind ?p=, ?page_id= or
+	 * ?attachment_id=, a renamed post, the tidy form of a path).
+	 *
+	 * @param string $target Destination as stored.
+	 * @return string[] Path and query of each; empty when the target is on another site.
+	 */
+	public static function addresses_reached( $target ) {
+		global $wp_rewrite;
+		$t = trim( (string) $target );
+		if ( '' === $t || self::target_is_external( $t ) ) {
+			return array();
+		}
+		$t = explode( '#', $t, 2 )[0];
+		if ( '/' !== substr( $t, 0, 1 ) ) {
+			$t = (string) preg_replace( '#^[a-z][a-z0-9+.-]*://[^/?]*#i', '', $t );
+			$t = '/' === substr( $t, 0, 1 ) ? $t : '/' . $t;
+		}
+		$out = array( $t );
+		if ( 1 === preg_match( '/\$\{?\d/', $t ) ) {
+			return $out; // Part of the address is only known per request.
+		}
+		$at   = Redirects301::request_key( $t );
+		$seen = array( $at => true );
+		for ( $hop = 0; $hop < 5; $hop++ ) {
+			$at = Redirects301::request_key( Redirects301::wordpress_sends_to( $at ) );
+			if ( '' === $at || isset( $seen[ $at ] ) ) {
+				break;
+			}
+			$seen[ $at ] = true;
+			$out[]       = false === strpos( $at, '?' ) && $wp_rewrite->use_trailing_slashes ? $at . '/' : $at;
+		}
+		return $out;
+	}
+
+	/**
+	 * Refuse a redirect whose destination leads back to its own source on this site: visitors
+	 * would loop. Paths are compared decoded, lower-case, without query or trailing slash; a
+	 * regex source is matched against each address the visitor would reach.
 	 *
 	 * @param string $source   Source as stored.
 	 * @param bool   $is_regex Whether the source is a regex.
 	 * @param string $target   Destination as stored.
 	 */
 	public static function refuse_self_target( $source, $is_regex, $target ) {
-		if ( $is_regex ) {
-			return;
-		}
-		$normal = static function ( $path ) {
-			// The query is left out: with Redirection's "ignore query" matching the same path still loops.
-			$path = strtolower( rawurldecode( (string) strtok( (string) $path, '?#' ) ) );
-			$path = '/' . ltrim( (string) preg_replace( '#/+#', '/', $path ), '/' );
-			$path = rtrim( $path, '/' );
-			return '' === $path ? '/' : $path;
-		};
-		$t = trim( (string) $target );
-		if ( '' === $t || ( 0 === strpos( $t, '//' ) ) ) {
-			return;
-		}
-		if ( '/' !== $t[0] ) {
-			$host = strtolower( (string) wp_parse_url( $t, PHP_URL_HOST ) );
-			$home = strtolower( (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST ) );
-			if ( '' === $host || ! ( $host === $home || 'www.' . $host === $home || 'www.' . $home === $host ) ) {
-				return;
-			}
-			$t = (string) wp_parse_url( $t, PHP_URL_PATH );
-		}
 		$s = trim( (string) $source );
-		if ( '/' !== substr( $s, 0, 1 ) && '' !== (string) wp_parse_url( $s, PHP_URL_HOST ) ) {
+		if ( ! $is_regex && '/' !== substr( $s, 0, 1 ) && '' !== (string) wp_parse_url( $s, PHP_URL_HOST ) ) {
 			$s = (string) wp_parse_url( $s, PHP_URL_PATH );
 		}
-		if ( $normal( $s ) === $normal( $t ) ) {
-			throw new \Exception( 'target_url is the same address as source_url, so visitors would loop. Nothing was changed.' );
+		foreach ( self::addresses_reached( $target ) as $n => $address ) {
+			if ( $is_regex ) {
+				// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- an invalid pattern is refused by validate_regex_source()
+				$loops = 1 === @preg_match( '@' . str_replace( '@', '\\@', rawurldecode( $s ) ) . '@', $address );
+			} else {
+				$loops = self::compared_path( $s ) === self::compared_path( $address );
+			}
+			if ( ! $loops ) {
+				continue;
+			}
+			if ( $n > 0 ) {
+				throw new \Exception( sprintf( 'target_url leads back to source_url: WordPress sends visitors from it to %s, so they would loop. Nothing was changed.', esc_html( $address ) ) );
+			}
+			throw new \Exception( $is_regex ? 'target_url is an address this regex source matches, so visitors would loop. Nothing was changed.' : 'target_url is the same address as source_url, so visitors would loop. Nothing was changed.' );
 		}
 	}
 
@@ -247,7 +283,7 @@ class Redirection {
 		}
 
 		$is_regex = self::flag( $args, 'regex' );
-		$source   = self::as_stored_source( sanitize_text_field( $args['source_url'] ), $is_regex );
+		$source   = self::as_stored_source( self::source_text( $args['source_url'] ), $is_regex );
 		if ( '' === $source ) {
 			throw new \Exception( 'source_url is empty once characters that cannot be kept are removed.' );
 		}
@@ -409,6 +445,9 @@ class Redirection {
 		// A redirect that will be live after this call is checked like a new one.
 		if ( $will_be_on && ( ! empty( $changes ) || ( true === $enable && ! $is_enabled ) ) ) {
 			self::refuse_protected_source( $details['url'], ! empty( $details['regex'] ), $args );
+			if ( empty( $changes ) && 'url' === $details['match_type'] && 'url' === $details['action_type'] && isset( $details['action_data']['url'] ) && is_string( $details['action_data']['url'] ) ) {
+				self::refuse_self_target( $details['url'], ! empty( $details['regex'] ), $details['action_data']['url'] );
+			}
 		}
 
 		$would = array();
@@ -795,7 +834,7 @@ class Redirection {
 
 	/** Every probe under every base path, plus trailing-slash, query-string, no-leading-slash and upper-case variants. */
 	private static function regex_probes() {
-		$relative = self::REGEX_PROBES;
+		$relative = array_merge( self::REGEX_PROBES, self::connection_probes() );
 		$host     = (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST );
 		foreach ( array( admin_url( '/' ), 'http://' . $host . '/wp-admin/', 'https://' . $host . '/wp-admin/' ) as $back ) {
 			$relative[] = 'wp-login.php?redirect_to=' . $back . '&reauth=1';
@@ -815,6 +854,88 @@ class Redirection {
 			}
 		}
 		return array_values( array_unique( $out ) );
+	}
+
+	/** Addresses AI apps use to sign in to this site and reach its tools, relative to each base path. */
+	private static function connection_paths() {
+		$paths = array( 'mcp', 'mcp/server-card', 'authorize', 'token', 'register', 'revoke' );
+		if ( class_exists( '\Royal_MCP_Plugin' ) && method_exists( '\Royal_MCP_Plugin', 'get_oauth_rewrite_paths' ) ) {
+			$paths = array_merge( $paths, array_values( (array) \Royal_MCP_Plugin::get_oauth_rewrite_paths() ) );
+			if ( method_exists( '\Royal_MCP_Plugin', 'namespace_authorize_slug' ) ) {
+				$paths[] = \Royal_MCP_Plugin::namespace_authorize_slug();
+			}
+		}
+		if ( method_exists( '\Royal_MCP\OAuth\Server', 'mcp_resource_paths' ) ) {
+			$paths = array_merge( $paths, \Royal_MCP\OAuth\Server::mcp_resource_paths() );
+		}
+		$out = array();
+		foreach ( $paths as $path ) {
+			$path = is_scalar( $path ) ? strtolower( trim( trim( (string) $path ), '/' ) ) : '';
+			if ( '' !== $path ) {
+				$out[ $path ] = $path;
+			}
+		}
+		return array_values( $out );
+	}
+
+	/** The REST API's path as this site has it, lower-case and without slashes around it. */
+	private static function rest_prefix() {
+		return strtolower( trim( (string) rest_get_url_prefix(), '/' ) );
+	}
+
+	/** Requests of the REST API and of AI apps a regex source is tested against, next to REGEX_PROBES. */
+	private static function connection_probes() {
+		$out  = self::connection_paths();
+		$rest = self::rest_prefix();
+		if ( '' !== $rest && 'wp-json' !== $rest ) {
+			foreach ( self::REGEX_PROBES as $probe ) {
+				if ( 0 === strpos( $probe, 'wp-json' ) ) {
+					$out[] = $rest . substr( $probe, 7 );
+				}
+			}
+		}
+		foreach ( array( 'oauth-protected-resource', 'oauth-authorization-server', 'openid-configuration' ) as $document ) {
+			$out[] = '.well-known/' . $document;
+			$out[] = '.well-known/' . $document . '/mcp';
+			$out[] = '.well-known/' . $document . '/' . ( '' === $rest ? 'wp-json' : $rest ) . '/royal-mcp/v1/mcp';
+		}
+		$out[] = '.well-known/acme-challenge/k3J-x9_Qe';
+		$out[] = 'authorize?response_type=code&client_id=x&redirect_uri=https%3A%2F%2Fexample.com%2F&code_challenge=x&code_challenge_method=S256&state=x';
+		return $out;
+	}
+
+	/**
+	 * The REST API or AI app address a regex source is written for, '' when it names none. This
+	 * finds patterns for one address below /.well-known/ or the REST API, or for a sign-in address
+	 * with a query string, which no fixed list of test requests can hold. Text in a negative
+	 * lookahead is left out: it says what the pattern does not match.
+	 */
+	private static function regex_names_connection_path( $decoded ) {
+		$mark = chr( 1 );
+		$text = (string) preg_replace( '/\(\?!(?:\\\\.|[^()\\\\])*\)/', '', (string) $decoded );
+		$text = self::pattern_text( str_replace( array( '\\?', '[?]' ), $mark, $text ) );
+		if ( 1 === preg_match( '#\.[^a-z0-9/]{0,3}well[^a-z0-9/]{0,3}known(?![a-z0-9-])#', $text ) ) {
+			return '/.well-known/';
+		}
+		if ( 1 === preg_match( '/(?<![a-z])rest[_.]route/', $text ) ) {
+			return '?rest_route=';
+		}
+		$text  = str_replace( array( '(?:', '(', ')', '^', '?' ), '', $text );
+		$rest  = self::rest_prefix();
+		$names = '' === $rest ? array() : array( $rest => '(?![a-z0-9_-])' );
+		foreach ( self::connection_paths() as $path ) {
+			$names[ $path ] = isset( $names[ $path ] ) ? $names[ $path ] : '/*' . $mark;
+		}
+		foreach ( self::base_paths() as $base ) {
+			$lead = '/' === $base ? '' : '(?:' . preg_quote( trim( $base, '/' ), '#' ) . '/+)';
+			foreach ( $names as $name => $after ) {
+				// At the start of the pattern, of a later alternative, or as an alternative for the first part of the path.
+				if ( 1 === preg_match( '#(?:^/*' . $lead . '|\|/+' . $lead . '|^/*' . $lead . '[^/|]*(?:\|[^/|]*)*\|)' . preg_quote( (string) $name, '#' ) . $after . '#', $text ) ) {
+					return $base . $name;
+				}
+			}
+		}
+		return '';
 	}
 
 	/**
@@ -838,6 +959,30 @@ class Redirection {
 			$text
 		);
 		return strtolower( str_replace( '\\', '', $text ) );
+	}
+
+	/**
+	 * A source as plain text with its encoded letters kept: /caf%C3%A9/ stays that address.
+	 * Encoded control characters and angle brackets are dropped like plain ones, and the scheme
+	 * and host of a full URL are put in lower case.
+	 *
+	 * @param string $raw Source from the call.
+	 */
+	public static function source_text( $raw ) {
+		$mark = "\u{E000}";
+		$text = str_replace( $mark, '', (string) $raw );
+		do {
+			$before = $text;
+			$text   = (string) preg_replace( '/%(?:25)*(?:[01][0-9a-f]|7f|3c|3e)/i', '', $before );
+		} while ( $text !== $before );
+		$text = str_replace( $mark, '%', sanitize_text_field( str_replace( '%', $mark, $text ) ) );
+		return (string) preg_replace_callback(
+			'#^https?://[^/?\#]*#i',
+			static function ( $m ) {
+				return strtolower( $m[0] );
+			},
+			$text
+		);
 	}
 
 	/**
@@ -913,20 +1058,27 @@ class Redirection {
 	 * passes allow_protected_source: true and confirm_protected_source: true. Protected paths sit under the root
 	 * and under the site and WordPress address paths. Plain sources are
 	 * compared after decoding, lower-casing and dropping the host, query and
-	 * duplicate slashes. Regex sources are refused when their text names a
-	 * WordPress system path or when they match any probe request.
+	 * duplicate slashes; one that carries a rest_route query is refused at any path.
+	 * Protected are the WordPress system paths, the REST API at its configured
+	 * prefix, /.well-known/ and the addresses AI apps connect through. Regex sources
+	 * are refused when their text names one of these or when they match any probe request.
 	 */
 	public static function refuse_protected_source( $source, $is_regex, array $args ) {
 		// Both switches, as real booleans, lift the guard; either one alone does not.
 		if ( true === ( $args['allow_protected_source'] ?? false ) && true === ( $args['confirm_protected_source'] ?? false ) ) {
 			return;
 		}
-		$hit    = '';
-		$source = self::as_stored_source( $source, (bool) $is_regex );
+		$hit        = '';
+		$connection = false;
+		$source     = self::as_stored_source( $source, (bool) $is_regex );
 		if ( $is_regex ) {
 			$decoded = rawurldecode( (string) $source );
+			$named   = self::regex_names_connection_path( $decoded );
 			if ( preg_match( '/wp[^a-z0-9]{0,6}(admin|login|json|cron)|xmlrpc/', self::pattern_text( $decoded ), $m ) ) {
 				$hit = 'a WordPress system path (' . $m[0] . ')';
+			} elseif ( '' !== $named ) {
+				$hit        = $named;
+				$connection = true;
 			} else {
 				$pattern = '@' . str_replace( '@', '\\@', $decoded ) . '@i';
 				foreach ( self::regex_probes() as $path ) {
@@ -943,12 +1095,21 @@ class Redirection {
 			}
 		} else {
 			$path = strtolower( rawurldecode( rawurldecode( (string) $source ) ) );
+			// WordPress answers a REST request at any path that carries rest_route; PHP reads a dot, a space or "[" in the name as "_".
+			if ( 1 === preg_match( '/[?&][\s+]*rest[_.\s+\[]route(?=[=&\[]|$)/', $path ) ) {
+				$hit        = '?rest_route=';
+				$connection = true;
+			}
 			// Redirection ends the path at an escaped question mark as well as a plain one.
 			$escaped = strpos( $path, '\\?' );
 			if ( false !== $escaped ) {
 				$path = substr( $path, 0, $escaped );
 			}
-			// Only a source with a scheme is a full URL; anything else (even "//x") is a path.
+			$own_host = strtolower( (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST ) );
+			if ( 1 === preg_match( '#^//(?:www\.)?' . preg_quote( (string) preg_replace( '/^www\./', '', $own_host ), '#' ) . '(?::\d+)?(?=[/?\#]|$)#', $path ) ) {
+				$path = 'https:' . $path;
+			}
+			// Only a source with a scheme, or "//" and this site's host, is a full URL; any other "//x" is a path.
 			if ( preg_match( '#^[a-z][a-z0-9+.-]*://#', $path ) ) {
 				$parsed = wp_parse_url( $path );
 				$path   = isset( $parsed['path'] ) ? (string) $parsed['path'] : '/';
@@ -958,7 +1119,7 @@ class Redirection {
 			$path = '/' . ltrim( (string) preg_replace( '#/+#', '/', $path ), '/' );
 			$path = rtrim( $path, '/' );
 			$path = '' === $path ? '/' : $path;
-			foreach ( self::base_paths() as $base ) {
+			foreach ( $connection ? array() : self::base_paths() as $base ) {
 				$home = rtrim( $base, '/' );
 				$home = '' === $home ? '/' : $home;
 				if ( $path === $home ) {
@@ -972,7 +1133,24 @@ class Redirection {
 						break 2;
 					}
 				}
+				foreach ( array_filter( array( '.well-known', self::rest_prefix() ) ) as $folder ) {
+					if ( $path === $base . $folder || 0 === strpos( $path, $base . $folder . '/' ) ) {
+						$hit        = $base . $folder;
+						$connection = true;
+						break 2;
+					}
+				}
+				foreach ( self::connection_paths() as $exact ) {
+					if ( $path === $base . $exact ) {
+						$hit        = $path;
+						$connection = true;
+						break 2;
+					}
+				}
 			}
+		}
+		if ( $connection ) {
+			throw new \Exception( sprintf( 'Refused: this source matches %s, which the REST API of WordPress or the connection of AI apps uses, and a redirect there can break it. Pass allow_protected_source: true and confirm_protected_source: true only if the site owner asked for exactly this.', $hit ) );
 		}
 		if ( '' !== $hit ) {
 			throw new \Exception( sprintf( 'Refused: this source matches %s, and redirecting it can lock everyone out of the site. Pass allow_protected_source: true and confirm_protected_source: true only if the site owner asked for exactly this.', $hit ) );

@@ -1512,21 +1512,18 @@ class Elementor {
 			throw new \Exception( 'Could not parse _elementor_data as a JSON array.' );
 		}
 
-		$counter = [ 'count' => 0 ];
+		// The parts the reads hide are held apart: they are not searched, counted or changed.
+		$parts   = new \Royal_MCP\MCP\Support\Hidden_Parts( $prior_blob, $find, $replace );
+		$tree    = \Royal_MCP\MCP\Server::hold_elementor_tree( $parts, $post_id, $tree );
+		// Each text is measured before it is changed, so a result over the size limit is never built.
+		$counter = [ 'count' => 0, 'size' => new \Royal_MCP\MCP\Support\Result_Size( 'elementor_replace_text', sprintf( 'the Elementor layout of post %d', $post_id ), \Royal_MCP\MCP\Support\Field_Size::limit( '_elementor_data', 'elementor_replace_text' ), \Royal_MCP\MCP\Support\Result_Size::of_json( $parts->show( $tree ) ), true ) ];
 		$attachment_alt_updates = [];
 		$updated = self::walk_widgets_text( $tree, $find, $replace, $case_insensitive, $counter, $attachment_alt_updates );
 		$match_count = (int) $counter['count'];
 
 		// dry_run: return match count + sample context without writing.
 		if ( $dry_run ) {
-			$sample = '';
-			if ( $match_count > 0 ) {
-				$offset = $case_insensitive ? stripos( $prior_blob, $find ) : strpos( $prior_blob, $find );
-				if ( $offset !== false ) {
-					$start = max( 0, $offset - 40 );
-					$sample = substr( $prior_blob, $start, min( 120, strlen( $find ) + 80 ) );
-				}
-			}
+			$sample = $parts->show( (string) ( $counter['sample_before'] ?? '' ) );
 			return \Royal_MCP\MCP\Support\Envelope::success(
 				sprintf( 'Dry run: %d occurrence(s) of "%s" on post %d.', $match_count, $find, $post_id ),
 				[
@@ -1572,7 +1569,8 @@ class Elementor {
 		}
 
 		self::refuse_if_stored_markup_would_be_removed( $post_id );
-		update_post_meta( $post_id, '_elementor_data', wp_slash( wp_json_encode( self::sanitize_tree_for_user( $updated ) ) ) );
+		$written_blob = self::tree_to_store( $post_id, $updated, $parts );
+		update_post_meta( $post_id, '_elementor_data', wp_slash( $written_blob ) );
 		Elementor_Atomic::clear_post_cache( $post_id );
 		// Same save signal and modified date as Royal MCP's other post writes.
 		\Royal_MCP\MCP\Support\Post_Write_Hooks::trigger( $post_id );
@@ -1585,7 +1583,8 @@ class Elementor {
 		if ( $sync_attachment_meta && ! empty( $attachment_alt_updates ) ) {
 			foreach ( $attachment_alt_updates as $attachment_id => $new_alt ) {
 				$attachment_id = (int) $attachment_id;
-				if ( $attachment_id <= 0 ) {
+				// The media tools return an alt text as stored, so one with a hidden part is not copied there.
+				if ( $attachment_id <= 0 || $parts->holds( $new_alt ) ) {
 					continue;
 				}
 				$attachment = get_post( $attachment_id );
@@ -1616,20 +1615,10 @@ class Elementor {
 		// filters; verify by measuring).
 		wp_cache_delete( $post_id, 'post_meta' );
 		$post_write_blob = (string) get_post_meta( $post_id, '_elementor_data', true );
-		$post_write_find_count = $case_insensitive
-			? substr_count( strtolower( $post_write_blob ), strtolower( $find ) )
-			: substr_count( $post_write_blob, $find );
-		$verified = $match_count > 0 ? ( $post_write_find_count === 0 || strpos( $post_write_blob, $replace ) !== false ) : true;
+		$verified        = $post_write_blob === $written_blob || json_decode( $post_write_blob, true ) === json_decode( $written_blob, true );
 
 		// Sample context around the first hit for AI-visible confirmation.
-		$sample = '';
-		if ( $match_count > 0 && $replace !== '' ) {
-			$offset = strpos( $post_write_blob, $replace );
-			if ( $offset !== false ) {
-				$start = max( 0, $offset - 40 );
-				$sample = substr( $post_write_blob, $start, min( 120, strlen( $replace ) + 80 ) );
-			}
-		}
+		$sample = $match_count > 0 && $replace !== '' ? $parts->show( (string) ( $counter['sample_after'] ?? '' ) ) : '';
 
 		// HTML entity hint: when the caller searched for a special character
 		// with 0 matches, the blob likely stores it entity-encoded (& → &amp;
@@ -1666,6 +1655,17 @@ class Elementor {
 			$struct,
 			$undo_envelope
 		);
+	}
+
+	/**
+	 * A changed tree as the JSON to store: hidden parts back in place, limited to what this user may
+	 * save. Refused when that would change a hidden part.
+	 */
+	private static function tree_to_store( $post_id, array $tree, \Royal_MCP\MCP\Support\Hidden_Parts $parts ) {
+		if ( ! $parts->survives( $tree, [ __CLASS__, 'sanitize_tree_for_user' ] ) ) {
+			throw \Royal_MCP\MCP\Support\Hidden_Parts::would_change( sprintf( 'the Elementor layout of post %d', (int) $post_id ) );
+		}
+		return (string) wp_json_encode( self::sanitize_tree_for_user( $parts->release( $tree ) ) );
 	}
 
 	/**
@@ -1788,6 +1788,9 @@ class Elementor {
 	 * UTF-8 subject so Western behavior never regresses.
 	 */
 	private static function str_replace_count( $find, $replace, $subject, $case_insensitive, &$counter ) {
+		if ( isset( $counter['size'] ) ) {
+			$counter['size']->replacing( $subject, $find, $replace, $case_insensitive );
+		}
 		$c = 0;
 		if ( $case_insensitive ) {
 			$out = self::mb_str_ireplace( $find, $replace, $subject, $c );
@@ -1795,6 +1798,19 @@ class Elementor {
 			$out = str_replace( $find, $replace, $subject, $c );
 		}
 		$counter['count'] += $c;
+		if ( $c > 0 && ! isset( $counter['sample_before'] ) ) {
+			// The sample shown to the caller is cut from the text setting that matched, never from the stored layout.
+			$mb  = function_exists( 'mb_substr' ) && function_exists( 'mb_stripos' );
+			$pos = $mb
+				? ( $case_insensitive ? \Royal_MCP\MCP\Support\SafeText::ci_pos( $subject, $find ) : mb_strpos( $subject, $find ) )
+				: ( $case_insensitive ? stripos( $subject, $find ) : strpos( $subject, $find ) );
+			if ( false !== $pos ) {
+				$from = max( 0, (int) $pos - 40 );
+				$len  = static function ( $s ) use ( $mb ) { return min( 120, ( $mb ? mb_strlen( $s ) : strlen( $s ) ) + 80 ); };
+				$counter['sample_before'] = $mb ? mb_substr( $subject, $from, $len( $find ) ) : substr( $subject, $from, $len( $find ) );
+				$counter['sample_after']  = $mb ? mb_substr( $out, $from, $len( $replace ) ) : substr( $out, $from, $len( $replace ) );
+			}
+		}
 		return $out;
 	}
 
@@ -1899,8 +1915,12 @@ class Elementor {
 			throw new \Exception( 'Could not parse _elementor_data as a JSON array.' );
 		}
 
+		// An address the reads hide is not compared with old_url.
+		$parts   = new \Royal_MCP\MCP\Support\Hidden_Parts( $prior_blob, $old_url, $new_url );
+		$tree    = \Royal_MCP\MCP\Server::hold_elementor_tree( $parts, $post_id, $tree );
 		$counter = [ 'count' => 0 ];
 		$updated = self::walk_widgets_image( $tree, $old_url, $new_url, $old_id, $new_id, $counter );
+		( new \Royal_MCP\MCP\Support\Result_Size( 'elementor_replace_image', sprintf( 'the Elementor layout of post %d', $post_id ), \Royal_MCP\MCP\Support\Field_Size::limit( '_elementor_data', 'elementor_replace_image' ), \Royal_MCP\MCP\Support\Result_Size::of_json( $parts->show( $tree ) ), true ) )->times( (int) $counter['count'], $old_url, $new_url );
 
 		// Nothing matched: the page is not saved again.
 		if ( 0 === (int) $counter['count'] ) {
@@ -1915,7 +1935,8 @@ class Elementor {
 		}
 
 		self::refuse_if_stored_markup_would_be_removed( $post_id );
-		update_post_meta( $post_id, '_elementor_data', wp_slash( wp_json_encode( self::sanitize_tree_for_user( $updated ) ) ) );
+		$written_blob = self::tree_to_store( $post_id, $updated, $parts );
+		update_post_meta( $post_id, '_elementor_data', wp_slash( $written_blob ) );
 		Elementor_Atomic::clear_post_cache( $post_id );
 		\Royal_MCP\MCP\Support\Post_Write_Hooks::trigger( $post_id );
 

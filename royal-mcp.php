@@ -3,7 +3,7 @@
  * Plugin Name: Royal MCP – Secure AI Connector for Claude, ChatGPT & any LLM via MCP
  * Plugin URI: https://royalplugins.com/support/royal-mcp/
  * Description: Integrate Model Context Protocol (MCP) servers with WordPress to enable LLM interactions with your site
- * Version: 2.0.9
+ * Version: 2.0.10
  * Author: Royal Plugins
  * Author URI: https://www.royalplugins.com
  * License: GPL v2 or later
@@ -48,7 +48,7 @@ if ( class_exists( 'Royal_MCP_Plugin', false ) || $royal_mcp_pro_active ) {
 }
 
 // Define plugin constants.
-defined( 'ROYAL_MCP_VERSION' )          || define( 'ROYAL_MCP_VERSION', '2.0.9' );
+defined( 'ROYAL_MCP_VERSION' )          || define( 'ROYAL_MCP_VERSION', '2.0.10' );
 defined( 'ROYAL_MCP_PLUGIN_DIR' )       || define( 'ROYAL_MCP_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 defined( 'ROYAL_MCP_PLUGIN_URL' )       || define( 'ROYAL_MCP_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 defined( 'ROYAL_MCP_PLUGIN_FILE' )      || define( 'ROYAL_MCP_PLUGIN_FILE', __FILE__ );
@@ -124,6 +124,7 @@ class Royal_MCP_Plugin {
         // The namespace token / register / revoke routes answer bad request bodies in
         // OAuth's error format, like the site-root addresses, not WordPress's REST one.
         add_filter('rest_request_before_callbacks', [$this, 'let_oauth_answer_invalid_json'], 10, 3);
+        add_filter('application_password_is_api_request', [$this, 'leave_client_credentials_to_oauth']);
 
         // Rewrite-flush trigger. When ROYAL_MCP_VERSION advances (e.g. 1.5.0
         // → 1.5.1 adds the /mcp root alias), upgraders who never
@@ -1319,6 +1320,20 @@ class Royal_MCP_Plugin {
         $oauth_server->dispatch( $action, (array) $wp->query_vars );
         // dispatch() calls exit, but just in case:
         exit;
+    }
+
+    /**
+     * An Authorization: Basic header at the namespace token and revocation endpoints carries an
+     * OAuth client's id and secret, which the OAuth handler checks. The registration endpoint
+     * takes no credentials at all. WordPress does not try the header as a user name and
+     * application password on these three routes.
+     *
+     * @param bool $is_api_request Whether WordPress may check application passwords.
+     * @return bool
+     */
+    public function leave_client_credentials_to_oauth( $is_api_request ) {
+        $route = isset( $GLOBALS['wp']->query_vars['rest_route'] ) && is_string( $GLOBALS['wp']->query_vars['rest_route'] ) ? $GLOBALS['wp']->query_vars['rest_route'] : '';
+        return 1 === preg_match( '#^/royal-mcp/v1/oauth/(token|revoke|register)/?$#i', $route ) ? false : $is_api_request;
     }
 
     /**

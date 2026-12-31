@@ -195,7 +195,7 @@ class Redirects301 {
 	}
 
 	/** The same key for an address a browser asks for. */
-	private static function request_key( $url ) {
+	public static function request_key( $url ) {
 		$path = (string) preg_replace( '#^https?://[^/?\#]+#i', '', explode( '#', (string) $url, 2 )[0] );
 		return strtolower( rtrim( trim( sanitize_text_field( urldecode( $path ) ) ), '/' ) );
 	}
@@ -334,7 +334,7 @@ class Redirects301 {
 	 * address of the post it stands for, a renamed post, or the post it guesses from the start of its
 	 * name. Empty when WordPress answers the address as it is.
 	 */
-	private static function wordpress_sends_to( $at ) {
+	public static function wordpress_sends_to( $at ) {
 		global $wpdb, $wp_rewrite;
 		list( $path, $query ) = array_pad( explode( '?', $at, 2 ), 2, '' );
 		$tail  = '' === $query ? '' : '?' . $query;

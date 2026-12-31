@@ -35,7 +35,7 @@ class RoyalAffiliateWrites {
 	/** Highest percentage a new campaign gets without allow_high_rate. */
 	const CAMPAIGN_RATE_CAP = 50;
 
-	/** Highest flat commission per referral (campaign rate or challenge reward) without allow_high_rate. */
+	/** Highest fixed commission per referral (campaign rate or challenge reward) without allow_high_rate. */
 	const FLAT_RATE_CAP = 100;
 
 	/** Lowest challenge goal accepted without allow_low_goal. */
@@ -47,8 +47,11 @@ class RoyalAffiliateWrites {
 	/** Statuses this tool sets. "paid" is set by Royal Affiliate when a payout is paid, never from here. */
 	const REFERRAL_TARGETS = [ 'pending', 'approved', 'rejected' ];
 
-	const COMMISSION_TYPES = [ 'percentage', 'flat' ];
-	const ENTITY_STATUSES  = [ 'active', 'inactive', 'ended' ];
+	/** Commission types a call may name; "flat" is read as "fixed", the word Royal Affiliate uses. */
+	const COMMISSION_TYPES = [ 'percentage', 'fixed', 'flat' ];
+	/** A campaign is on or off; it ends by its end date. */
+	const CAMPAIGN_STATUSES  = [ 'active', 'inactive' ];
+	const CHALLENGE_STATUSES = [ 'active', 'inactive', 'ended' ];
 	const METRICS          = [ 'referral_count', 'earnings', 'revenue' ];
 	const REWARD_TYPES     = [ 'commission_rate', 'commission_bonus', 'flat_bonus', 'tier_upgrade', 'custom' ];
 	/** Royal Affiliate counts a challenge for everyone or for the affiliates with one tag. */
@@ -180,7 +183,35 @@ class RoyalAffiliateWrites {
 			return null;
 		}
 		$v = (float) $v;
-		return ( is_finite( $v ) && $v >= 0 && $v <= $max && abs( $v * 100 - round( $v * 100 ) ) < 0.000001 ) ? round( $v, 2 ) : null;
+		return ( is_finite( $v ) && $v >= 0 && $v <= $max && ( round( $v, 2 ) === $v || abs( $v * 100 - round( $v * 100 ) ) < 0.000001 ) ) ? round( $v, 2 ) : null;
+	}
+
+	/** A commission type as Royal Affiliate names it. */
+	private static function type_word( $type ) {
+		return 'flat' === $type ? 'fixed' : $type;
+	}
+
+	/**
+	 * The highest fixed commission Royal Affiliate can store for a rate: what the column holds,
+	 * and no more than the plugin's own limit where it has one.
+	 *
+	 * @param string $table Royal Affiliate table without the site's prefix; its column is commission_rate.
+	 */
+	private static function fixed_rate_max( $table ) {
+		global $wpdb;
+		$name = $wpdb->prefix . $table;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- fixed table names from this class
+		$column = $wpdb->get_row( "SHOW COLUMNS FROM `{$name}` LIKE 'commission_rate'", ARRAY_A );
+		$max    = 999.99;
+		if ( is_array( $column ) && 1 === preg_match( '/^decimal\((\d+),\s*(\d+)\)/i', (string) ( $column['Type'] ?? '' ), $m ) ) {
+			$max = 10 ** ( (int) $m[1] - (int) $m[2] ) - 0.01;
+		}
+		return defined( '\Royal_Affiliate_Commission::MAX_RATE' ) ? min( $max, (float) \Royal_Affiliate_Commission::MAX_RATE ) : $max;
+	}
+
+	/** A limit as text, without needless decimals. */
+	private static function plain_number( $n ) {
+		return rtrim( rtrim( number_format( (float) $n, 2, '.', '' ), '0' ), '.' );
 	}
 
 	private static function table_has( $table, $where_col, $id ) {
@@ -584,8 +615,8 @@ class RoyalAffiliateWrites {
 		$dry    = self::flag( $args, 'dry_run' );
 		$name   = self::name_arg( $args, 100 );
 		$desc   = self::description_arg( $args );
-		$type   = self::choice( $args, 'commission_type', self::COMMISSION_TYPES, 'percentage' );
-		$status = self::choice( $args, 'status', self::ENTITY_STATUSES, 'inactive' );
+		$type   = self::type_word( self::choice( $args, 'commission_type', self::COMMISSION_TYPES, 'percentage' ) );
+		$status = self::choice( $args, 'status', self::CAMPAIGN_STATUSES, 'inactive' );
 		$start  = self::moment( $args, 'start_date', false );
 		$end    = self::moment( $args, 'end_date', true );
 		$high   = self::strict_bool( $args, 'allow_high_rate', false );
@@ -593,16 +624,20 @@ class RoyalAffiliateWrites {
 		if ( null === $high ) {
 			return Envelope::error( 'invalid_args', 'allow_high_rate must be true or false.' );
 		}
+		if ( null === $status ) {
+			return Envelope::error( 'invalid_args', 'status must be active or inactive: a Royal Affiliate campaign has no other status. To end one, set end_date or make it inactive. Nothing was created.' );
+		}
 		if ( isset( $args['commission_rate'] ) && '' !== $args['commission_rate'] ) {
-			$rate = null === $type ? null : self::amount( $args['commission_rate'], 'percentage' === $type ? 100 : 999.99 );
+			$most = self::fixed_rate_max( 'rafp_campaigns' );
+			$rate = null === $type ? null : self::amount( $args['commission_rate'], 'percentage' === $type ? 100 : $most );
 			if ( null === $rate ) {
-				return Envelope::error( 'invalid_args', 'commission_rate must be a number from 0 to 100 for a percentage, or from 0 to 999.99 for a flat amount (the most Royal Affiliate stores for a campaign), with at most 2 decimals.' );
+				return Envelope::error( 'invalid_args', sprintf( 'commission_type must be percentage or fixed, and commission_rate a number from 0 to 100 for a percentage, or from 0 to %s for a fixed amount (the most this Royal Affiliate stores for a campaign), with at most 2 decimals.', self::plain_number( $most ) ) );
 			}
 			if ( 'percentage' === $type && $rate > self::CAMPAIGN_RATE_CAP && ! $high ) {
 				return Envelope::error( 'rate_above_cap', sprintf( 'A percentage commission above %d%% needs allow_high_rate: true. Nothing was created.', self::CAMPAIGN_RATE_CAP ) );
 			}
-			if ( 'flat' === $type && $rate > self::FLAT_RATE_CAP && ! $high ) {
-				return Envelope::error( 'rate_above_cap', sprintf( 'A flat commission above %d per referral needs allow_high_rate: true. Nothing was created.', self::FLAT_RATE_CAP ) );
+			if ( 'fixed' === $type && $rate > self::FLAT_RATE_CAP && ! $high ) {
+				return Envelope::error( 'rate_above_cap', sprintf( 'A fixed commission above %d per referral needs allow_high_rate: true. Nothing was created.', self::FLAT_RATE_CAP ) );
 			}
 		}
 		$slug = '';
@@ -612,8 +647,8 @@ class RoyalAffiliateWrites {
 				return Envelope::error( 'invalid_args', 'slug must be a short text that leaves letters or digits once cleaned.' );
 			}
 		}
-		if ( null === $dry || null === $name || null === $desc || null === $type || null === $status || false === $start || false === $end || ( '' !== $start && '' !== $end && $start > $end ) ) {
-			return Envelope::error( 'invalid_args', 'name is required (1 to 100 characters); description at most 2,000 characters; commission_type percentage or flat; status active, inactive or ended; start_date and end_date as 2026-10-01 or 2026-10-01T09:00 in site time, start not after end; dry_run true or false.' );
+		if ( null === $dry || null === $name || null === $desc || null === $type || false === $start || false === $end || ( '' !== $start && '' !== $end && $start > $end ) ) {
+			return Envelope::error( 'invalid_args', 'name is required (1 to 100 characters); description at most 2,000 characters; commission_type percentage or fixed; status active or inactive; start_date and end_date as 2026-10-01 or 2026-10-01T09:00 in site time, start not after end; dry_run true or false.' );
 		}
 		$data = array_filter( [ 'name' => $name, 'slug' => $slug, 'description' => $desc, 'commission_rate' => $rate, 'commission_type' => $type, 'status' => $status, 'start_date' => '' !== $start ? $start : null, 'end_date' => '' !== $end ? $end : null ], static function ( $v ) { return null !== $v; } );
 		$taken = '' !== $slug && \Royal_Affiliate_Campaign::get_by_slug( $slug );
@@ -700,7 +735,7 @@ class RoyalAffiliateWrites {
 		$metric = self::choice( $args, 'metric', self::METRICS, 'referral_count' );
 		$reward = self::choice( $args, 'reward_type', self::REWARD_TYPES, 'custom' );
 		$scope  = self::choice( $args, 'scope', self::SCOPES, 'all' );
-		$status = self::choice( $args, 'status', self::ENTITY_STATUSES, 'inactive' );
+		$status = self::choice( $args, 'status', self::CHALLENGE_STATUSES, 'inactive' );
 		$start  = self::moment( $args, 'start_date', false );
 		$end    = self::moment( $args, 'end_date', true );
 		$goal   = isset( $args['goal'] ) ? self::amount( $args['goal'], 1000000000 ) : null;
@@ -718,11 +753,14 @@ class RoyalAffiliateWrites {
 			$n = self::amount( $v, $max );
 			return ( null !== $n && $n > 0 && ! is_string( $v ) ) ? $n : null;
 		};
-		$bad = ! is_array( $rv ) || ( $rv && array_keys( $rv ) === range( 0, count( $rv ) - 1 ) );
-		$out = [];
+		// A reward rate ends up in the referrals it is paid on.
+		$rate_max = self::fixed_rate_max( 'rafp_referrals' );
+		$bad      = ! is_array( $rv ) || ( $rv && array_keys( $rv ) === range( 0, count( $rv ) - 1 ) );
+		$out      = [];
 		if ( ! $bad && in_array( $reward, [ 'commission_rate', 'commission_bonus' ], true ) ) {
 			$kind = $rv['type'] ?? 'percentage';
-			$rate = in_array( $kind, self::COMMISSION_TYPES, true ) ? $num( $rv['rate'] ?? null, 'percentage' === $kind ? 100 : 999.99 ) : null;
+			$rate = in_array( $kind, self::COMMISSION_TYPES, true ) ? $num( $rv['rate'] ?? null, 'percentage' === $kind ? 100 : $rate_max ) : null;
+			$kind = self::type_word( $kind );
 			$bad  = null === $rate || array_diff( array_keys( $rv ), [ 'rate', 'type' ] );
 			$out  = [ 'rate' => $rate, 'type' => $kind ];
 		} elseif ( ! $bad && 'flat_bonus' === $reward ) {
@@ -745,7 +783,7 @@ class RoyalAffiliateWrites {
 			}
 		}
 		if ( $bad ) {
-			return Envelope::error( 'invalid_args', 'reward_value must fit reward_type: commission_rate and commission_bonus take {"rate": number above 0, "type": "percentage" (up to 100) or "flat" (up to 999.99)}; flat_bonus takes {"amount": number above 0, up to ' . rtrim( rtrim( number_format( $bonus_cap, 2, '.', '' ), '0' ), '.' ) . '}; tier_upgrade takes {"tier_id": an existing tier}; custom takes {"text": up to 500 characters} or nothing. Numbers must be numbers, not text.' );
+			return Envelope::error( 'invalid_args', 'reward_value must fit reward_type: commission_rate and commission_bonus take {"rate": number above 0, "type": "percentage" (up to 100) or "fixed" (up to ' . self::plain_number( $rate_max ) . ')}; flat_bonus takes {"amount": number above 0, up to ' . self::plain_number( $bonus_cap ) . '}; tier_upgrade takes {"tier_id": an existing tier}; custom takes {"text": up to 500 characters} or nothing. Numbers must be numbers, not text.' );
 		}
 		$value       = $out ? (string) wp_json_encode( $out ) : '{}';
 		$scope_value = null;
@@ -1002,8 +1040,8 @@ class RoyalAffiliateWrites {
 		};
 		$out  = [
 			$tool( 'rafp_update_referral_status', 'Set up to 25 referrals to pending, approved or rejected (paid is set by Royal Affiliate when a payout is paid). Paid referrals, ones on a payout and unknown IDs are left alone and listed in skipped; a rejected referral moves only with reopen_rejected: true. Upline (multi-tier) referrals get the same status (tier_referral_ids); one of them being paid or on a payout skips the referral. Approving can email the affiliate (emails_sent) and count toward challenges, which can grant a reward (challenge_rewards_granted). dry_run true shows what would change. Returns an undo token that puts each referral and its upline back and removes the added challenge progress; refused with edited_since_write after a later change, and with reward_granted when a challenge was completed, unless forced. It recalls neither emails nor rewards.', [ 'referral_ids' => [ 'type' => 'array', 'minItems' => 1, 'maxItems' => self::MAX_REFERRALS, 'items' => [ 'type' => 'integer', 'minimum' => 1 ] ], 'new_status' => [ 'type' => 'string', 'enum' => self::REFERRAL_TARGETS ], 'reopen_rejected' => [ 'type' => 'boolean', 'description' => 'true lets rejected referrals move to pending or approved. Default false.' ], 'dry_run' => $dry ], [ 'referral_ids', 'new_status' ] ),
-			$tool( 'rafp_create_campaign', 'Create a Royal Affiliate campaign: name (up to 100 characters), optional slug (Royal Affiliate adds a number when it is taken), description, commission_type (percentage, default, or flat), commission_rate (percentage up to 50, flat up to 100; with allow_high_rate true up to 100 percent or 999.99 flat; 2 decimals), status (inactive by default, active or ended), start_date and end_date. dry_run true shows what would be created. Returns campaign_id and an undo token; undo deletes the campaign while it has no referrals, visits or creatives and has not been edited (force: true deletes it anyway and leaves those records without a campaign).', [ 'name' => [ 'type' => 'string', 'minLength' => 1, 'maxLength' => 100 ], 'slug' => [ 'type' => 'string', 'maxLength' => 100 ], 'description' => [ 'type' => 'string', 'maxLength' => 2000 ], 'commission_type' => [ 'type' => 'string', 'enum' => self::COMMISSION_TYPES ], 'commission_rate' => [ 'type' => 'number', 'minimum' => 0 ], 'allow_high_rate' => [ 'type' => 'boolean', 'description' => 'true allows a percentage above 50 or a flat amount above 100. Default false.' ], 'status' => [ 'type' => 'string', 'enum' => self::ENTITY_STATUSES ], 'start_date' => $when( 'First moment' ), 'end_date' => $when( 'Last moment' ), 'dry_run' => $dry ], [ 'name' ] ),
-			$tool( 'rafp_create_challenge', 'Create a Royal Affiliate challenge: name, goal (at least 2, or 0.01 with allow_low_goal: true; whole for referral_count) of a metric (referral_count by default, earnings or revenue), reward_type with its reward_value (custom, the default: {"text": ...} or nothing; commission_rate or commission_bonus: {"rate": number, "type": "percentage" or "flat"}; flat_bonus: {"amount": up to 1000 by default}; tier_upgrade: {"tier_id": existing tier}), scope (all, or tag with scope_value the tag ID), recurring (boolean), status (inactive by default), start_date and end_date. An active challenge grants its reward by itself when an affiliate reaches the goal. Previews and creates nothing unless dry_run is false. Returns challenge_id and an undo token that deletes it while no affiliate has progress and it is unedited (force: true deletes it with that progress; granted rewards stay).', [ 'name' => [ 'type' => 'string', 'minLength' => 1, 'maxLength' => 200 ], 'goal' => [ 'type' => 'number', 'exclusiveMinimum' => 0 ], 'description' => [ 'type' => 'string', 'maxLength' => 2000 ], 'metric' => [ 'type' => 'string', 'enum' => self::METRICS ], 'reward_type' => [ 'type' => 'string', 'enum' => self::REWARD_TYPES ], 'reward_value' => [ 'type' => 'object' ], 'scope' => [ 'type' => 'string', 'enum' => self::SCOPES ], 'scope_value' => $id( 'Tag ID, with scope tag.' ), 'recurring' => [ 'type' => 'boolean' ], 'allow_low_goal' => [ 'type' => 'boolean', 'description' => 'true allows a goal below 2. Default false.' ], 'allow_high_rate' => [ 'type' => 'boolean', 'description' => 'commission_rate and commission_bonus rewards are capped at 50 percent or 100 flat; true allows up to 100 percent or 999.99 flat. Default false.' ], 'status' => [ 'type' => 'string', 'enum' => self::ENTITY_STATUSES ], 'start_date' => $when( 'First moment' ), 'end_date' => $when( 'Last moment' ), 'dry_run' => [ 'type' => 'boolean', 'description' => 'false creates the challenge. Default true (preview only).' ] ], [ 'name', 'goal' ] ),
+			$tool( 'rafp_create_campaign', 'Create a Royal Affiliate campaign: name (up to 100 characters), optional slug (Royal Affiliate adds a number when it is taken), description, commission_type (percentage, default, or fixed for an amount of money; flat is read as fixed and the reply says fixed), commission_rate (percentage up to 50, fixed up to 100; with allow_high_rate true up to 100 percent, or the highest fixed amount the installed Royal Affiliate stores; 2 decimals), status (inactive by default, or active), start_date and end_date. dry_run true shows what would be created. Returns campaign_id and an undo token; undo deletes the campaign while it has no referrals, visits or creatives and has not been edited (force: true deletes it anyway and leaves those records without a campaign).', [ 'name' => [ 'type' => 'string', 'minLength' => 1, 'maxLength' => 100 ], 'slug' => [ 'type' => 'string', 'maxLength' => 100 ], 'description' => [ 'type' => 'string', 'maxLength' => 2000 ], 'commission_type' => [ 'type' => 'string', 'enum' => self::COMMISSION_TYPES ], 'commission_rate' => [ 'type' => 'number', 'minimum' => 0 ], 'allow_high_rate' => [ 'type' => 'boolean', 'description' => 'true allows a percentage above 50 or a fixed amount above 100. Default false.' ], 'status' => [ 'type' => 'string', 'enum' => self::CAMPAIGN_STATUSES ], 'start_date' => $when( 'First moment' ), 'end_date' => $when( 'Last moment' ), 'dry_run' => $dry ], [ 'name' ] ),
+			$tool( 'rafp_create_challenge', 'Create a Royal Affiliate challenge: name, goal (at least 2, or 0.01 with allow_low_goal: true; whole for referral_count) of a metric (referral_count by default, earnings or revenue), reward_type with its reward_value (custom, the default: {"text": ...} or nothing; commission_rate or commission_bonus: {"rate": number, "type": "percentage" or "fixed" (flat is read as fixed)}; flat_bonus: {"amount": up to 1000 by default}; tier_upgrade: {"tier_id": existing tier}), scope (all, or tag with scope_value the tag ID), recurring, status (inactive by default, active or ended), start_date and end_date. An active challenge grants its reward by itself when an affiliate reaches the goal. Previews and creates nothing unless dry_run is false. Returns challenge_id and an undo token that deletes it while no affiliate has progress and it is unedited (force: true deletes it with that progress; granted rewards stay).', [ 'name' => [ 'type' => 'string', 'minLength' => 1, 'maxLength' => 200 ], 'goal' => [ 'type' => 'number', 'exclusiveMinimum' => 0 ], 'description' => [ 'type' => 'string', 'maxLength' => 2000 ], 'metric' => [ 'type' => 'string', 'enum' => self::METRICS ], 'reward_type' => [ 'type' => 'string', 'enum' => self::REWARD_TYPES ], 'reward_value' => [ 'type' => 'object' ], 'scope' => [ 'type' => 'string', 'enum' => self::SCOPES ], 'scope_value' => $id( 'Tag ID, with scope tag.' ), 'recurring' => [ 'type' => 'boolean' ], 'allow_low_goal' => [ 'type' => 'boolean', 'description' => 'true allows a goal below 2. Default false.' ], 'allow_high_rate' => [ 'type' => 'boolean', 'description' => 'commission_rate and commission_bonus rewards are capped at 50 percent or a fixed 100; true allows up to 100 percent, or the highest fixed amount the installed Royal Affiliate stores. Default false.' ], 'status' => [ 'type' => 'string', 'enum' => self::CHALLENGE_STATUSES ], 'start_date' => $when( 'First moment' ), 'end_date' => $when( 'Last moment' ), 'dry_run' => [ 'type' => 'boolean', 'description' => 'false creates the challenge. Default true (preview only).' ] ], [ 'name', 'goal' ] ),
 			$tool( 'rafp_assign_landing_page', 'Make a WordPress page the landing page of an affiliate, so visits to it count for that affiliate. A page has one affiliate: assigning it moves it away from the affiliate it had. The page must be a page you can edit. Every visit to it is then credited to that affiliate: the cart, checkout and customer account pages (and pages holding those) are refused; the reply carries warnings when the page is the front page, the shop page, not public, or the affiliate is not active. dry_run true shows what would change. Returns an undo token; undo gives the page back to its earlier affiliate, or to no one, and is refused with edited_since_write when the page was reassigned since unless forced.', [ 'page_id' => $id( 'The page.' ), 'affiliate_id' => $id( 'The affiliate.' ), 'dry_run' => $dry ], [ 'page_id', 'affiliate_id' ] ),
 			$tool( 'rafp_scan_fraud', 'Run Royal Affiliate\'s fraud checks over past visits and referrals (days_back, 30 by default, up to 365; the newest batch_size rows of each kind, 500 by default, up to 2000) and log what they find as fraud incidents. Royal Affiliate emails the site administrator when a scan logs high-severity incidents, and sends its fraud webhooks when any are set up. dry_run true runs the checks on the newest 25 rows of each kind and writes nothing. A run that would flag more than half of at least 20 rows is refused as mass_flag_refused unless acknowledge_mass_flag is true. Log entries stay until removed in Royal Affiliate: there is no undo. Not available in read-only mode. Needs Royal Affiliate Pro 2.6.20 or later.', [ 'days_back' => [ 'type' => 'integer', 'minimum' => 1, 'maximum' => 365 ], 'batch_size' => [ 'type' => 'integer', 'minimum' => 1, 'maximum' => 2000 ], 'scan_types' => [ 'type' => 'array', 'items' => [ 'type' => 'string', 'enum' => [ 'visits', 'referrals' ] ] ], 'acknowledge_mass_flag' => [ 'type' => 'boolean' ], 'dry_run' => $dry ], [] ),
 		];

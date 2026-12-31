@@ -206,7 +206,7 @@ class Php_Errors {
 		// Fatal messages can quote arguments and config values, so credentials are hidden before storing,
 		// on the text as PHP wrote it. The failing file's own path in the message is shown the same way as
 		// the file field.
-		$message = Secret_Scrubber::scrub_text( (string) ( $e['message'] ?? '' ), 'strict' );
+		$message = Secret_Scrubber::scrub_log_text( (string) ( $e['message'] ?? '' ) );
 		$abs     = (string) ( $e['file'] ?? '' );
 		$message = '' !== $abs ? self::swap_path( $message, $abs, $file ) : $message;
 		$message = self::cut( self::strip_paths( $message ) );
@@ -285,7 +285,7 @@ class Php_Errors {
 			}
 			$out[] = [
 				'type'        => 'fatal',
-				'message'     => Secret_Scrubber::scrub_text( (string) ( $row['message'] ?? '' ), 'strict' ),
+				'message'     => Secret_Scrubber::scrub_log_text( (string) ( $row['message'] ?? '' ) ),
 				'file'        => (string) ( $row['file'] ?? '' ),
 				'line'        => (int) ( $row['line'] ?? 0 ),
 				'plugin_slug' => isset( $row['plugin_slug'] ) ? (string) $row['plugin_slug'] : null,
@@ -303,7 +303,7 @@ class Php_Errors {
 			if ( is_object( $store ) && method_exists( $store, 'get_all' ) ) {
 				foreach ( (array) $store->get_all() as $slug => $err ) {
 					$msg    = is_array( $err ) ? (string) ( $err['message'] ?? '' ) : '';
-					$rows[] = [ 'slug' => (string) $slug, 'message' => self::cut( self::strip_paths( Secret_Scrubber::scrub_text( $msg, 'strict' ) ) ) ];
+					$rows[] = [ 'slug' => (string) $slug, 'message' => self::cut( self::strip_paths( Secret_Scrubber::scrub_log_text( $msg ) ) ) ];
 				}
 			}
 			return $rows;

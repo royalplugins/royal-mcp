@@ -236,7 +236,7 @@ class Server_Card {
 
         // While another plugin owns the site-root sign-in documents, point at Royal MCP's own copies.
         $card_issuer_path   = self::own_sign_in_path();
-        $card_resource_path = '' !== $card_issuer_path ? '/wp-json/royal-mcp/v1/mcp' : '';
+        $card_resource_path = '' !== $card_issuer_path ? \Royal_MCP\OAuth\Server::rest_namespace_path() . '/mcp' : '';
 
         // The draft card shape agent-readiness scanners still read at the
         // /.well-known/mcp/ paths (serverInfo, endpoint, capabilities). The
@@ -268,8 +268,8 @@ class Server_Card {
                 // reach PHP (SiteGround, WP Engine, some cPanel edge). Both
                 // fallback paths return byte-identical JSON to the root
                 // paths, so scanners that discover either URL succeed.
-                'authorizationServerFallback' => $home . '/wp-json/royal-mcp/v1/.well-known/oauth-authorization-server',
-                'protectedResourceFallback'   => $home . '/wp-json/royal-mcp/v1/.well-known/oauth-protected-resource',
+                'authorizationServerFallback' => $home . \Royal_MCP\OAuth\Server::rest_namespace_path() . '/.well-known/oauth-authorization-server',
+                'protectedResourceFallback'   => $home . \Royal_MCP\OAuth\Server::rest_namespace_path() . '/.well-known/oauth-protected-resource',
             ],
             'auth'             => $auth,
             'tools_summary'    => $summary,

@@ -80,6 +80,7 @@ class Drafts_Policy {
 		'wp_clone_post_as_draft'    => '',
 		'wp_publish_and_promote'    => 'status',
 		'elementor_clone_page'      => 'new_status',
+		'bebuilder_clone_page'      => '',
 		'divi_clone_page'           => 'new_status',
 		// Library templates and new patterns stay inert until used on a page.
 		'elementor_import_template' => '',
@@ -106,6 +107,8 @@ class Drafts_Policy {
 		'wp_update_seo_meta'               => [ 'post_id', 'id' ],
 		'yoast_update_meta'                => [ 'post_id', 'id' ],
 		'elementor_replace_text'           => [ 'post_id' ],
+		'bebuilder_replace_text'           => [ 'post_id' ],
+		'bebuilder_replace_image'          => [ 'post_id' ],
 		'elementor_replace_image'          => [ 'post_id' ],
 		'elementor_add_widget'             => [ 'post_id' ],
 		'elementor_rebuild_post_content'   => [ 'post_id' ],
@@ -225,7 +228,7 @@ class Drafts_Policy {
 			$status = (string) get_post_status( $post_id );
 			if ( ! in_array( $status, self::DRAFT_STATUSES, true ) ) {
 				return sprintf(
-					'post %1$d is %2$s, and only drafts and pending posts can be changed. Clone it as a draft first (wp_clone_post_as_draft, or elementor_clone_page / divi_clone_page for builder pages) and edit the copy.',
+					'post %1$d is %2$s, and only drafts and pending posts can be changed. Clone it as a draft first (wp_clone_post_as_draft, or elementor_clone_page / divi_clone_page / bebuilder_clone_page for builder pages) and edit the copy.',
 					$post_id,
 					'publish' === $status ? 'published' : $status
 				);

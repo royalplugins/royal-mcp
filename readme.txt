@@ -4,7 +4,7 @@ Donate link: https://www.royalplugins.com
 Tags: mcp, ai, claude, chatgpt, elementor
 Requires at least: 5.8
 Tested up to: 7.2
-Stable tag: 2.0.9
+Stable tag: 2.0.10
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -365,6 +365,18 @@ Every authenticated MCP request is logged to the Royal MCP activity log with tim
 18. Royal MCP tool list in ChatGPT after connection
 
 == Changelog ==
+
+= 2.0.10 =
+* New: BeBuilder tools read a page's layout, replace text and replace images, with undo.
+* New: A setting turns off sign-in by web address for AI apps.
+* New: AI apps can send their client secret in the request header.
+* Enhancement: Sign-in is checked before an AI app's details are looked up.
+* Enhancement: Redirection tools refuse redirects over the site's connection addresses and catch more loops.
+* Enhancement: Royal Affiliate Pro campaign tools accept fixed-amount commissions and follow the plugin's own limits.
+* Enhancement: Order tools say which fields were changed before saving.
+* Enhancement: Very large values are refused quickly with a clear message.
+* Enhancement: The What's New window fits smaller screens.
+* Fix: Undo of very large page layouts no longer asks for confirmation.
 
 = 2.0.9 =
 * New: Ask your AI what your site needs and it answers with jobs it counted, and the top three show on the Dashboard with a sentence to copy into your chat.

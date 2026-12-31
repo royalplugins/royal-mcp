@@ -562,7 +562,13 @@ class Block_Tools {
 		if ( $find === $replace ) {
 			throw new \Exception( 'find and replace are identical; nothing to do.' );
 		}
-		$tree  = self::parse_keeping_objects( (string) $post->post_content );
+		// The parts the reads hide are held apart, so they are not searched, counted or changed.
+		$parts = new Hidden_Parts( (string) $post->post_content, $find, $replace );
+		$held  = \Royal_MCP\MCP\Server::hold_post_field( $parts, $post );
+		$tree  = self::parse_keeping_objects( $held );
+		if ( $parts->is_all( $held ) || ( $parts->any() && ! $parts->same_form( $tree, self::parse_keeping_objects( (string) $post->post_content ) ) ) ) {
+			throw Hidden_Parts::not_searchable( sprintf( 'post %d', $post->ID ) );
+		}
 		$scope = isset( $args['path'] ) && '' !== (string) $args['path'] ? self::parse_path( $args['path'] ) : [];
 		if ( $scope && null === self::block_at( $tree, $scope ) ) {
 			throw new \Exception( 'No block at path ' . implode( '.', $scope ) . '.' );
@@ -573,17 +579,18 @@ class Block_Tools {
 		$markup = self::markup_forms( $find, $replace, $forms );
 		$raw    = [ (string) $find => (string) $replace ];
 		$counts = [ 'markup' => 0, 'attributes' => 0, 'blocks' => [], 'attribute_only' => [] ];
-		$tree   = self::map_blocks( $tree, $scope, static function ( array $block, array $path ) use ( $forms, $markup, $raw, &$counts ) {
+		$size   = new Result_Size( 'wp_replace_text_in_blocks', sprintf( 'the content of post %d', $post->ID ), Field_Size::argument_limit( 'content', 'wp_replace_text_in_blocks' ), strlen( $parts->show( $held ) ) );
+		$tree   = self::map_blocks( $tree, $scope, static function ( array $block, array $path ) use ( $forms, $markup, $raw, $size, &$counts ) {
 			$in_markup = 0;
 			foreach ( $block['innerContent'] as $k => $chunk ) {
 				if ( is_string( $chunk ) ) {
-					$block['innerContent'][ $k ] = self::replace_in_markup( $chunk, $markup, $in_markup, $raw );
+					$block['innerContent'][ $k ] = self::replace_in_markup( $chunk, $markup, $in_markup, $raw, $size );
 				}
 			}
 			$unused             = 0;
 			$block['innerHTML'] = self::replace_in_markup( (string) $block['innerHTML'], $markup, $unused, $raw );
 			$in_attrs           = 0;
-			$block['attrs']     = self::replace_deep( (array) $block['attrs'], $forms, $in_attrs );
+			$block['attrs']     = self::replace_deep( (array) $block['attrs'], $forms, $in_attrs, $size );
 			if ( $in_attrs > 0 && 0 === $in_markup && self::stores_markup( $block ) ) {
 				$counts['attribute_only'][] = (string) $block['blockName'] . ' at ' . implode( '.', $path );
 			}
@@ -613,7 +620,7 @@ class Block_Tools {
 		if ( 0 === $total ) {
 			throw new \Exception( 'find text not found inside any block; nothing changed. Use dry_run=true to probe safely.' );
 		}
-		return self::write_tree( $post, $tree, 'wp_replace_text_in_blocks', sprintf( 'Replaced %d occurrence(s) in %d block(s)', $total, count( $counts['blocks'] ) ), $report );
+		return self::write_tree( $post, $tree, 'wp_replace_text_in_blocks', sprintf( 'Replaced %d occurrence(s) in %d block(s)', $total, count( $counts['blocks'] ) ), $report, $parts );
 	}
 
 	private static function attributes_tool( array $args ) {
@@ -717,12 +724,22 @@ class Block_Tools {
 	/**
 	 * Serialize a changed block tree and save it, refusing when the result would
 	 * not read back as the same blocks (markup inside a block that contains block
-	 * comments would re-nest the tree).
+	 * comments would re-nest the tree). $parts puts back the hidden parts the tree has stand-ins for.
 	 */
-	private static function write_tree( \WP_Post $post, array $tree, $tool, $what, array $extra = [] ) {
+	private static function write_tree( \WP_Post $post, array $tree, $tool, $what, array $extra = [], ?Hidden_Parts $parts = null ) {
 		$content = serialize_blocks( self::keep_object_attributes( $tree ) );
 		if ( self::shape( parse_blocks( $content ) ) !== self::shape( $tree ) ) {
 			throw new \Exception( 'The result would not read back as the same blocks (some markup contains block comments), so nothing was written. Check the markup with wp_validate_blocks.' );
+		}
+		if ( $parts && $parts->any() ) {
+			$shown   = strlen( $parts->show( $content ) );
+			if ( ! $parts->survives_save( $content ) ) {
+				throw Hidden_Parts::would_change( sprintf( 'post %d', $post->ID ) );
+			}
+			$content = $parts->release( $content );
+			// Lengths are those of the text as the reads show it.
+			$extra['content_length_before'] = strlen( $parts->show( \Royal_MCP\MCP\Server::hold_post_field( $parts, $post ) ) );
+			$extra['content_length_after']  = $shown;
 		}
 		return self::write( $post, [ 'post_content' => $content ], $tool, $what, $extra );
 	}
@@ -1368,20 +1385,38 @@ class Block_Tools {
 	 */
 	const REPLACE_SKIP_ATTRIBUTES = [ 'className', 'anchor', 'textColor', 'backgroundColor', 'borderColor', 'gradient', 'fontSize', 'fontFamily', 'align', 'tagName', 'ref', 'metadata', 'lock', 'layout' ];
 
-	private static function replace_deep( $value, array $forms, &$count ) {
+	private static function replace_deep( $value, array $forms, &$count, Result_Size $size ) {
 		if ( is_string( $value ) ) {
-			$count += self::count_forms( $value, $forms );
-			return strtr( $value, $forms );
+			return self::replace_forms( $value, $forms, $count, $size, true );
 		}
 		if ( is_array( $value ) ) {
 			foreach ( $value as $k => $v ) {
 				if ( is_string( $k ) && in_array( $k, self::REPLACE_SKIP_ATTRIBUTES, true ) ) {
 					continue;
 				}
-				$value[ $k ] = self::replace_deep( $v, $forms, $count );
+				$value[ $k ] = self::replace_deep( $v, $forms, $count, $size );
 			}
 		}
 		return $value;
+	}
+
+	/** Replace every form in one text; $size, when given, refuses first when the result would be too large. */
+	private static function replace_forms( $text, array $forms, &$count, ?Result_Size $size = null, $attribute = false ) {
+		$n = self::count_forms( $text, $forms );
+		if ( 0 === $n ) {
+			return $text;
+		}
+		if ( $size ) {
+			$step = null;
+			foreach ( $forms as $from => $to ) {
+				// An attribute is stored as JSON inside the block's comment.
+				$adds = $attribute ? strlen( serialize_block_attributes( [ (string) $to ] ) ) - strlen( serialize_block_attributes( [ (string) $from ] ) ) : strlen( (string) $to ) - strlen( (string) $from );
+				$step = null === $step ? $adds : max( $step, $adds );
+			}
+			$size->grow( $n * (int) $step );
+		}
+		$count += $n;
+		return strtr( $text, $forms );
 	}
 
 	/**
@@ -1391,17 +1426,18 @@ class Block_Tools {
 	 * @param string $html  Markup chunk.
 	 * @param array  $map   strtr() map.
 	 * @param int    $count Occurrences replaced, added to.
+	 * @param array  $raw_map strtr() map for the code of a script or style element.
+	 * @param Result_Size|null $size Refuses a result that would be too large.
 	 * @return string
 	 */
-	private static function replace_in_markup( $html, array $map, &$count, array $raw_map = [] ) {
+	private static function replace_in_markup( $html, array $map, &$count, array $raw_map = [], ?Result_Size $size = null ) {
 		$parts = self::markup_parts( (string) $html );
 		foreach ( $parts as $i => $part ) {
 			if ( '' === $part ) {
 				continue;
 			}
 			if ( '<' !== $part[0] ) {
-				$count      += self::count_forms( $part, $map );
-				$parts[ $i ] = strtr( $part, $map );
+				$parts[ $i ] = self::replace_forms( $part, $map, $count, $size );
 				continue;
 			}
 			if ( 0 === strpos( $part, '<!--' ) ) {
@@ -1412,21 +1448,18 @@ class Block_Tools {
 			$end  = '';
 			$el   = self::split_code_element( $part );
 			if ( $el ) {
-				$use   = $raw_map ? $raw_map : $map;
-				$count += self::count_forms( $el[1], $use );
 				$part  = $el[0];
-				$code  = strtr( $el[1], $use );
+				$code  = self::replace_forms( $el[1], $raw_map ? $raw_map : $map, $count, $size );
 				$end   = $el[2];
 			}
 			$tag_count = 0;
 			$tag       = preg_replace_callback(
 				'/(\s([^\s=\/>"\']+)\s*=\s*)("[^"]*"|\'[^\']*\'|[^\s"\'=<>`]+)/',
-				static function ( $m ) use ( $map, &$tag_count ) {
+				static function ( $m ) use ( $map, $size, &$tag_count ) {
 					if ( in_array( strtolower( $m[2] ), [ 'class', 'id' ], true ) ) {
 						return $m[0];
 					}
-					$tag_count += self::count_forms( $m[3], $map );
-					return $m[1] . strtr( $m[3], $map );
+					return $m[1] . self::replace_forms( $m[3], $map, $tag_count, $size );
 				},
 				$part
 			);
