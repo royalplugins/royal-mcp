@@ -88,6 +88,7 @@ class Registrar {
 			'metform_' => 'metform',
 			'sureforms_' => 'sureforms',
 			'formidable_' => 'formidable',
+			'bebuilder_' => 'bebuilder',
 			'simplehistory_' => 'simple-history',
 			'disable_comments_' => 'disable-comments',
 			'wpstatistics_' => 'wp-statistics',

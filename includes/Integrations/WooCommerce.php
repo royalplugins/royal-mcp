@@ -1437,13 +1437,10 @@ class WooCommerce {
 						'created_fingerprint' => self::undo_fingerprint( 'order', $new_order->get_id() ),
 					],
 				]);
-				return \Royal_MCP\MCP\Support\Envelope::success(
-					sprintf( 'Created order %d (status: %s, total: %s), undo available.%s',
-						$new_order->get_id(),
-						$new_order->get_status(),
-						$new_order->get_total(),
-						$co_email_sent ? ' (New Order email sent — not recallable by undo.)' : ''
-					),
+				$co_fresh   = wc_get_order( $new_order->get_id() );
+				$co_changed = $co_fresh ? self::order_fields_changed( $co_fresh, $args, true ) : [];
+				$co_struct = self::order_change_note(
+					$co_changed,
 					[
 						'order_id'   => (int) $new_order->get_id(),
 						'total'      => $new_order->get_total(),
@@ -1451,6 +1448,17 @@ class WooCommerce {
 						'email_sent' => $co_email_sent,
 						'created'    => true,
 					],
+					$co_sentence
+				);
+				return \Royal_MCP\MCP\Support\Envelope::success(
+					sprintf( 'Created order %d (status: %s, total: %s), undo available.%s%s',
+						$new_order->get_id(),
+						$new_order->get_status(),
+						$new_order->get_total(),
+						$co_email_sent ? ' (New Order email sent — not recallable by undo.)' : '',
+						$co_sentence
+					),
+					$co_struct,
 					$co_undo_envelope
 				);
 
@@ -1735,6 +1743,7 @@ class WooCommerce {
 					]);
 				}
 
+				$uo_changed = self::order_fields_changed( $uo_fresh, $args, false );
 				$uo_struct = array_merge(
 					[
 						'order_id' => $uo_order_id,
@@ -1752,6 +1761,7 @@ class WooCommerce {
 				} else {
 					$uo_struct['undo_available'] = ( $uo_undo_envelope !== null );
 				}
+				$uo_struct = self::order_change_note( $uo_changed, $uo_struct, $uo_sentence );
 
 				$uo_summary = sprintf(
 					'Updated order %d (%d reversible field(s) applied%s%s%s).',
@@ -1762,7 +1772,7 @@ class WooCommerce {
 					$uo_undo_envelope !== null ? ', undo available' : '; no undo'
 				);
 				return \Royal_MCP\MCP\Support\Envelope::success(
-					$uo_summary,
+					$uo_summary . $uo_sentence,
 					$uo_struct,
 					$uo_undo_envelope
 				);
@@ -3432,6 +3442,103 @@ class WooCommerce {
 			$out[] = $attr;
 		}
 		return $out;
+	}
+
+	/**
+	 * Parts of an order call that the saved order holds differently from what was sent, by path
+	 * ("billing.company", "customer_note", "meta_data.0.value"). Values are left out, because most
+	 * of them are contact details. Spaces around and between words do not count as a difference.
+	 *
+	 * @param \WC_Order $order The order as read back after the save.
+	 * @param array     $args  Tool arguments.
+	 * @param bool      $new   Whether the call created the order.
+	 * @return string[] At most 20 paths.
+	 */
+	private static function order_fields_changed( $order, array $args, $new ) {
+		$out  = [];
+		$text = static function ( $value ) {
+			return trim( (string) preg_replace( '/\s+/', ' ', is_scalar( $value ) ? (string) $value : '' ) );
+		};
+		$same = static function ( $sent, $stored ) use ( $text ) {
+			return ( null === $sent || is_scalar( $sent ) ) && $text( $sent ) === $text( $stored );
+		};
+		foreach ( [ 'billing', 'shipping' ] as $kind ) {
+			if ( empty( $args[ $kind ] ) ) {
+				continue;
+			}
+			if ( ! is_array( $args[ $kind ] ) ) {
+				$out[] = $kind;
+				continue;
+			}
+			foreach ( $args[ $kind ] as $field => $sent ) {
+				$getter = 'get_' . $kind . '_' . $field;
+				$known  = array_key_exists( $field, self::sanitize_address_fields( [ $field => '' ] ) ) && is_callable( [ $order, $getter ] );
+				if ( ! $known || ! $same( $sent, $order->$getter( 'edit' ) ) ) {
+					$out[] = $kind . '.' . \Royal_MCP\MCP\Support\SafeText::trim_width( \Royal_MCP\MCP\Support\SafeText::field( (string) $field ), 60 );
+				}
+			}
+		}
+		if ( isset( $args['customer_note'] ) && ! $same( $args['customer_note'], $order->get_customer_note( 'edit' ) ) ) {
+			$out[] = 'customer_note';
+		}
+		if ( $new ) {
+			if ( ! empty( $args['status'] ) && ! $same( $args['status'], $order->get_status( 'edit' ) ) ) {
+				$out[] = 'status';
+			}
+			if ( ! empty( $args['payment_method'] ) && ! $same( $args['payment_method'], $order->get_payment_method( 'edit' ) ) ) {
+				$out[] = 'payment_method';
+			}
+			foreach ( [ 'shipping_lines' => [ 'shipping', [ 'method_id', 'method_title' ] ], 'fee_lines' => [ 'fee', [ 'name' ] ] ] as $arg => $line ) {
+				$items = array_values( $order->get_items( $line[0] ) );
+				foreach ( ( ! empty( $args[ $arg ] ) && is_array( $args[ $arg ] ) ) ? array_values( $args[ $arg ] ) : [] as $i => $sent ) {
+					foreach ( $line[1] as $field ) {
+						$getter = 'get_' . $field;
+						if ( is_array( $sent ) && ! empty( $sent[ $field ] ) && ( ! isset( $items[ $i ] ) || ! $same( $sent[ $field ], $items[ $i ]->$getter( 'edit' ) ) ) ) {
+							$out[] = $arg . '.' . $i . '.' . $field;
+						}
+					}
+				}
+			}
+			foreach ( array_values( (array) ( $args['line_items'] ?? [] ) ) as $i => $sent ) {
+				if ( is_array( $sent ) && isset( $sent['quantity'] ) && ( ! is_numeric( $sent['quantity'] ) || (float) max( 1, (int) $sent['quantity'] ) !== (float) $sent['quantity'] ) ) {
+					$out[] = 'line_items.' . $i . '.quantity';
+				}
+			}
+		}
+		$metas = ( ! empty( $args['meta_data'] ) && is_array( $args['meta_data'] ) ) ? array_values( $args['meta_data'] ) : [];
+		$last  = [];
+		foreach ( $metas as $i => $meta ) {
+			if ( is_array( $meta ) && isset( $meta['key'] ) ) {
+				// A key sent twice holds the last value.
+				$last[ sanitize_text_field( (string) $meta['key'] ) ] = $i;
+			}
+		}
+		foreach ( $last as $key => $i ) {
+			if ( ! $same( $metas[ $i ]['key'], $key ) ) {
+				$out[] = 'meta_data.' . $i . '.key';
+			}
+			$sent   = $metas[ $i ]['value'] ?? '';
+			$stored = $order->get_meta( (string) $key, true, 'edit' );
+			if ( is_scalar( $sent ) ) {
+				if ( ! is_scalar( $stored ) || (string) $sent !== (string) $stored ) {
+					$out[] = 'meta_data.' . $i . '.value';
+				}
+			} else {
+				$out = array_merge( $out, \Royal_MCP\MCP\Server::meta_changes( $sent, $stored, 'meta_data.' . $i . '.value' ) );
+			}
+		}
+		return array_slice( array_values( array_unique( $out ) ), 0, 20 );
+	}
+
+	/** The reply fields and the sentence for order_fields_changed(). */
+	private static function order_change_note( array $changed, array $struct, &$sentence ) {
+		$sentence = '';
+		if ( $changed ) {
+			$sentence                        = ' Saved differently from what was sent: ' . implode( ', ', $changed ) . '.';
+			$struct['changed_before_saving'] = $changed;
+			$struct['warnings']              = array_merge( (array) ( $struct['warnings'] ?? [] ), [ 'Some fields were changed or left out before saving, usually because they hold HTML that is not allowed there, a value that is not valid, or a field orders do not have. See changed_before_saving, and compare the order with what you sent.' ] );
+		}
+		return $struct;
 	}
 
 	/**

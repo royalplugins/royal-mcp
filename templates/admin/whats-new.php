@@ -2,7 +2,7 @@
 /**
  * Royal MCP — What's New modal template.
  *
- * Whats-New-For-Version: 2.0.9
+ * Whats-New-For-Version: 2.0.10
  *
  * Rendered from Whats_New::render_modal() on admin_footer (Royal MCP pages
  * only). JS (assets/js/whats-new.js) handles show/hide + AJAX dismissal.
@@ -28,103 +28,80 @@ $rmcp_wn_royally_url   = 'https://royalplugins.com/royal-mcp-pro/?utm_source=roy
             <img class="rmcp-wn-header-logo" src="<?php echo esc_url( $rmcp_wn_img_base . 'royal-shield.png' ); ?>" alt="">
             <div class="rmcp-wn-header-titles">
                 <h2 id="rmcp-wn-title"><?php esc_html_e( "What's New in Royal MCP", 'royal-mcp' ); ?></h2>
-                <p><?php esc_html_e( '2.0.9: Your AI finds the work', 'royal-mcp' ); ?></p>
+                <p><?php esc_html_e( '2.0.10: Your pages, your rules', 'royal-mcp' ); ?></p>
             </div>
             <button type="button" class="rmcp-wn-close" data-royal-mcp-wn-close aria-label="<?php esc_attr_e( 'Close', 'royal-mcp' ); ?>">&times;</button>
         </div>
 
         <div class="rmcp-wn-slides">
 
-            <!-- SLIDE 1: Site suggestions: a short chat with counted jobs -->
+            <!-- SLIDE 1: BeBuilder: a page with its picture and headline changed -->
             <div class="rmcp-wn-slide">
                 <div class="rmcp-wn-slide-visual">
-                    <div class="rmcp-wn-vis rmcp-wn-ask" aria-hidden="true">
-                        <div class="rmcp-wn-ask-me"><?php esc_html_e( 'What does my site need?', 'royal-mcp' ); ?></div>
-                        <div class="rmcp-wn-ask-ai">
-                            <div><b>4</b><span><?php esc_html_e( 'pages without a search description', 'royal-mcp' ); ?></span></div>
-                            <div><b>12</b><span><?php esc_html_e( 'images without alt text', 'royal-mcp' ); ?></span></div>
-                            <div><b>3</b><span><?php esc_html_e( 'drafts nobody touched for 90 days', 'royal-mcp' ); ?></span></div>
-                        </div>
-                        <div class="rmcp-wn-ask-me"><?php esc_html_e( 'Write the descriptions', 'royal-mcp' ); ?></div>
+                    <div class="rmcp-wn-vis rmcp-wn-layout" aria-hidden="true">
+                        <div class="rmcp-wn-layout-hero"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg><?php esc_html_e( 'New image', 'royal-mcp' ); ?></span></div>
+                        <div class="rmcp-wn-layout-title"><s><?php esc_html_e( 'Winter sale', 'royal-mcp' ); ?></s><b><?php esc_html_e( 'Spring sale', 'royal-mcp' ); ?></b></div>
+                        <div class="rmcp-wn-layout-wraps"><i></i><i></i><i></i></div>
+                        <div class="rmcp-wn-layout-foot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-15-6.7L3 13"/></svg><?php esc_html_e( 'Undo ready', 'royal-mcp' ); ?></div>
                     </div>
                 </div>
                 <div class="rmcp-wn-slide-body">
-                    <span class="rmcp-wn-tag"><?php esc_html_e( 'Site suggestions', 'royal-mcp' ); ?></span>
-                    <h3><?php esc_html_e( 'Your AI tells you what your site needs', 'royal-mcp' ); ?></h3>
-                    <p><?php esc_html_e( 'Ask what your site needs and your AI answers with real jobs it counted: pages without a search description, images without alt text, forgotten drafts, waiting comments and updates.', 'royal-mcp' ); ?></p>
-                    <p><?php esc_html_e( 'The top three also show on your dashboard with a sentence ready to copy into your chat, and nothing starts until you ask for it.', 'royal-mcp' ); ?></p>
+                    <span class="rmcp-wn-tag"><?php esc_html_e( 'BeBuilder (BeTheme)', 'royal-mcp' ); ?></span>
+                    <h3><?php esc_html_e( 'Edit your BeTheme pages by chat', 'royal-mcp' ); ?></h3>
+                    <p><?php esc_html_e( 'Your AI can now read how a BeBuilder page is laid out, replace text, swap an image across the page, or copy the page as a draft.', 'royal-mcp' ); ?></p>
+                    <p><?php esc_html_e( 'Ask to see the matches first if you like. Every change comes with undo.', 'royal-mcp' ); ?></p>
                 </div>
             </div>
 
-            <!-- SLIDE 2: Events: a month grid with one day picked and its event -->
+            <!-- SLIDE 2: Sign-in: the switch and what it does to two kinds of apps (the one dark visual) -->
             <div class="rmcp-wn-slide is-reversed">
                 <div class="rmcp-wn-slide-body">
-                    <span class="rmcp-wn-tag"><?php esc_html_e( 'The Events Calendar', 'royal-mcp' ); ?></span>
-                    <h3><?php esc_html_e( 'Create and change events by chat', 'royal-mcp' ); ?></h3>
-                    <p><?php esc_html_e( 'With The Events Calendar, your AI can find events by date, venue or organizer, create new ones as drafts, and change the time, venue, cost or link.', 'royal-mcp' ); ?></p>
-                    <p><?php esc_html_e( 'Times stay in the event\'s own timezone, and every change can be undone.', 'royal-mcp' ); ?></p>
+                    <span class="rmcp-wn-tag"><?php esc_html_e( 'Sign-in', 'royal-mcp' ); ?></span>
+                    <h3><?php esc_html_e( 'You decide how AI apps sign in', 'royal-mcp' ); ?></h3>
+                    <p><?php esc_html_e( 'Some AI apps identify themselves with a web address instead of registering with your site. A new switch under Connections lets you turn that off.', 'royal-mcp' ); ?></p>
+                    <p><?php esc_html_e( 'New sign-ins from those apps are then refused. Apps that are already connected stay connected until their sign-in ends.', 'royal-mcp' ); ?></p>
                 </div>
                 <div class="rmcp-wn-slide-visual">
-                    <div class="rmcp-wn-vis rmcp-wn-month" aria-hidden="true">
-                        <div class="rmcp-wn-month-head"><?php esc_html_e( 'June', 'royal-mcp' ); ?></div>
-                        <div class="rmcp-wn-month-grid">
-                            <i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i>10</i><i>11</i><i class="is-on">12</i><i>13</i><i>14</i><i>15</i><i>16</i><i>17</i><i>18</i><i>19</i><i>20</i><i>21</i>
-                        </div>
-                        <div class="rmcp-wn-month-event"><b><?php esc_html_e( 'Summer open day', 'royal-mcp' ); ?></b><span><?php esc_html_e( 'Fri 12 June, 10:00 to 16:00', 'royal-mcp' ); ?></span><span><?php esc_html_e( 'Town Hall', 'royal-mcp' ); ?></span></div>
+                    <div class="rmcp-wn-vis rmcp-wn-signin" aria-hidden="true">
+                        <div class="rmcp-wn-signin-switch"><span><?php esc_html_e( 'Let AI apps identify themselves by a web address', 'royal-mcp' ); ?></span><i class="rmcp-wn-toggle"></i></div>
+                        <div class="rmcp-wn-signin-app is-in"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></i><span><?php esc_html_e( 'Registered with your site', 'royal-mcp' ); ?></span><b><?php esc_html_e( 'Can sign in', 'royal-mcp' ); ?></b></div>
+                        <div class="rmcp-wn-signin-app is-out"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg></i><span><?php esc_html_e( 'Only gives a web address', 'royal-mcp' ); ?></span><b><?php esc_html_e( 'Refused', 'royal-mcp' ); ?></b></div>
                     </div>
                 </div>
             </div>
 
-            <!-- SLIDE 3: Formidable: one form entry with the personal answers hidden -->
+            <!-- SLIDE 3: Redirects: a loop that is refused and a protected address -->
             <div class="rmcp-wn-slide">
                 <div class="rmcp-wn-slide-visual">
-                    <div class="rmcp-wn-vis rmcp-wn-answer" aria-hidden="true">
-                        <div class="rmcp-wn-answer-head"><b><?php esc_html_e( 'Quote request', 'royal-mcp' ); ?></b><em><?php esc_html_e( 'Entry 218', 'royal-mcp' ); ?></em></div>
-                        <div class="rmcp-wn-answer-row"><span><?php esc_html_e( 'Service', 'royal-mcp' ); ?></span><b><?php esc_html_e( 'Garden design', 'royal-mcp' ); ?></b></div>
-                        <div class="rmcp-wn-answer-row"><span><?php esc_html_e( 'Budget', 'royal-mcp' ); ?></span><b><?php esc_html_e( '2,000 to 5,000', 'royal-mcp' ); ?></b></div>
-                        <div class="rmcp-wn-answer-row is-hidden"><span><?php esc_html_e( 'Email', 'royal-mcp' ); ?></span><b><?php esc_html_e( 'Hidden', 'royal-mcp' ); ?></b></div>
-                        <div class="rmcp-wn-answer-row is-hidden"><span><?php esc_html_e( 'Phone', 'royal-mcp' ); ?></span><b><?php esc_html_e( 'Hidden', 'royal-mcp' ); ?></b></div>
+                    <div class="rmcp-wn-vis rmcp-wn-loopback" aria-hidden="true">
+                        <div class="rmcp-wn-loopback-ring"><svg viewBox="0 0 240 120" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path class="is-go" d="M60 40C82 6 158 6 180 40"/><path class="is-go" d="M181 28l-1 12-12-3"/><path class="is-back" stroke-dasharray="5 6" d="M180 80C158 114 82 114 60 80"/><path class="is-back" d="M59 92l1-12 12 3"/></svg><span>/old-menu/</span><span>/menu/</span><em><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg></em></div>
+                        <div class="rmcp-wn-loopback-row is-bad"><?php esc_html_e( 'Leads back to itself', 'royal-mcp' ); ?><b><?php esc_html_e( 'Refused', 'royal-mcp' ); ?></b></div>
+                        <div class="rmcp-wn-loopback-row"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><?php esc_html_e( 'Your AI connection', 'royal-mcp' ); ?><b><?php esc_html_e( 'Protected', 'royal-mcp' ); ?></b></div>
                     </div>
                 </div>
                 <div class="rmcp-wn-slide-body">
-                    <span class="rmcp-wn-tag"><?php esc_html_e( 'Formidable Forms', 'royal-mcp' ); ?></span>
-                    <h3><?php esc_html_e( 'Forms and entries, answered in your chat', 'royal-mcp' ); ?></h3>
-                    <p><?php esc_html_e( 'Ask how many people filled in a form this week and what they wanted, or have your AI change a form\'s name, description or status.', 'royal-mcp' ); ?></p>
-                    <p><?php esc_html_e( 'Names, emails, phone numbers and other personal answers stay hidden unless you allow them.', 'royal-mcp' ); ?></p>
+                    <span class="rmcp-wn-tag"><?php esc_html_e( 'Redirects', 'royal-mcp' ); ?></span>
+                    <h3><?php esc_html_e( 'Redirects that don\'t get in the way', 'royal-mcp' ); ?></h3>
+                    <p><?php esc_html_e( 'When your AI adds a redirect in Redirection or 301 Redirects, Royal MCP checks where it leads and refuses one that sends visitors back to where they started.', 'royal-mcp' ); ?></p>
+                    <p><?php esc_html_e( 'The addresses your AI apps connect through are protected too, unless you ask for exactly that redirect.', 'royal-mcp' ); ?></p>
                 </div>
             </div>
 
-            <!-- SLIDE 4: 301 Redirects: a missing address sent on to a page (the one dark visual) -->
+            <!-- SLIDE 4: Large changes: a dial past its limit -->
             <div class="rmcp-wn-slide is-reversed">
                 <div class="rmcp-wn-slide-body">
-                    <span class="rmcp-wn-tag"><?php esc_html_e( '301 Redirects and SEO', 'royal-mcp' ); ?></span>
-                    <h3><?php esc_html_e( 'Send lost visitors to the right page', 'royal-mcp' ); ?></h3>
-                    <p><?php esc_html_e( 'With the 301 Redirects plugin, your AI can list the addresses visitors could not find and send each one to the right page, with undo.', 'royal-mcp' ); ?></p>
-                    <p><?php esc_html_e( 'SEO titles, descriptions and social cards can now also be read and changed in SiteSEO and SureRank.', 'royal-mcp' ); ?></p>
+                    <span class="rmcp-wn-tag"><?php esc_html_e( 'Large changes', 'royal-mcp' ); ?></span>
+                    <h3><?php esc_html_e( 'Too big? Your AI hears it right away', 'royal-mcp' ); ?></h3>
+                    <p><?php esc_html_e( 'When an AI app sends more than your site should take in one go, Royal MCP turns it down before any work starts and leaves your content as it is.', 'royal-mcp' ); ?></p>
+                    <p><?php esc_html_e( 'The reply names the size and the limit, so your AI can send less or split the job into parts.', 'royal-mcp' ); ?></p>
                 </div>
                 <div class="rmcp-wn-slide-visual">
-                    <div class="rmcp-wn-vis rmcp-wn-route" aria-hidden="true">
-                        <div class="rmcp-wn-route-stop"><b>404</b><span>/summer-menu/</span><em><?php esc_html_e( '38 visits', 'royal-mcp' ); ?></em></div>
-                        <div class="rmcp-wn-route-way"><i></i><b>301</b><i></i></div>
-                        <div class="rmcp-wn-route-stop is-found"><b><?php esc_html_e( 'Our menu', 'royal-mcp' ); ?></b><span>/menu/</span></div>
+                    <div class="rmcp-wn-vis rmcp-wn-dial" aria-hidden="true">
+                        <svg viewBox="0 0 200 112" fill="none" stroke="currentColor" stroke-linecap="butt"><path class="is-ok" stroke-width="16" d="M20 100A80 80 0 0 1 124.7 23.9"/><path class="is-over" stroke-width="16" d="M127.3 24.8A80 80 0 0 1 180 100"/><path class="is-needle" stroke-width="4" stroke-linecap="round" d="M100 100L155 82"/><circle class="is-hub" cx="100" cy="100" r="7"/></svg>
+                        <div class="rmcp-wn-dial-size">12 MB</div>
+                        <div class="rmcp-wn-dial-limit"><?php esc_html_e( 'Limit for a page layout: 8 MB', 'royal-mcp' ); ?></div>
+                        <div class="rmcp-wn-dial-foot"><span><?php esc_html_e( 'Nothing saved', 'royal-mcp' ); ?></span><span><?php esc_html_e( 'Clear reason', 'royal-mcp' ); ?></span></div>
                     </div>
-                </div>
-            </div>
-
-            <!-- SLIDE 5: Speed: two bars, before and now -->
-            <div class="rmcp-wn-slide">
-                <div class="rmcp-wn-slide-visual">
-                    <div class="rmcp-wn-vis rmcp-wn-load" aria-hidden="true">
-                        <div class="rmcp-wn-load-label"><?php esc_html_e( 'Our code on a visitor page', 'royal-mcp' ); ?></div>
-                        <div class="rmcp-wn-load-row"><span><?php esc_html_e( 'Before', 'royal-mcp' ); ?></span><i style="width:100%"></i><b>552 KB</b></div>
-                        <div class="rmcp-wn-load-row is-now"><span><?php esc_html_e( 'Now', 'royal-mcp' ); ?></span><i style="width:51%"></i><b>284 KB</b></div>
-                    </div>
-                </div>
-                <div class="rmcp-wn-slide-body">
-                    <span class="rmcp-wn-tag"><?php esc_html_e( 'Speed', 'royal-mcp' ); ?></span>
-                    <h3><?php esc_html_e( 'Lighter on your site and on your AI', 'royal-mcp' ); ?></h3>
-                    <p><?php esc_html_e( 'Royal MCP now loads about half as much of its own code on the pages your visitors see, 284 KB instead of 552 KB in our test, and makes no settings lookups of its own there.', 'royal-mcp' ); ?></p>
-                    <p><?php esc_html_e( 'Replies to your AI are smaller too, the plugin list by about a third, which leaves more room in the conversation.', 'royal-mcp' ); ?></p>
                 </div>
             </div>
 

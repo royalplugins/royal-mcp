@@ -507,8 +507,13 @@ class BeBuilder_Store {
 			return $out;
 		}
 		if ( $undo ) {
-			self::mark_written( $undo['token'], $state, $post_id );
-			$out['undo'] = $undo;
+			$kept        = self::mark_written( $undo, $state, $post_id, $key, $summary );
+			$out['undo'] = $kept ? $kept : null;
+			if ( ! $kept ) {
+				$out['warnings'][] = 'The earlier layout could not be kept for undo.';
+			} elseif ( ! empty( $kept['needs_force'] ) ) {
+				$out['warnings'][] = 'What the page looks like after this change could not be recorded, so its undo works only with force: true and would also remove later edits.';
+			}
 		} else {
 			$out['warnings'][] = 'The earlier layout is too large to keep for undo.';
 		}
@@ -547,21 +552,49 @@ class BeBuilder_Store {
 		] ) : [];
 	}
 
-	/** Adds what the page looks like after the write, so an undo can tell later edits. */
-	private static function mark_written( string $token, array $state, int $post_id ): void {
-		Undo_Store::narrow( $token, $state, [ 'pre_op_state' => [ 'written' => self::fingerprint( $post_id ) ] + $state ] );
+	/**
+	 * Adds what the page looks like after the write, so an undo can tell later edits. A record too large for
+	 * one row cannot be changed in place, so a complete one is stored and takes its place.
+	 *
+	 * When that cannot be stored either, the first record stays: it puts the page back with force only,
+	 * and its details say so.
+	 *
+	 * @return array Undo details to hand out, or [] when no record is left.
+	 */
+	private static function mark_written( array $undo, array $state, int $post_id, string $key, string $summary ): array {
+		$full = [ 'written' => self::fingerprint( $post_id ) ] + $state;
+		if ( Undo_Store::narrow( $undo['token'], $state, [ 'pre_op_state' => $full ] ) ) {
+			return $undo;
+		}
+		$whole = Undo_Store::store( [
+			'op'           => self::UNDO_OP,
+			'summary'      => $summary,
+			'target'       => [ 'post_id' => $post_id, 'meta_key' => $key ],
+			'pre_op_state' => $full,
+		] );
+		if ( ! $whole ) {
+			if ( null === Undo_Store::read( $undo['token'] ) ) {
+				return [];
+			}
+			$undo['summary']    .= ' (needs force: true)';
+			$undo['needs_force'] = true;
+			return $undo;
+		}
+		Undo_Store::delete( $undo['token'] );
+		return $whole;
 	}
 
 	/**
 	 * Removes the layout (or only the preview) with the copies made from it.
 	 *
-	 * @return array Undo details, or [] when the layout is too large to keep.
+	 * @return array Undo details, or [] when the layout could not be kept.
 	 * @throws Tool_Refusal
 	 */
 	public static function remove( int $post_id, string $key ): array {
 		self::assert_not_open( $post_id );
-		$state = [];
-		$undo  = self::keep( $post_id, $key, self::raw_rows( $post_id, self::keys( $key ) ), sprintf( 'Put back the BeBuilder layout of post %d', $post_id ), $state );
+		$state   = [];
+		$summary = sprintf( 'Put back the BeBuilder layout of post %d', $post_id );
+		$undo    = self::keep( $post_id, $key, self::raw_rows( $post_id, self::keys( $key ) ), $summary, $state );
 		foreach ( self::keys( $key ) as $k ) {
 			delete_post_meta( $post_id, $k );
 		}
@@ -569,10 +602,7 @@ class BeBuilder_Store {
 			delete_post_meta( $post_id, self::EDITOR_COPY );
 		}
 		wp_cache_delete( $post_id, 'post_meta' );
-		if ( $undo ) {
-			self::mark_written( $undo['token'], $state, $post_id );
-		}
-		return $undo;
+		return $undo ? self::mark_written( $undo, $state, $post_id, $key, $summary ) : $undo;
 	}
 
 	/** Stored rows from an undo snapshot, or null. */
@@ -638,7 +668,11 @@ class BeBuilder_Store {
 		}
 		if ( ! $force ) {
 			self::assert_not_open( $post_id, 'undo' );
-			if ( ! hash_equals( (string) ( $snapshot['pre_op_state']['written'] ?? '' ), self::fingerprint( $post_id ) ) ) {
+			$written = (string) ( $snapshot['pre_op_state']['written'] ?? '' );
+			if ( '' === $written ) {
+				throw new Tool_Refusal( 'edited_since_write', sprintf( 'edited_since_write: what post %d looked like after this operation was not recorded, so later edits cannot be ruled out and undoing it would remove them. The undo token stays valid: undo again with force: true to restore the earlier version anyway.', $post_id ), [ 'post_id' => $post_id ] );
+			}
+			if ( ! hash_equals( $written, self::fingerprint( $post_id ) ) ) {
 				throw new Tool_Refusal( 'edited_since_write', sprintf( 'edited_since_write: post %d has been edited since this operation, so undoing it would also remove those later edits. The undo token stays valid: undo again with force: true to restore the earlier version anyway.', $post_id ), [ 'post_id' => $post_id ] );
 			}
 		}
@@ -799,9 +833,9 @@ class BeBuilder_Store {
 			'Saved the BeBuilder layout of post %1$d (%2$d sections%3$s).%4$s',
 			$post_id,
 			count( $done['layout'] ),
-			$done['undo'] ? ', undo available' : ', undo not available',
+			$done['undo'] ? ( empty( $done['undo']['needs_force'] ) ? ', undo available' : ', undo available with force: true only' ) : ', undo not available',
 			$done['refreshed'] ? '' : ' Its styles were not made again: save the page once in BeBuilder.'
 		);
-		return [ 'struct' => $struct, 'undo' => $done['undo'], 'text' => $text ];
+		return [ 'struct' => $struct, 'undo' => $done['undo'] ?? [], 'text' => $text ];
 	}
 }

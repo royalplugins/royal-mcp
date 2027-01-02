@@ -232,6 +232,7 @@ class Change_View {
 			case 'wc_empty_coupon_trash':
 				return [ [ 'manage_woocommerce' ] ];
 			case 'elementor_clone_page':
+			case 'bebuilder_clone_page':
 			case 'elementor_import_template':
 				return [ [ 'delete_post', (int) ( $pre['created_post_id'] ?? 0 ) ] ];
 			case 'divi_clone_page':
@@ -844,6 +845,7 @@ class Change_View {
 			case 'wc_create_variation':
 			case 'wc_create_coupon':
 			case 'elementor_clone_page':
+			case 'bebuilder_clone_page':
 			case 'elementor_import_template':
 			case 'divi_clone_page':
 				$keys = [ 'wc_create_product' => 'product_id', 'wc_create_variation' => 'variation_id', 'wc_create_coupon' => 'coupon_id', 'divi_clone_page' => 'created_post_id' ];

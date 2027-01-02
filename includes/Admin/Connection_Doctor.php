@@ -478,7 +478,7 @@ class Connection_Doctor {
 		if ( ! method_exists( Token_Store::class, 'cimd_fetch_failure' ) ) {
 			return null;
 		}
-		$f = Token_Store::cimd_fetch_failure();
+		$f = Token_Store::cimd_enabled() ? Token_Store::cimd_fetch_failure() : null;
 		if ( null === $f ) {
 			return null;
 		}

@@ -83,6 +83,7 @@ use Royal_MCP\Integrations\CFDB7 as CFDB7Integration;
 use Royal_MCP\Integrations\MetForm as MetFormIntegration;
 use Royal_MCP\Integrations\SureForms as SureFormsIntegration;
 use Royal_MCP\Integrations\Formidable as FormidableIntegration;
+use Royal_MCP\Integrations\BeBuilder as BeBuilderIntegration;
 use Royal_MCP\Integrations\SimpleHistory as SimpleHistoryIntegration;
 use Royal_MCP\Integrations\DisableComments as DisableCommentsIntegration;
 use Royal_MCP\Integrations\WPStatistics as WPStatisticsIntegration;
@@ -247,6 +248,9 @@ class Server {
      */
     private $request_handlers = [];
 
+    /** @var self|null The server that last ran a tool. */
+    private static $running = null;
+
     public function __construct() {
         $this->register_default_handlers();
         // Runs last on royal_mcp_tools so it sees the final Free + Pro tool
@@ -336,7 +340,7 @@ class Server {
     const READ_VERBS = [ 'get', 'list', 'count', 'search', 'audit', 'verify', 'validate', 'diff', 'discover' ];
 
     /** Write tools whose dry run is known to change nothing: with dry_run true they count as reads. */
-    const DRY_RUN_READS = [ 'wp_replace_in_post', 'wp_replace_in_page', 'elementor_replace_text', 'elementor_rebuild_post_content_bulk',
+    const DRY_RUN_READS = [ 'wp_replace_in_post', 'wp_replace_in_page', 'bebuilder_replace_text', 'bebuilder_replace_image', 'elementor_replace_text', 'elementor_rebuild_post_content_bulk',
         'cookieyes_update_banner_text', 'cookieyes_update_cookie_description', 'cookieyes_update_category_description', 'cookie_notice_update_banner_text',
         'disable_comments_set_mode',
         'cptui_register_post_type', 'cptui_register_taxonomy', 'cptui_update_post_type_labels', 'cptui_update_taxonomy_labels',
@@ -362,6 +366,8 @@ class Server {
         'wp_replace_text_in_blocks'        => [ 'post_id', 'id' ],
         'wp_update_block_attributes'       => [ 'post_id', 'id' ],
         'elementor_replace_text'           => [ 'post_id' ],
+        'bebuilder_replace_text'           => [ 'post_id' ],
+        'bebuilder_replace_image'          => [ 'post_id' ],
         'elementor_replace_image'          => [ 'post_id' ],
         'elementor_add_widget'             => [ 'post_id' ],
         'elementor_apply_template_to_page' => [ 'target_post_id' ],
@@ -429,12 +435,15 @@ class Server {
         'wp_get_block_outline'       => [ 'post_id', 'id' ],
         'elementor_get_page_outline' => [ 'post_id' ],
         'divi_get_page_outline'      => [ 'post_id' ],
+        'bebuilder_get_page_outline' => [ 'post_id' ],
         'tec_get_event'              => [ 'event_id' ],
     ];
 
     /**
      * A short fingerprint of what a content write works on: the stored content,
-     * Elementor's layout data and the last-modified time. Any save changes it.
+     * Elementor's layout data and the last-modified time. Any save changes it. It is keyed
+     * with the site's own salt and the post id, so it tells whether this post changed and
+     * nothing about the parts of it the reads hide.
      */
     public static function content_hash( $post_id ) {
         clean_post_cache( (int) $post_id );
@@ -452,7 +461,7 @@ class Server {
                 $elementor .= "\0" . (string) wp_json_encode( get_post_meta( (int) $post_id, $event_key ) );
             }
         }
-        return substr( hash( 'sha256', (string) $post->post_content . "\0" . $elementor . "\0" . (string) $post->post_modified_gmt . "\0" . (string) $post->post_title ), 0, 32 );
+        return substr( hash_hmac( 'sha256', (int) $post_id . "\0" . (string) $post->post_content . "\0" . $elementor . "\0" . (string) $post->post_modified_gmt . "\0" . (string) $post->post_title, wp_salt( 'auth' ) ), 0, 32 );
     }
 
     /** The post id a content tool call names, or 0. */
@@ -999,7 +1008,7 @@ class Server {
         'page_status'          => 'Show only landing pages with this status.',
         'referral_ids'         => 'IDs of the referrals to change.',
         'new_status'           => 'Status to set: pending, approved, rejected or paid.',
-        'commission_type'      => 'percentage or flat.',
+        'commission_type'      => 'percentage, or fixed for an amount of money (flat is read as fixed).',
         'commission_rate'      => 'Commission rate (a percentage for percentage commissions).',
         'goal'                 => 'Target the affiliate has to reach.',
         'metric'               => 'What counts toward the goal, for example referrals or revenue.',
@@ -1075,7 +1084,7 @@ class Server {
         'cf7_' => 'Contact Form 7', 'monsterinsights_' => 'MonsterInsights', 'w3tc_' => 'W3 Total Cache', 'duplicator_' => 'Duplicator',
         'ai1wm_' => 'All-in-One WP Migration', 'wpvivid_' => 'WPvivid', 'jetpack_' => 'Jetpack', 'backwpup_' => 'BackWPup', 'backuply_' => 'Backuply',
         'rankmath_' => 'Rank Math', 'seobolt_' => 'SEObolt', 'seopress_' => 'SEOPress', 'siteseo_' => 'SiteSEO', 'surerank_' => 'SureRank', 'aioseo_' => 'All in One SEO', 'bp_' => 'BuddyPress',
-        'tablepress_' => 'TablePress', 'tec_' => 'The Events Calendar', 'formidable_' => 'Formidable Forms', 'snippets_' => 'Code Snippets', 'complianz_' => 'Complianz', 'wpcode_' => 'WPCode',
+        'tablepress_' => 'TablePress', 'tec_' => 'The Events Calendar', 'formidable_' => 'Formidable Forms', 'bebuilder_' => 'BeBuilder', 'snippets_' => 'Code Snippets', 'complianz_' => 'Complianz', 'wpcode_' => 'WPCode',
         'relevanssi_' => 'Relevanssi', 'ninjaforms_' => 'Ninja Forms', 'fluentform_' => 'Fluent Forms', 'formforge_' => 'FormForge',
         'rafp_' => 'Royal Affiliate', 'mailpoet_' => 'MailPoet', 'image_optimisation_' => 'Image optimisation', 'rsssl_' => 'Really Simple Security',
         'wpo_' => 'WP-Optimize', 'wpmailsmtp_' => 'WP Mail SMTP', 'akismet_' => 'Akismet', 'antispambee_' => 'Antispam Bee', 'llar_' => 'Limit Login Attempts Reloaded', 'loginizer_' => 'Loginizer', 'aios_' => 'All-In-One Security', 'sg_security_' => 'SiteGround Security', 'sucuri_' => 'Sucuri Security', 'siteguard_' => 'SiteGuard', 'cfdb7_' => 'Contact Form CFDB7', 'metform_' => 'MetForm', 'sureforms_' => 'SureForms', 'simplehistory_' => 'Simple History', 'wpal_' => 'WP Activity Log', 'forminator_' => 'Forminator', 'spectra_' => 'Spectra',
@@ -1266,7 +1275,7 @@ class Server {
     }
 
     /**
-     * wp-json fallback URL for the RFC 9728 Protected Resource Metadata
+     * REST fallback URL for the RFC 9728 Protected Resource Metadata
      * document. Serves the identical payload as the root well-known URL —
      * clients that can't reach the root path (managed hosts that reserve
      * the /.well-known/* prefix at the edge layer) discover the same
@@ -1277,7 +1286,7 @@ class Server {
      * @return string
      */
     public static function get_resource_metadata_fallback_url() {
-        return home_url( '/wp-json/royal-mcp/v1/.well-known/oauth-protected-resource' . \Royal_MCP\OAuth\Server::current_request_resource_path() );
+        return home_url( \Royal_MCP\OAuth\Server::rest_namespace_path() . '/.well-known/oauth-protected-resource' . \Royal_MCP\OAuth\Server::current_request_resource_path() );
     }
 
     /**
@@ -2636,6 +2645,7 @@ class Server {
             case 'wp_create_post_trash':
             case 'elementor_clone_page':
             case 'elementor_import_template':
+            case 'bebuilder_clone_page':
             case 'divi_clone_page':
                 $pid  = (int) ( $target['post_id'] ?? ( $pre['created_post_id'] ?? ( $target['created_post_id'] ?? 0 ) ) );
                 $type = (string) ( $target['post_type'] ?? ( $pid > 0 ? get_post_type( $pid ) : '' ) );
@@ -2860,12 +2870,21 @@ class Server {
         $find = $args['find'];
         $replace = $args['replace'];
         // Raw stored content, NOT filtered output — replacement operates on
-        // exactly what wp_update_post would receive back.
-        $content = (string) get_post($post_id)->post_content; // audit:null-chain-ok -- post existence verified by every caller before delegating here
-        $occurrences = substr_count($content, $find);
+        // exactly what wp_update_post would receive back. The parts the reads hide are
+        // held apart: they are not searched, counted or changed.
+        $content = (string) $target_post->post_content;
+        $parts   = new Support\Hidden_Parts($content, $find, $replace);
+        $held    = self::hold_post_field($parts, $target_post);
+        if ($parts->is_all($held)) {
+            throw Support\Hidden_Parts::not_searchable(sprintf('%s %d', $noun, $post_id));
+        }
+        $occurrences = substr_count($held, $find);
         if (array_key_exists('expected_count', $args) && intval($args['expected_count']) !== $occurrences) {
             throw new \Exception(sprintf('expected_count is %d but %d occurrence(s) found; content unchanged.', intval($args['expected_count']), $occurrences));
         }
+        $tool = 'page' === $noun ? 'wp_replace_in_page' : 'wp_replace_in_post';
+        $size = new Support\Result_Size($tool, sprintf('the content of %s %d', $noun, $post_id), Support\Field_Size::argument_limit('content', $tool), strlen($parts->show($held)));
+        $size->times($occurrences, $find, $replace);
         if (self::wants_dry_run($args)) {
             // Preview shape matches wp_update_option and wp_update_permalink_structure
             // so any agent that learned the {state, preview, would_execute} envelope
@@ -2873,20 +2892,22 @@ class Server {
             // false when zero occurrences would match (the real call throws) and
             // when find === replace (the real call also throws).
             $would_execute   = ( $occurrences > 0 && $find !== $replace );
-            $projected_after = $would_execute ? str_replace( $find, $replace, $content ) : $content;
+            $projected_after = $would_execute ? str_replace( $find, $replace, $held ) : $held;
             if ( $would_execute ) {
-                \Royal_MCP\MCP\Support\Post_Access::assert_theme_write( (string) $target_post->post_type, $projected_after );
+                \Royal_MCP\MCP\Support\Post_Access::assert_theme_write( (string) $target_post->post_type, $parts->release( $projected_after ) );
             }
             $find_len        = strlen( $find );
             $replace_len     = strlen( $replace );
-            $size_delta      = $would_execute ? ( strlen( $projected_after ) - strlen( $content ) ) : 0;
+            $length_before   = strlen( $parts->show( $held ) );
+            $length_after    = strlen( $parts->show( $projected_after ) );
+            $size_delta      = $length_after - $length_before;
             $preview = [
                 'id'                     => $post_id,
                 'occurrences'            => $occurrences,
                 'find_length'            => $find_len,
                 'replace_length'         => $replace_len,
-                'content_length_before'  => strlen( $content ),
-                'content_length_after'   => strlen( $projected_after ),
+                'content_length_before'  => $length_before,
+                'content_length_after'   => $length_after,
                 'size_delta_bytes'       => $size_delta,
                 'find_equals_replace'    => ( $find === $replace ),
             ];
@@ -2917,11 +2938,15 @@ class Server {
         if ($find === $replace) {
             throw new \Exception('find and replace are identical; nothing to do.');
         }
-        $new_content = str_replace($find, $replace, $content);
+        $new_held    = str_replace($find, $replace, $held);
+        $new_content = $parts->release($new_held);
         \Royal_MCP\MCP\Support\Post_Access::assert_theme_write((string) $target_post->post_type, $new_content);
         // See wp_create_post for the wp_slash + no-wp_kses_post rationale;
         // kses still applies inside wp_update_post for callers without
         // unfiltered_html, which the verification below surfaces.
+        if ('custom_css' !== $target_post->post_type && !$parts->survives_save($new_held)) {
+            throw Support\Hidden_Parts::would_change(sprintf('%s %d', $noun, $post_id));
+        }
         $result = wp_update_post(['ID' => $post_id, 'post_content' => wp_slash($new_content)], true);
         if (is_wp_error($result)) throw new \Exception(esc_html($result->get_error_message()));
         $stored = (string) get_post($post_id)->post_content; // audit:null-chain-ok -- post just successfully updated, row exists
@@ -2931,8 +2956,8 @@ class Server {
             'occurrences' => $occurrences,
             'replaced' => $occurrences,
             'verified' => $verified,
-            'content_length_before' => strlen($content),
-            'content_length_after' => strlen($stored),
+            'content_length_before' => strlen($parts->show($held)),
+            'content_length_after' => strlen($parts->show($new_held)) + strlen($stored) - strlen($new_content),
             'message' => sprintf('%s content updated: %d occurrence(s) replaced.', ucfirst($noun), $occurrences),
         ];
         if (!$verified) {
@@ -2966,6 +2991,59 @@ class Server {
             ],
         ]);
         return \Royal_MCP\MCP\Support\Envelope::success(sprintf('%s %d content updated: %d occurrence(s) replaced%s, undo available.', ucfirst($noun), $post_id, $occurrences, $verified ? '' : ' (WordPress changed the stored text on save: re-read it)'), $response, $undo);
+    }
+
+    /**
+     * The meta key a custom field tool was called with, cleaned. A missing key is refused with the
+     * names of the arguments that were sent (never their values), so a call that used another name
+     * for it can be put right.
+     *
+     * @param mixed  $args        Tool arguments.
+     * @param string $type        'post' or 'term'.
+     * @param bool   $needs_value Whether the tool also needs a value.
+     * @return string
+     * @throws \Royal_MCP\MCP\Support\Tool_Refusal When there is no usable key.
+     */
+    private static function required_meta_key($args, $type = 'post', $needs_value = false) {
+        $args = is_array($args) ? $args : [];
+        $key  = \Royal_MCP\MCP\Support\Protected_Meta::clean_key($args['key'] ?? '', $type);
+        // WordPress stores nothing under an empty key or "0".
+        if ('' !== $key && '0' !== $key) {
+            return $key;
+        }
+        $sent = [];
+        foreach (array_slice(array_keys($args), 0, 20) as $name) {
+            $name = \Royal_MCP\MCP\Support\SafeText::trim_width(\Royal_MCP\MCP\Support\SafeText::field((string) $name), 60);
+            if ('' !== $name) {
+                $sent[] = $name;
+            }
+        }
+        $missing = $needs_value && !array_key_exists('value', $args) ? 'key and value are required' : 'key is required';
+        throw new \Royal_MCP\MCP\Support\Tool_Refusal(
+            'invalid_args',
+            sprintf(
+                '%s: key is the name of the custom field, as text%s. This call sent: %s. Nothing was changed.',
+                $missing,
+                array_key_exists('meta_key', $args) ? ' (send what you put in meta_key as key)' : '',
+                $sent ? implode(', ', $sent) : 'no arguments'
+            ),
+            ['required' => $needs_value ? ['key', 'value'] : ['key'], 'received' => $sent]
+        );
+    }
+
+    /**
+     * Refuse a value over the size limit in a call to one of Royal MCP's own writing tools. A dry run
+     * is measured as well, since it reads through the same value.
+     *
+     * @param string $name Tool name.
+     * @param mixed  $args Tool arguments.
+     * @throws \Royal_MCP\MCP\Support\Tool_Refusal When a value is over the limit.
+     */
+    private function refuse_oversized_field($name, $args) {
+        if (!is_array($args) || !$args || !$this->is_own_tool_name($name) || $this->tool_is_read_only($name)) {
+            return;
+        }
+        \Royal_MCP\MCP\Support\Field_Size::assert_call_fits($name, $args);
     }
 
     /**
@@ -3080,7 +3158,7 @@ class Server {
      * @param string $path   Path so far.
      * @return string[]
      */
-    private static function meta_changes( $sent, $stored, $path = 'value' ) {
+    public static function meta_changes( $sent, $stored, $path = 'value' ) {
         $sent = is_object( $sent ) ? get_object_vars( $sent ) : $sent;
         if ( ! is_array( $sent ) || ! is_array( $stored ) ) {
             return $sent === $stored ? [] : [ $path ];
@@ -3124,7 +3202,7 @@ class Server {
             ['name' => 'wp_get_posts', 'description' => 'Get WordPress posts (supports custom post types). Each item includes date (publish date, ISO 8601 with the site UTC offset), modified (last change, ISO 8601 UTC) and content_length (bytes of stored post_content) so you can size-check before fetching — on page-builder sites a short page can still carry a very large body. Sort with orderby / order; use modified_after to find posts edited recently. Content edits, Royal MCP custom-field tools, ACF field writes (acf_update_field) and Elementor writes update modified; other plugins changing only custom fields may leave it unchanged.', 'inputSchema' => ['type' => 'object', 'properties' => ['page' => ['type' => 'integer', 'minimum' => 1, 'description' => 'Page of results, 1 for the first. Each page holds per_page rows; structuredContent says has_more and next_page.'], 'per_page' => ['type' => 'integer', 'description' => 'Number of posts (max 100)'], 'search' => ['type' => 'string', 'description' => 'Search term'], 'status' => ['type' => 'string', 'description' => 'Post status (publish, draft, etc)'], 'post_type' => ['type' => 'string', 'description' => 'Post type slug (default: post). Use wp_get_post_types to discover available types'], 'include' => ['type' => 'array', 'items' => ['type' => 'integer'], 'maxItems' => 100, 'description' => 'Up to 100 post IDs. Returns exactly those posts (any status you can read, trashed posts included) in this order; per_page, search, orderby, order and modified_after are ignored (invalid values are still refused).'], 'orderby' => ['type' => 'string', 'enum' => ['date', 'modified', 'title', 'menu_order', 'id'], 'description' => 'Sort field (default date, the publish date). modified sorts by the last change.'], 'order' => ['type' => 'string', 'enum' => ['asc', 'desc'], 'description' => 'asc or desc. Default: asc (A to Z) for orderby title, desc for every other sort.'], 'modified_after' => ['type' => 'string', 'description' => 'Only items last modified after this moment: a date (2026-11-01) or date and time (2026-11-01T09:30:00Z). No timezone means UTC.'], 'with_content' => ['type' => 'boolean', 'description' => 'When true, each item adds content_text (content with shortcodes and tags removed, whitespace collapsed, at most 3000 characters) and content_truncated.']]]],
             ['name' => 'wp_get_post', 'description' => 'Get single post by ID (any post type)', 'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer', 'description' => 'Post ID']], 'required' => ['id']]],
             ['name' => 'wp_create_post', 'description' => 'Create new post (supports custom post types). Use draft as the status unless the user asked to publish. Combine status="future" with date to schedule. Excerpt may contain safe HTML (same allow-list as post content). Backslashes (JSON unicode escapes, embedded JSON-LD, Divi loop field bindings) are stored as sent.', 'inputSchema' => ['type' => 'object', 'properties' => ['title' => ['type' => 'string'], 'content' => ['type' => 'string'], 'status' => ['type' => 'string', 'enum' => ['publish', 'draft', 'future', 'pending', 'private']], 'date' => ['type' => 'string', 'description' => 'ISO 8601 datetime in the site timezone (e.g. 2026-12-25T09:00:00). Combine with status=future to schedule. Past dates auto-publish with that timestamp.'], 'excerpt' => ['type' => 'string', 'description' => 'Optional excerpt. May contain safe HTML (same allow-list as post content).'], 'categories' => ['type' => 'array', 'items' => ['type' => 'integer']], 'post_type' => ['type' => 'string', 'description' => 'Post type slug (default: post)'], 'featured_media' => ['type' => 'integer', 'description' => 'Attachment ID to set as featured image'], 'post_author' => ['type' => 'integer', 'description' => 'User ID to assign as the post author. Defaults to the authenticated MCP user (admin). Use wp_get_users to discover available author IDs.']], 'required' => ['title', 'content']]],
-            ['name' => 'wp_clone_post_as_draft', 'description' => 'Copy a post, page or other public content item you can edit into a new draft owned by you: title, content, excerpt, parent, order, comment settings, password, page template, featured image, the terms you may assign and custom fields that are not protected. The original is not changed. Use it to prepare changes to published content (required in drafts-only mode), then edit the copy. Builder pages use elementor_clone_page or divi_clone_page, which also copy the layout; products are copied in WooCommerce. Undo moves the copy to the trash.', 'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer', 'description' => 'ID of the post to copy'], 'title' => ['type' => 'string', 'description' => 'Title for the copy (default: the original title)']], 'required' => ['id']]],
+            ['name' => 'wp_clone_post_as_draft', 'description' => 'Copy a post, page or other public content item you can edit into a new draft owned by you: title, content, excerpt, parent, order, comment settings, password, page template, featured image, the terms you may assign and custom fields that are not protected. The original is not changed. Use it to prepare changes to published content (required in drafts-only mode), then edit the copy. Builder pages use elementor_clone_page, divi_clone_page or bebuilder_clone_page, which also copy the layout; products are copied in WooCommerce. Undo moves the copy to the trash.', 'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer', 'description' => 'ID of the post to copy'], 'title' => ['type' => 'string', 'description' => 'Title for the copy (default: the original title)']], 'required' => ['id']]],
             ['name' => 'wp_update_post', 'description' => 'Update existing post (any post type). Only set status to publish when the user asked to publish; otherwise use draft or leave the status as it is. Response includes saved_fields (actual stored values, read back from DB) so silent-drop / silent-modify by WordPress is surfaced rather than hidden. Pass date to reschedule or backdate. Backslashes (JSON unicode escapes, embedded JSON-LD, Divi loop field bindings) are stored as sent.', 'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'title' => ['type' => 'string'], 'content' => ['type' => 'string'], 'status' => ['type' => 'string'], 'date' => ['type' => 'string', 'description' => 'ISO 8601 datetime in the site timezone (e.g. 2026-12-25T09:00:00). Combine with status=future to reschedule, or use alone to backdate.'], 'excerpt' => ['type' => 'string', 'description' => 'Optional excerpt. May contain safe HTML (same allow-list as post content).'], 'featured_media' => ['type' => 'integer', 'description' => 'Attachment ID to set as featured image (pass 0 to remove)'], 'post_author' => ['type' => 'integer', 'description' => 'User ID to reassign as the post author. Use wp_get_users to discover available author IDs.'], 'menu_order' => ['type' => 'integer', 'description' => 'Order among sibling posts/pages. Lower = earlier.'], 'post_parent' => ['type' => 'integer', 'description' => 'Parent post ID (0 = no parent). Useful for hierarchical CPTs. Throws if the ID does not exist.'], 'password' => ['type' => 'string', 'description' => 'Post password. Empty string removes protection.'], 'comment_status' => ['type' => 'string', 'enum' => ['open', 'closed'], 'description' => 'Allow (open) or disallow (closed) new comments.'], 'ping_status' => ['type' => 'string', 'enum' => ['open', 'closed'], 'description' => 'Allow (open) or disallow (closed) trackbacks / pingbacks.']], 'required' => ['id']]],
             ['name' => 'wp_replace_in_post', 'description' => 'Find/replace a literal string inside a post\'s content (any post type) without resending the full body. Use for surgical edits to large posts (page-builder content, embedded base64 payloads) where wp_update_post\'s full-content replacement is impractical. Case-sensitive literal match, no regex. All occurrences are replaced. Response includes occurrence count and read-after-write verification. Set dry_run=true to preview the match count without writing; set expected_count to abort unless exactly that many matches exist. A custom_css post needs what wp_update_custom_css needs; refusal codes insufficient_caps, unfiltered_html_required, theme_writes_off.', 'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'find' => ['type' => 'string', 'minLength' => 1, 'description' => 'Literal text to find in post_content (case-sensitive, no regex).'], 'replace' => ['type' => 'string', 'description' => 'Literal replacement text. Empty string deletes the matched text.'], 'expected_count' => ['type' => 'integer', 'description' => 'Optional guard: abort without writing unless the number of occurrences equals this value.'], 'dry_run' => ['type' => 'boolean', 'description' => 'Report the occurrence count without writing. Default false.']], 'required' => ['id', 'find', 'replace']]],
             ['name' => 'wp_get_post_types', 'description' => 'Get all registered public post types (including custom post types)', 'inputSchema' => ['type' => 'object', 'properties' => new \stdClass()]],
@@ -3332,6 +3410,7 @@ class Server {
         $tools = array_merge( $tools, MetFormIntegration::get_tools() );
         $tools = array_merge( $tools, SureFormsIntegration::get_tools() );
         $tools = array_merge( $tools, FormidableIntegration::get_tools() );
+        $tools = array_merge( $tools, BeBuilderIntegration::get_tools() );
         $tools = array_merge( $tools, SimpleHistoryIntegration::get_tools() );
         $tools = array_merge( $tools, DisableCommentsIntegration::get_tools() );
         $tools = array_merge( $tools, WPStatisticsIntegration::get_tools() );
@@ -3525,6 +3604,28 @@ class Server {
     }
 
     /**
+     * The message of a copy that lacks parts of its original: what is missing and why, and that it
+     * cannot take the original's place.
+     *
+     * @param array $skipped [ { custom_field | taxonomy, reason } ].
+     * @return string
+     */
+    private static function incomplete_copy_message( array $skipped ) {
+        $by_reason = [];
+        foreach ( $skipped as $row ) {
+            $what = isset( $row['custom_field'] ) ? 'custom field ' : 'taxonomy ';
+            $name = \Royal_MCP\MCP\Support\SafeText::field( (string) ( $row['custom_field'] ?? ( $row['taxonomy'] ?? '' ) ) );
+            $by_reason[ (string) $row['reason'] ][] = $what . \Royal_MCP\MCP\Support\SafeText::trim_width( $name, 60 );
+        }
+        $parts = [];
+        foreach ( $by_reason as $reason => $names ) {
+            $more    = count( $names ) - 10;
+            $parts[] = implode( ', ', array_slice( $names, 0, 10 ) ) . ( $more > 0 ? sprintf( ' and %d more', $more ) : '' ) . ' (' . $reason . ')';
+        }
+        return 'Draft copy created; the original is unchanged. The copy is incomplete. Not copied: ' . implode( '; ', $parts ) . '. Do not publish it in place of the original, because those parts would be lost. Use the copy to work on the text, then make the same changes on the original.';
+    }
+
+    /**
      * A draft copy of a post the caller can edit. Builder pages and products
      * have their own copy tools, which also carry the layout or the stock and
      * SKU settings. Custom fields with serialized objects are left out, as are
@@ -3555,6 +3656,9 @@ class Server {
         }
         if ( 'on' === get_post_meta( $source_id, '_et_pb_use_builder', true ) ) {
             throw new \Exception( 'This page is built with Divi; use divi_clone_page so the copy keeps its layout.' );
+        }
+        if ( BeBuilderIntegration::is_available() && metadata_exists( 'post', $source_id, \Royal_MCP\Integrations\BeBuilder_Store::ITEMS ) ) {
+            throw new \Exception( 'This page is built with BeBuilder; use bebuilder_clone_page so the copy keeps its layout.' );
         }
         $refusal = \Royal_MCP\MCP\Support\Post_Access::create_refusal( $source->post_type, 'draft' );
         if ( '' !== $refusal ) {
@@ -3677,6 +3781,7 @@ class Server {
         ];
         if ( $skipped ) {
             $out['skipped'] = $skipped;
+            $out['message'] = self::incomplete_copy_message( $skipped );
         }
         return array_merge( $out, self::create_undo_fields( $new_id, (string) $source->post_type ) );
     }
@@ -5057,6 +5162,7 @@ class Server {
             'bp_'                  => [ 'BuddyPress', [ BuddyPressIntegration::class, 'is_available' ] ],
             'tablepress_'          => [ 'TablePress', [ TablePressIntegration::class, 'is_available' ] ],
             'formidable_'          => [ 'Formidable Forms', [ FormidableIntegration::class, 'is_available' ] ],
+            'bebuilder_'           => [ 'BeTheme', [ BeBuilderIntegration::class, 'is_available' ] ],
             'tec_'                 => [ 'The Events Calendar', [ EventsCalendarIntegration::class, 'is_available' ] ],
             'snippets_'            => [ 'Code Snippets', [ CodeSnippetsIntegration::class, 'is_available' ] ],
             'complianz_'           => [ 'Complianz', [ ComplianzIntegration::class, 'is_available' ] ],
@@ -5911,21 +6017,31 @@ class Server {
     }
 
     /**
-     * Log lines checked as one block, so dumps that span lines (var_dump) are
-     * caught; line by line when the block cannot be checked as a whole.
+     * Log lines checked as one block, so dumps that span lines (var_dump) are caught. When the
+     * block cannot be checked as a whole it is checked in halves, each with the lines before it
+     * in view, down to the line that is the reason.
      *
-     * @param string[] $lines Log lines.
+     * @param string[] $lines  Log lines.
+     * @param string[] $before Lines just before them, checked along but not returned.
      * @return string[]
      */
-    private function scrub_log_block( array $lines ) {
-        $block = \Royal_MCP\MCP\Support\Secret_Scrubber::scrub_text( implode( "\n", $lines ), 'strict' );
-        $out   = explode( "\n", (string) $block );
-        if ( \Royal_MCP\MCP\Support\Secret_Scrubber::MARKER === $block || count( $out ) !== count( $lines ) ) {
-            $out = array_map( static function ( $line ) {
-                return (string) \Royal_MCP\MCP\Support\Secret_Scrubber::scrub_text( (string) $line, 'strict' );
-            }, $lines );
+    private function scrub_log_block( array $lines, array $before = [] ) {
+        if ( ! $lines ) {
+            return [];
         }
-        return $out;
+        $all   = array_merge( $before, $lines );
+        $block = (string) \Royal_MCP\MCP\Support\Secret_Scrubber::scrub_log_text( implode( "\n", $all ) );
+        $out   = explode( "\n", $block );
+        $whole = \Royal_MCP\MCP\Support\Secret_Scrubber::MARKER !== $block || 1 === count( $all );
+        if ( $whole && count( $out ) === count( $all ) ) {
+            return array_slice( $out, count( $before ) );
+        }
+        if ( 1 === count( $lines ) ) {
+            return $before ? $this->scrub_log_block( $lines, array_slice( $before, 1 ) ) : [ \Royal_MCP\MCP\Support\Secret_Scrubber::MARKER ];
+        }
+        $half  = intdiv( count( $lines ), 2 );
+        $first = array_slice( $lines, 0, $half );
+        return array_merge( $this->scrub_log_block( $first, $before ), $this->scrub_log_block( array_slice( $lines, $half ), array_slice( array_merge( $before, $first ), -5 ) ) );
     }
 
     /**
@@ -6000,6 +6116,7 @@ class Server {
             'wp_set_featured_image', 'wp_add_post_terms', 'wp_update_post_meta', 'wp_add_post_meta', 'wp_delete_post_meta',
             'wp_update_seo_meta', 'yoast_update_meta', 'wp_create_preview_link', 'wp_revoke_preview_links', 'acf_update_field',
             'elementor_replace_text', 'elementor_replace_image', 'elementor_add_widget', 'elementor_rebuild_post_content',
+            'bebuilder_replace_text', 'bebuilder_replace_image',
             'divi_replace_text', 'divi_replace_image',
         ];
         $name  = (string) $name;
@@ -6165,7 +6282,12 @@ class Server {
             if ( substr( $tool['description'], -$suffix_len ) === $suffix ) {
                 continue;
             }
-            $tools[ $i ]['description'] = rtrim( $tool['description'] ) . $suffix;
+            $stamped = rtrim( $tool['description'] ) . $suffix;
+            // Clients cut long descriptions: one that the suffix would bring to 1,000 characters or more is left as it is.
+            if ( strlen( $stamped ) >= 1000 ) {
+                continue;
+            }
+            $tools[ $i ]['description'] = $stamped;
         }
 
         return $tools;
@@ -6611,12 +6733,12 @@ class Server {
         if ( in_array( $name, [ 'wp_create_comment', 'wp_delete_comment', 'wp_create_preview_link', 'wp_revoke_preview_links', 'wp_purge_and_verify_url', 'wp_clone_post_as_draft' ], true ) ) {
             return false;
         }
-        return (bool) preg_match( '/^(wp_(update|delete|replace|insert|move|add|set|restore)_(post|page|block|blocks|text_in_blocks|block_attributes|in_post|in_page|post_meta|post_terms|featured_image|media|revision|menu_item)$|elementor_(?!get_|list_)|divi_(?!get_|list_))/', (string) $name );
+        return (bool) preg_match( '/^(wp_(update|delete|replace|insert|move|add|set|restore)_(post|page|block|blocks|text_in_blocks|block_attributes|in_post|in_page|post_meta|post_terms|featured_image|media|revision|menu_item)$|elementor_(?!get_|list_)|divi_(?!get_|list_)|bebuilder_(?!get_))/', (string) $name );
     }
 
     /** Whether custom fields are what the tool writes (so a change there is its own). */
     private static function verify_meta_tool( $name ) {
-        return (bool) preg_match( '/(_post_meta$|^elementor_|^divi_|^wp_update_media$)/', (string) $name );
+        return (bool) preg_match( '/(_post_meta$|^elementor_|^divi_|^bebuilder_|^wp_update_media$)/', (string) $name );
     }
 
     /** The post a write targets, or 0. */
@@ -6716,7 +6838,7 @@ class Server {
         } else {
             // Only tools that create a post report it as created (other creates return other ids).
             $created = (int) ( $sc['post_id'] ?? ( in_array( $name, [ 'wp_create_post', 'wp_create_page' ], true ) ? ( $sc['id'] ?? 0 ) : 0 ) );
-            if ( $created > 0 && preg_match( '/^(wp_create_(post|page)|elementor_clone_page|divi_clone_page|elementor_import_template)$/', (string) $name ) && get_post( $created ) ) {
+            if ( $created > 0 && preg_match( '/^(wp_create_(post|page)|elementor_clone_page|divi_clone_page|bebuilder_clone_page|elementor_import_template)$/', (string) $name ) && get_post( $created ) ) {
                 $state  = 'verified';
                 $landed = [ 'created' ];
             } else {
@@ -7002,6 +7124,7 @@ class Server {
     }
 
     private function execute_tool_now($name, $args) {
+        self::$running = $this;
         $args = $this->with_paging_alias( (string) $name, $args );
         // A Royal MCP tool a site removed with the royal_mcp_tools filter cannot be
         // called by name either; removing it only from the list would not switch it off.
@@ -7039,6 +7162,8 @@ class Server {
                 throw new \Royal_MCP\MCP\Support\Tool_Refusal( 'not_available', 'This tool is not available on this site.' );
             }
         }
+        // A value over the size limit is refused before any check has to read through it.
+        $this->refuse_oversized_field( (string) $name, $args );
         // A write carrying the redaction marker would store the marker in place of the real value.
         // The execute_tool passthrough is checked when it calls the tool it names. Only the find side
         // of a find-and-replace tool may name the marker (to clean it up); every other argument of a
@@ -7199,9 +7324,14 @@ class Server {
                     if (!\Royal_MCP\MCP\Support\Post_Access::can_read($p)) {
                         return false;
                     }
-                    return '' === $gp_search
-                        || !\Royal_MCP\MCP\Support\Post_Access::content_withheld($p)
-                        || false !== \Royal_MCP\MCP\Support\SafeText::ci_pos((string) $p->post_title, $gp_search);
+                    if ('' === $gp_search) {
+                        return true;
+                    }
+                    if (\Royal_MCP\MCP\Support\Post_Access::content_withheld($p)) {
+                        return false !== \Royal_MCP\MCP\Support\SafeText::ci_pos((string) $p->post_title, $gp_search);
+                    }
+                    // Text the reads hide must not decide it either.
+                    return self::search_hit_is_visible($p, $gp_search);
                 }));
                 $posts = $gp_include ? $posts : $this->list_page($posts);
                 $gp_with_content = !empty($args['with_content']);
@@ -9047,10 +9177,10 @@ class Server {
                 if (!current_user_can('edit_term', $term_id)) {
                     throw new \Exception('You do not have permission to edit this term.');
                 }
+                $tmeta_key = self::required_meta_key($args, 'term', true);
                 if (!array_key_exists('value', $args)) {
                     throw new \Exception('A value is required.');
                 }
-                $tmeta_key   = \Royal_MCP\MCP\Support\Protected_Meta::clean_key($args['key'], 'term');
                 \Royal_MCP\MCP\Support\Protected_Meta::assert_no_spelling_clash($tmeta_key, $term_id, 'term');
                 $tmeta_via_list = \Royal_MCP\MCP\Support\Protected_Meta::assert_term_key($tmeta_key, $term_id);
                 $tmeta_value = self::filter_meta_value($args['value'], $tmeta_key, $term_id, 'wp_update_term_meta');
@@ -9137,7 +9267,7 @@ class Server {
                 }
                 if (!get_term($term_id)) throw new \Exception('Term not found');
                 self::assert_term_taxonomy_editable('', $term_id);
-                $tdel_key = \Royal_MCP\MCP\Support\Protected_Meta::clean_key($args['key'], 'term');
+                $tdel_key = self::required_meta_key($args, 'term');
                 \Royal_MCP\MCP\Support\Protected_Meta::assert_no_spelling_clash($tdel_key, $term_id, 'term');
                 if (\Royal_MCP\MCP\Support\Protected_Meta::assert_term_key($tdel_key, $term_id)) {
                     \Royal_MCP\MCP\Support\Protected_Meta::assert_deletable($tdel_key, $term_id, 'term');
@@ -9597,10 +9727,10 @@ class Server {
                 if (!current_user_can('edit_post', $post_id)) {
                     throw new \Exception('You do not have permission to edit meta on this post.');
                 }
+                $meta_key = self::required_meta_key($args, 'post', true);
                 if (!array_key_exists('value', $args)) {
                     throw new \Exception('A value is required. To remove a key entirely, use wp_delete_post_meta.');
                 }
-                $meta_key   = \Royal_MCP\MCP\Support\Protected_Meta::clean_key($args['key']);
                 \Royal_MCP\MCP\Support\Protected_Meta::assert_no_spelling_clash($meta_key, $post_id);
                 // Protected keys (underscore prefix + explicitly-registered
                 // protected meta) require the edit_post_meta cap, which
@@ -9731,12 +9861,11 @@ class Server {
                 if (!current_user_can('edit_post', $post_id)) {
                     throw new \Exception('You do not have permission to edit meta on this post.');
                 }
+                $add_key = self::required_meta_key($args, 'post', true);
                 if (!array_key_exists('value', $args)) {
                     throw new \Exception('A value is required.');
                 }
-                $add_key = \Royal_MCP\MCP\Support\Protected_Meta::clean_key($args['key'] ?? '');
                 \Royal_MCP\MCP\Support\Protected_Meta::assert_no_spelling_clash($add_key, $post_id);
-                if ($add_key === '') throw new \Exception('A meta key is required.');
                 // Same protected-meta gate as wp_update_post_meta.
                 $add_via_list = false;
                 // A key that is not protected can still carry its own rule for who may change it.
@@ -9852,7 +9981,7 @@ class Server {
                     throw new \Exception('You do not have permission to edit meta on this post.');
                 }
                 if (!get_post($post_id)) throw new \Exception('Post not found.');
-                $del_key = \Royal_MCP\MCP\Support\Protected_Meta::clean_key($args['key']);
+                $del_key = self::required_meta_key($args);
                 \Royal_MCP\MCP\Support\Protected_Meta::assert_no_spelling_clash($del_key, $post_id);
                 // Same protected-meta gate as wp_update_post_meta.
                 // A key that is not protected can still carry its own rule for who may change it.
@@ -9874,7 +10003,7 @@ class Server {
                     \Royal_MCP\MCP\Support\Post_Write_Hooks::trigger( $post_id );
                     $del_gone = ! metadata_exists( 'post', $post_id, $del_key );
                     return \Royal_MCP\MCP\Support\Envelope::success(
-                        ( $del_gone ? 'BeBuilder layout removed' : 'The BeBuilder layout is still there after removing it' ) . ( $del_undo ? ', undo available.' : ' (no undo: the layout is too large to keep).' ),
+                        ( $del_gone ? 'BeBuilder layout removed' : 'The BeBuilder layout is still there after removing it' ) . ( ! $del_undo ? ' (no undo: the earlier layout could not be kept).' : ( empty( $del_undo['needs_force'] ) ? ', undo available.' : ', undo available with force: true only.' ) ),
                         [
                             'message'        => $del_gone ? 'Post meta deleted successfully' : 'The layout is still there',
                             'saved_fields'   => [ 'meta_key' => $del_key, 'value_after' => '', 'deleted_cleanly' => $del_gone ],
@@ -10497,7 +10626,7 @@ class Server {
                 if (!(defined('WP_DEBUG') && WP_DEBUG) || !(defined('WP_DEBUG_LOG') && WP_DEBUG_LOG)) {
                     return [
                         'status'  => 'disabled',
-                        'message' => 'WP_DEBUG_LOG is not enabled in wp-config.php. Add: define(\'WP_DEBUG\', true); define(\'WP_DEBUG_LOG\', true); define(\'WP_DEBUG_DISPLAY\', false);',
+                        'message' => 'Debug logging is off on this site, so there is no log to read. To turn it on, set WP_DEBUG and WP_DEBUG_LOG to true and WP_DEBUG_DISPLAY to false in the site\'s configuration file.',
                         'path'    => $log_path,
                         'filter'  => $filter,
                         'lines'   => [],
@@ -10568,13 +10697,26 @@ class Server {
                     array_pop($all_lines);
                 }
 
+                // The whole window is checked first, as one block so dumps that span lines (var_dump) are
+                // caught, and through the checks every reply gets. The filter and the line count then
+                // work on what the caller may see.
+                // A private key over several lines is hidden line by line first, so the number of lines stays.
+                $whole = preg_replace_callback('~-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----[^\n]*(?:\n[A-Za-z0-9+/=]*+(?=\n|\z))*+(?:\n-----END [^\n]*)?~', static function ($m) {
+                    return implode("\n", array_fill(0, substr_count($m[0], "\n") + 1, \Royal_MCP\MCP\Support\Secret_Scrubber::MARKER));
+                }, implode("\n", $all_lines));
+                $all_lines = [] === $all_lines ? [] : (null === $whole ? array_fill(0, count($all_lines), \Royal_MCP\MCP\Support\Secret_Scrubber::MARKER) : explode("\n", $whole));
+                $seen  = $this->scrub_tool_result_checked((string) $name, ['lines' => $this->scrub_log_block($all_lines)]);
+                $shown = is_array($seen) && isset($seen['lines']) && is_array($seen['lines']) ? array_values($seen['lines']) : [];
+                if ($offset > 0 && count($shown) > 50) {
+                    // The window can start inside a dump, after the line that names a value.
+                    $shown = array_slice($shown, 5);
+                }
                 if ($filter !== '') {
-                    $all_lines = array_values(array_filter($all_lines, function ($ln) use ($filter) {
-                        return false !== stripos($ln, $filter);
+                    $shown = array_values(array_filter($shown, static function ($ln) use ($filter) {
+                        return is_string($ln) && false !== stripos($ln, $filter);
                     }));
                 }
-
-                $tail = array_slice($all_lines, -$lines);
+                $tail = array_slice($shown, -$lines);
 
                 return [
                     'status'         => $log_status,
@@ -10584,8 +10726,7 @@ class Server {
                     'truncated'      => $offset > 0,
                     'filter'         => $filter,
                     'total_returned' => count($tail),
-                    // Checked as one block first so dumps that span lines (var_dump) are caught too.
-                    'lines'          => array_values(array_map([$this, 'redact_log_line'], $this->scrub_log_block($tail))),
+                    'lines'          => $tail,
                 ];
 
             // Enumerate scheduled cron events. manage_options gate: cron args can carry token-like identifiers.
@@ -10680,7 +10821,11 @@ class Server {
                         return false;
                     }
                     // A body the caller cannot read must not decide whether the post matches.
-                    return !\Royal_MCP\MCP\Support\Post_Access::content_withheld($p) || false !== \Royal_MCP\MCP\Support\SafeText::ci_pos((string) $p->post_title, (string) $query);
+                    if (\Royal_MCP\MCP\Support\Post_Access::content_withheld($p)) {
+                        return false !== \Royal_MCP\MCP\Support\SafeText::ci_pos((string) $p->post_title, (string) $query);
+                    }
+                    // Text the reads hide must not decide it either.
+                    return self::search_hit_is_visible($p, (string) $query);
                 }));
                 return array_map(function($p) use ($query, $snippet_len) {
                     $row = ['id' => $p->ID, 'title' => $p->post_title, 'type' => $p->post_type, 'status' => $p->post_status, 'url' => get_permalink($p), 'content_length' => $this->content_withheld($p) ? 0 : strlen((string) $p->post_content), 'protected' => '' !== (string) $p->post_password];
@@ -15259,6 +15404,7 @@ class Server {
                         );
 
                     case 'elementor_clone_page':
+                    case 'bebuilder_clone_page':
                     case 'elementor_import_template':
                         $ec_pre     = isset( $undo_snapshot['pre_op_state']['created_post_id'] )
                             ? (int) $undo_snapshot['pre_op_state']['created_post_id']
@@ -17212,6 +17358,9 @@ class Server {
                 if ( strpos( $name, 'tablepress_' ) === 0 ) {
                     return TablePressIntegration::execute_tool( $name, $args );
                 }
+                if ( strpos( $name, 'bebuilder_' ) === 0 ) {
+                    return BeBuilderIntegration::execute_tool( $name, $args );
+                }
                 if ( strpos( $name, 'formidable_' ) === 0 ) {
                     return FormidableIntegration::execute_tool( $name, $args );
                 }
@@ -18628,131 +18777,6 @@ class Server {
     }
 
     /**
-     * Redact credential-shaped substrings in a debug log line while preserving
-     * timestamps, file paths, function names, and stack trace context. Used
-     * only by wp_get_error_log_tail — the log has legitimate troubleshooting
-     * value that must survive; only credentials get stripped.
-     *
-     * Patterns catch:
-     *   - key=value / key: value forms (password, passwd, pass, pwd, token,
-     *     api_key, secret, bearer, db_password, db_user, etc.)
-     *   - HTTP Authorization headers (Bearer / Basic / Token / Digest)
-     *   - URI-embedded creds (mysql://user:pass@host, redis://..., etc.)
-     *   - Cookie header values (PHPSESSID, wordpress_logged_in_hash, etc.)
-     *   - Standalone 40+ char token-shaped strings (fallback for raw dumps)
-     */
-    private function redact_log_line($line) {
-        if (!is_string($line) || $line === '') return $line;
-
-        // define('KEY_NAME', 'value') — WP config + generic define shape
-        $line = preg_replace(
-            '/(define\s*\(\s*[\'"](?:AUTH_KEY|SECURE_AUTH_KEY|LOGGED_IN_KEY|NONCE_KEY|AUTH_SALT|SECURE_AUTH_SALT|LOGGED_IN_SALT|NONCE_SALT|DB_PASSWORD|DB_USER|[A-Z_]*(?:PASSWORD|SECRET|TOKEN|KEY|SALT)[A-Z_]*)[\'"]\s*,\s*)[\'"][^\'"]+[\'"]/i',
-            "$1'[REDACTED]'",
-            $line
-        );
-
-        // [key_name] => value — print_r / var_dump array-line shape
-        $line = preg_replace(
-            '/(\[(?:[A-Za-z_]*(?:password|passwd|pwd|secret|token|key|salt|bearer|api_key|db_pass|user_pass|auth_key)[A-Za-z_]*)\]\s*=>\s*)[\'"]?[^\'"\r\n]+[\'"]?/i',
-            '$1[REDACTED]',
-            $line
-        );
-
-        // JSON dump: "password":"value"
-        $line = preg_replace(
-            '/(["\'](?:password|passwd|pwd|secret|token|api_key|access_token|refresh_token|client_secret|bearer|auth_key)["\']\s*:\s*)"[^"]+"/i',
-            '$1"[REDACTED]"',
-            $line
-        );
-
-        // $_ENV['KEY'] = 'value'
-        $line = preg_replace(
-            '/(\$_ENV\s*\[\s*[\'"][A-Z_]*(?:PASSWORD|SECRET|TOKEN|KEY|AUTH)[A-Z_]*[\'"]\s*\]\s*=\s*)[\'"][^\'"]+[\'"]/',
-            "$1'[REDACTED]'",
-            $line
-        );
-
-        // putenv('KEY=value')
-        $line = preg_replace(
-            '/(putenv\s*\(\s*[\'"][A-Z_]*(?:PASSWORD|SECRET|TOKEN|KEY|AUTH)[A-Z_]*)=[^\'")]+([\'"])/',
-            '$1=[REDACTED]$2',
-            $line
-        );
-
-        // PHP associative array literal ['KEY' => 'value'] shape
-        $line = preg_replace(
-            '/([\'"](?:DB_PASSWORD|DB_USER|[A-Z_]*(?:PASSWORD|SECRET|TOKEN|KEY|SALT|AUTH)[A-Z_]*)[\'"]\s*=>\s*)[\'"][^\'"]+[\'"]/i',
-            "$1'[REDACTED]'",
-            $line
-        );
-
-        // password / passwd / pass / pwd / db_password / user_pass — key=value form
-        $line = preg_replace(
-            '/(?<![a-z_])(password|passwd|pass|pwd|db_password|db_pass|user_pass)(\s*[:=]\s*)([\'"]?)([^\'"\s;,\)]+)\3/i',
-            '$1$2$3[REDACTED]$3',
-            $line
-        );
-
-        // username / db_user / user_login / admin_user — key=value form
-        // Bare word 'user' intentionally not covered — too many false positives
-        // in stack traces referencing user objects, current_user_can, etc.
-        $line = preg_replace(
-            '/(?<![a-z_])(username|db_user|db_username|user_login|admin_user)(\s*[:=]\s*)([\'"]?)([^\'"\s;,\)]+)\3/i',
-            '$1$2$3[REDACTED]$3',
-            $line
-        );
-
-        // HTTP Authorization header — Bearer / Basic / Token / Digest schemes
-        $line = preg_replace(
-            '/(Authorization\s*:\s*(?:Bearer|Basic|Token|Digest)\s+)[A-Za-z0-9._\-+\/=]+/i',
-            '$1[REDACTED]',
-            $line
-        );
-
-        // Token / key / secret / bearer in key=value form (8+ char value min
-        // to avoid stripping numeric IDs, order counts, etc.)
-        $line = preg_replace(
-            '/(?<![a-z_])(api[_-]?key|access[_-]?token|refresh[_-]?token|token|secret|bearer|client[_-]?secret)(\s*[:=]\s*)([\'"]?)([A-Za-z0-9._\-+\/=]{8,})\3/i',
-            '$1$2$3[REDACTED]$3',
-            $line
-        );
-
-        // URI-embedded credentials: mysql://user:pass@host — strips both parts
-        $line = preg_replace(
-            '/((?:mysql|mysqli|postgres|postgresql|mongodb|redis|amqp|amqps|smb|ftp|sftp|https?)\:\/\/)[^:@\/\s]+:[^@\s]+@/i',
-            '$1[REDACTED]:[REDACTED]@',
-            $line
-        );
-
-        // Cookie header values — redact each key=value where value is 8+ char
-        $line = preg_replace_callback(
-            '/(cookie\s*:\s*)([^\r\n]+)/i',
-            function ($m) {
-                $cookies = preg_replace(
-                    '/([A-Za-z0-9_\-]+\s*=\s*)([A-Za-z0-9._\-+\/=%]{8,})/',
-                    '$1[REDACTED]',
-                    $m[2]
-                );
-                return $m[1] . $cookies;
-            },
-            $line
-        );
-
-        // Fallback: any standalone 40+ char credential-shaped token that
-        // survived the above patterns (raw Cloudflare tokens, JWTs, generic
-        // long secrets dumped mid-line without a key=value wrapper).
-        $line = preg_replace_callback(
-            '/[A-Za-z0-9_\-]{40,}/',
-            function ($m) {
-                return $this->is_credential_shaped_value($m[0]) ? '[REDACTED]' : $m[0];
-            },
-            $line
-        );
-
-        return \Royal_MCP\MCP\Support\Secret_Scrubber::scrub_text($line, 'strict');
-    }
-
-    /**
      * Returns true if the given key name looks like a credential.
      * Intentionally aggressive: false positives are recoverable, false negatives leak.
      */
@@ -18881,6 +18905,7 @@ class Server {
             'elementor_update_widget', 'elementor_update_widget_setting',
             'elementor_bulk_replace_widget_setting',
             'elementor_clone_page', 'elementor_clone_template',
+            'bebuilder_replace_text', 'bebuilder_replace_image', 'bebuilder_clone_page',
             'elementor_import_template', 'elementor_apply_template_to_page',
             'elementor_apply_template_advanced',
             'elementor_rebuild_post_content', 'elementor_rebuild_post_content_bulk',
@@ -19165,7 +19190,7 @@ class Server {
         header('Access-Control-Allow-Origin: *');
         echo json_encode([
             'error' => 'SSE transport deprecated',
-            'message' => 'Please use the Streamable HTTP transport at /wp-json/royal-mcp/v1/mcp',
+            'message' => 'Please use the Streamable HTTP transport at ' . \Royal_MCP\OAuth\Server::rest_namespace_path() . '/mcp',
             'endpoint' => rest_url('royal-mcp/v1/mcp'),
             'spec' => '2025-11-25'
         ]);
@@ -19486,7 +19511,7 @@ class Server {
      * @throws \Royal_MCP\MCP\Support\Tool_Refusal read_is_masked, expected_mismatch or invalid_args.
      */
     private function refuse_whole_writes_over_masked_reads( $name, array $args ) {
-        $content_routes = 'Use wp_replace_in_post or wp_replace_in_page to change text outside the hidden parts (their find text may not touch a hidden part), or change it in the WordPress editor.';
+        $content_routes = 'Use wp_replace_in_post or wp_replace_in_page to change text outside the hidden parts (they leave the hidden parts alone), or change it in the WordPress editor.';
         switch ( $name ) {
             case 'wp_update_post':
             case 'wp_update_page':
@@ -19526,28 +19551,6 @@ class Server {
                         }, $args, 'Change it in the event editor in WordPress instead.' );
                     }
                 }
-                return;
-
-            case 'wp_replace_in_post':
-            case 'wp_replace_in_page':
-                $post = $this->guarded_post( $args, 'post_id' );
-                if ( null === $post || ! isset( $args['find'] ) || ! is_string( $args['find'] ) ) {
-                    return;
-                }
-                $this->refuse_find_over_masked( (string) $post->post_content, $this->post_field_as_read( $post, 'content' ), [ $args['find'] ], sprintf( 'post %d', (int) $post->ID ) );
-                return;
-
-            case 'wp_replace_text_in_blocks':
-                $post = $this->guarded_post( $args, 'post_id' );
-                if ( null === $post || ! isset( $args['find'] ) || ! is_string( $args['find'] ) || '' === $args['find'] ) {
-                    return;
-                }
-                // The block tool also matches the HTML-encoded forms of the find text.
-                $forms = [ $args['find'] ];
-                foreach ( [ [ '&' => '&amp;', '<' => '&lt;', '>' => '&gt;' ], [ '&' => '&amp;', '<' => '&lt;', '>' => '&gt;', '"' => '&quot;', "'" => '&#039;' ], [ '&' => '&amp;', '<' => '&lt;', '>' => '&gt;', '"' => '&quot;', "'" => '&#39;' ] ] as $map ) {
-                    $forms[] = strtr( $args['find'], $map );
-                }
-                $this->refuse_find_over_masked( (string) $post->post_content, $this->post_field_as_read( $post, 'content' ), array_values( array_unique( $forms ) ), sprintf( 'post %d', (int) $post->ID ) );
                 return;
 
             case 'wp_update_block_attributes':
@@ -19685,24 +19688,6 @@ class Server {
                 $this->refuse_whole_write_over_masked( $name, sprintf( 'the content of post %d', (int) $post->ID ), (string) $post->post_content, function () use ( $post ) {
                     return $this->post_field_as_read( $post, 'content' );
                 }, $args, 'Use divi_replace_text to change text outside the hidden parts, or change it in the Divi builder.' );
-                return;
-
-            case 'divi_replace_text':
-                $post = $this->guarded_post( $args, 'post_id' );
-                if ( null === $post || ! isset( $args['replacements'] ) || ! is_array( $args['replacements'] ) ) {
-                    return;
-                }
-                $finds = [];
-                foreach ( array_slice( $args['replacements'], 0, 100 ) as $r ) {
-                    if ( is_array( $r ) && isset( $r['find'] ) && is_string( $r['find'] ) ) {
-                        $finds[] = $r['find'];
-                    }
-                }
-                $this->refuse_find_over_masked( (string) $post->post_content, $this->post_field_as_read( $post, 'content' ), $finds, sprintf( 'post %d', (int) $post->ID ) );
-                return;
-
-            case 'wp_bulk_replace_widget_content':
-                $this->refuse_masked_widget_find( $args );
                 return;
 
             case 'tablepress_update_cells':
@@ -19856,88 +19841,6 @@ class Server {
     }
 
     /**
-     * Refuse a find-and-replace whose find text touches a part of the stored text that a read hides
-     * (see find_touches_masked()).
-     *
-     * @param string   $raw   Stored text.
-     * @param mixed    $seen  The text as a read shows it.
-     * @param string[] $finds Find texts (also their encoded forms when the tool matches those).
-     * @param string   $what  What is edited ("post 5").
-     */
-    private function refuse_find_over_masked( $raw, $seen, array $finds, $what ) {
-        if ( ! self::read_differs( $seen, $raw ) ) {
-            return;
-        }
-        foreach ( $finds as $find ) {
-            if ( is_string( $find ) && '' !== $find && ( ! is_string( $seen ) || self::find_touches_masked( $raw, $seen, $find ) ) ) {
-                throw self::find_masked_refusal( $what );
-            }
-        }
-    }
-
-    /** Refusal for a find-and-replace whose find text touches a part a read hides. */
-    private static function find_masked_refusal( $what ) {
-        return new \Royal_MCP\MCP\Support\Tool_Refusal( 'read_is_masked', sprintf( 'The text to find touches a part of %s that is hidden from AI clients, so replacing it could change data the client never saw. Nothing was changed. Choose find text outside the hidden part, or change it in the WordPress admin.', $what ) );
-    }
-
-    /**
-     * The id of the first Elementor element whose settings, as elementor_get_widget_settings shows them,
-     * hide a part that one of the find texts touches (compared as JSON, so the JSON-escaped form of
-     * each find text counts too); null when none does.
-     *
-     * @param int      $post_id  Post the elements belong to.
-     * @param array    $elements Elements (see elementor_elements()).
-     * @param string[] $finds    Find texts.
-     * @param bool     $case_ins Whether the tool matches without regard to case.
-     * @return string|null
-     */
-    private function elementor_masked_element( $post_id, array $elements, array $finds, $case_ins ) {
-        $forms = [];
-        foreach ( $finds as $find ) {
-            if ( ! is_string( $find ) || '' === $find ) {
-                continue;
-            }
-            $forms[] = $find;
-            $forms[] = trim( (string) wp_json_encode( $find, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ), '"' );
-            if ( false !== strpos( $find, '/' ) ) {
-                $forms[] = trim( (string) wp_json_encode( str_replace( '/', '\\/', $find ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ), '"' );
-            }
-        }
-        $forms = array_values( array_unique( $case_ins ? array_map( [ __CLASS__, 'fold_case' ], $forms ) : $forms ) );
-        if ( [] === $forms ) {
-            return null;
-        }
-        foreach ( $elements as $el ) {
-            $raw  = isset( $el['settings'] ) && is_array( $el['settings'] ) ? $el['settings'] : [];
-            $seen = $this->elementor_settings_as_read( $post_id, $el );
-            if ( ! self::read_differs( $seen, $raw ) ) {
-                continue;
-            }
-            $raw_json  = (string) wp_json_encode( $raw, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
-            $seen_json = (string) wp_json_encode( $seen, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
-            if ( $case_ins ) {
-                $raw_json  = self::fold_case( $raw_json );
-                $seen_json = self::fold_case( $seen_json );
-            }
-            // Settings that differ in a way the JSON does not show (text that is not valid UTF-8) cannot be compared.
-            if ( $raw_json === $seen_json ) {
-                return (string) ( $el['id'] ?? '' );
-            }
-            foreach ( $forms as $form ) {
-                if ( self::find_touches_masked( $raw_json, $seen_json, $form ) ) {
-                    return (string) ( $el['id'] ?? '' );
-                }
-            }
-        }
-        return null;
-    }
-
-    /** Lower case for case-insensitive matching (multi-byte aware when available). */
-    private static function fold_case( $text ) {
-        return function_exists( 'mb_strtolower' ) ? mb_strtolower( (string) $text, 'UTF-8' ) : strtolower( (string) $text );
-    }
-
-    /**
      * A field of a read tool's reply as that read shows it: $reply is the reply that read builds (the
      * stored values in its own shape, the fields beside it included, since a value is judged with the
      * names around it), scrubbed as that tool's replies are. The marker when the scrubbed reply has no
@@ -19955,6 +19858,120 @@ class Server {
         }
         $value = self::path_value( is_array( $seen ) ? $seen : [], $path, $found );
         return $found ? $value : \Royal_MCP\MCP\Support\Secret_Scrubber::MARKER;
+    }
+
+    /** The server that is running a tool now, for the reads a tool needs of its own; a new one outside a call. */
+    private static function reader() {
+        return self::$running instanceof self ? self::$running : new self();
+    }
+
+    /**
+     * Whether a search for $query finds this post in text its reads show. A post whose title, excerpt
+     * and content hide nothing always does; otherwise every searched word must occur outside the hidden parts.
+     *
+     * @param \WP_Post $post  Post the search returned.
+     * @param string   $query Search text as given to the query.
+     * @return bool
+     */
+    public static function search_hit_is_visible( \WP_Post $post, $query ) {
+        $query = trim( (string) $query );
+        if ( '' === $query ) {
+            return true;
+        }
+        $parts = new Support\Hidden_Parts( (string) $post->post_title, (string) $post->post_excerpt, (string) $post->post_content, $query );
+        $text  = '';
+        foreach ( [ 'title', 'excerpt', 'content' ] as $field ) {
+            $text .= self::hold_post_field( $parts, $post, $field, false ) . "\n";
+        }
+        if ( ! $parts->any() ) {
+            return true;
+        }
+        $words = [];
+        if ( preg_match_all( '/".*?("|$)|((?<=[\t ",+])|^)[^\t ",+]+/', $query, $found ) ) {
+            foreach ( $found[0] as $word ) {
+                $word = trim( $word, "\"'\n\r " );
+                // A leading hyphen asks for posts without the word.
+                if ( '' !== $word && '-' !== $word[0] ) {
+                    $words[] = $word;
+                }
+            }
+        }
+        if ( ! $words || count( $words ) > 9 ) {
+            $words = [ $query ];
+        }
+        foreach ( $words as $word ) {
+            if ( false === Support\SafeText::ci_pos( $text, $word ) ) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * A text field of a post with its hidden parts held (see Hidden_Parts), from what the reads of that
+     * field show this caller.
+     *
+     * @param Support\Hidden_Parts $parts    Holds the hidden parts.
+     * @param \WP_Post             $post     Post.
+     * @param string               $field    content, title or excerpt.
+     * @param bool                 $run_read Run the read tools; false judges the field as wp_get_post shows it.
+     * @return string
+     */
+    public static function hold_post_field( Support\Hidden_Parts $parts, \WP_Post $post, $field = 'content', $run_read = true ) {
+        $raw = (string) $post->{'post_' . $field};
+        if ( '' === $raw ) {
+            return $raw;
+        }
+        $me    = self::reader();
+        $css   = 'custom_css' === $post->post_type && 'content' === $field;
+        $reads = $css ? [ [ 'wp_get_custom_css', [ 'theme_slug' => (string) $post->post_name ], 'css' ] ] : [ [ 'wp_get_post', [ 'id' => (int) $post->ID ], $field ] ];
+        if ( 'page' === $post->post_type ) {
+            $reads[] = [ 'wp_get_page', [ 'id' => (int) $post->ID ], $field ];
+        }
+        $views = [];
+        foreach ( $run_read ? $reads : [] as $read ) {
+            try {
+                $reply = $me->scrub_tool_result_checked( $read[0], $me->execute_tool_now( $read[0], $read[1] ) );
+            } catch ( \Throwable $e ) {
+                continue;
+            }
+            if ( is_array( $reply ) && array_key_exists( $read[2], $reply ) ) {
+                $views[] = $reply[ $read[2] ];
+            }
+        }
+        if ( ! $views ) {
+            $views[] = $css
+                ? $me->reply_field_as_read( 'wp_get_custom_css', [ 'theme_slug' => (string) $post->post_name, 'css' => $raw ], [ 'css' ] )
+                : $me->reply_field_as_read( 'wp_get_post', [ 'id' => (int) $post->ID, 'title' => (string) $post->post_title, $field => $raw ], [ $field ] );
+        }
+        return $parts->hold( $raw, $views );
+    }
+
+    /**
+     * An Elementor tree with the hidden parts of its elements' settings and styles held, from what
+     * elementor_get_widget_settings shows.
+     */
+    public static function hold_elementor_tree( Support\Hidden_Parts $parts, $post_id, array $tree ) {
+        $me = self::reader();
+        foreach ( $tree as $i => $el ) {
+            if ( ! is_array( $el ) ) {
+                continue;
+            }
+            foreach ( [ 'settings', 'styles' ] as $part ) {
+                if ( ! empty( $el[ $part ] ) && is_array( $el[ $part ] ) ) {
+                    $tree[ $i ][ $part ] = $parts->hold( $el[ $part ], [ $me->elementor_settings_as_read( $post_id, [ 'settings' => $el[ $part ] ] + $el ) ] );
+                }
+            }
+            if ( ! empty( $el['elements'] ) && is_array( $el['elements'] ) ) {
+                $tree[ $i ]['elements'] = self::hold_elementor_tree( $parts, $post_id, $el['elements'] );
+            }
+        }
+        return $tree;
+    }
+
+    /** The settings of a BeBuilder element as bebuilder_get_element shows them. */
+    public static function bebuilder_settings_as_read( array $settings ) {
+        return self::reader()->reply_field_as_read( 'bebuilder_get_element', [ 'settings' => $settings ], [ 'settings' ] );
     }
 
     /** The block at a path of block positions (named blocks only, as the block tools count them), or null. */
@@ -19980,7 +19997,7 @@ class Server {
     /**
      * Elementor writes that replace widget settings, a section or the whole document: refused when a
      * read of an affected element's settings (elementor_get_widget_settings) hides part of what would
-     * be replaced. elementor_replace_text: refused when its find text touches a hidden part.
+     * be replaced.
      */
     private function refuse_masked_elementor_write( $name, array $args ) {
         $pid_key = 'elementor_apply_template_advanced' === $name ? 'target_post_id' : 'post_id';
@@ -20074,16 +20091,6 @@ class Server {
                         }
                     }
                     break;
-                case 'elementor_replace_text':
-                    $find = isset( $args['find'] ) && is_string( $args['find'] ) ? $args['find'] : '';
-                    if ( '' === $find ) {
-                        break;
-                    }
-                    $hit = $this->elementor_masked_element( $pid, $elements, [ $find ], ! empty( $args['case_insensitive'] ) );
-                    if ( null !== $hit ) {
-                        throw self::find_masked_refusal( sprintf( 'element %s on post %d', esc_html( $hit ), (int) $pid ) );
-                    }
-                    break;
             }
         }
     }
@@ -20175,59 +20182,6 @@ class Server {
         if ( \Royal_MCP\MCP\Support\Secret_Scrubber::change_count() !== $before || \Royal_MCP\MCP\Support\Secret_Scrubber::contains_marker( $out )
             || ( is_array( $out ) && ( ! empty( $out['partial'] ) || ! empty( $out['structuredContent']['partial'] ) ) ) ) {
             throw self::read_is_masked_refusal( sprintf( 'what %s changes (its read %s hides part of it)', esc_html( $name ), esc_html( $read ) ), 'Change it in that plugin\'s own screen instead.' );
-        }
-    }
-
-    /**
-     * wp_bulk_replace_widget_content: refused when the find text touches a part of any instance of the
-     * widget type that wp_get_widget shows hidden (settings compared as JSON, so the JSON-escaped form
-     * of the find text counts too).
-     */
-    private function refuse_masked_widget_find( array $args ) {
-        $type = isset( $args['widget_type'] ) && is_scalar( $args['widget_type'] ) ? sanitize_key( (string) $args['widget_type'] ) : '';
-        $find = isset( $args['find'] ) && is_string( $args['find'] ) ? $args['find'] : '';
-        if ( '' === $type || '' === $find || ! current_user_can( 'edit_theme_options' ) ) {
-            return;
-        }
-        $stored = get_option( 'widget_' . $type );
-        if ( ! is_array( $stored ) ) {
-            return;
-        }
-        $ci    = ! empty( $args['case_insensitive'] );
-        $forms = array_values( array_unique( [ $find, trim( (string) wp_json_encode( $find, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ), '"' ) ] ) );
-        $forms = $ci ? array_map( [ __CLASS__, 'fold_case' ], $forms ) : $forms;
-        $n     = 0;
-        foreach ( $stored as $num => $instance ) {
-            if ( ! is_int( $num ) || ! is_array( $instance ) || ++$n > 500 ) {
-                continue;
-            }
-            $wid   = $type . '-' . $num;
-            $views = $this->widget_settings_views( $wid );
-            $raw   = $instance;
-            $seen  = null;
-            if ( is_array( $views ) && is_array( $views[0] ) ) {
-                $raw  = $views[0];
-                $seen = $views[1];
-            } else {
-                // A widget the widgets read does not list is judged as wp_get_widget would show it.
-                $seen = $this->reply_field_as_read( 'wp_get_widget', [ 'id' => $wid, 'id_base' => $type, 'instance' => [ 'raw' => $instance ] ], [ 'instance', 'raw' ] );
-            }
-            if ( ! self::read_differs( $seen, $raw ) ) {
-                continue;
-            }
-            $raw_json  = (string) wp_json_encode( $raw, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
-            $seen_json = (string) wp_json_encode( $seen, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
-            if ( $ci ) {
-                $raw_json  = self::fold_case( $raw_json );
-                $seen_json = self::fold_case( $seen_json );
-            }
-            $touches = $raw_json === $seen_json;
-            foreach ( $forms as $form ) {
-                $touches = $touches || self::find_touches_masked( $raw_json, $seen_json, $form );
-            }
-            if ( $touches ) {
-                throw self::find_masked_refusal( sprintf( 'widget %s', esc_html( $wid ) ) );
-            }
         }
     }
 
@@ -21425,30 +21379,6 @@ class Server {
         if (self::read_differs($seen, $raw)) {
             throw self::read_is_masked_refusal($what, '' !== (string) $routes ? $routes : sprintf('%s cannot replace it as a whole. Change only the parts you can read in full, or change it in the WordPress admin.', esc_html((string) $tool)));
         }
-    }
-
-    /**
-     * Whether a find-and-replace on text would touch a part a read hides: the find text occurs in the
-     * stored text a different number of times than in the visible parts of the read (an occurrence
-     * inside, or across the edge of, a hidden part shows only in the stored text).
-     *
-     * @param string $raw  Stored text.
-     * @param string $seen The text as a read shows it.
-     * @param string $find Find text.
-     * @return bool
-     */
-    public static function find_touches_masked($raw, $seen, $find) {
-        if (!is_string($raw) || !is_string($find) || '' === $find || $seen === $raw) {
-            return false;
-        }
-        if (!is_string($seen) || \Royal_MCP\MCP\Support\Secret_Scrubber::holds_invalid_utf8($raw)) {
-            return true;
-        }
-        $visible = preg_replace(\Royal_MCP\MCP\Support\Secret_Scrubber::PLACEHOLDERS, "\x00", $seen);
-        if (!is_string($visible) || false !== strpos($find, "\x00")) {
-            return true;
-        }
-        return substr_count($raw, $find) !== substr_count($visible, $find);
     }
 
     /**

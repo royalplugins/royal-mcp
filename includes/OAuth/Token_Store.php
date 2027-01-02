@@ -1161,7 +1161,11 @@ class Token_Store {
         $client_secret_hash = null;
         $auth_method        = isset( $data['token_endpoint_auth_method'] ) ? (string) $data['token_endpoint_auth_method'] : 'none';
 
-        if ( 'client_secret_post' === $auth_method ) {
+        // A client with a secret may send it either way, whichever it registered for. The row says
+        // client_secret_post for both, the value every check for a client with a secret looks for.
+        $stored_method = 'client_secret_basic' === $auth_method ? 'client_secret_post' : $auth_method;
+
+        if ( 'client_secret_post' === $stored_method ) {
             $client_secret      = bin2hex( random_bytes( 32 ) );
             $client_secret_hash = self::hash_client_secret( $client_secret );
             if ( strlen( $client_secret_hash ) > 64 && ! self::secret_column_is_wide() ) {
@@ -1201,7 +1205,7 @@ class Token_Store {
                 'client_name'                => $client_name,
                 'redirect_uris'              => wp_json_encode( $redirect_uris ),
                 'grant_types'                => $grant_types,
-                'token_endpoint_auth_method' => $auth_method,
+                'token_endpoint_auth_method' => $stored_method,
                 'status'                     => $status,
                 'ip_address'                 => $ip_address,
                 'user_agent'                 => $user_agent,
@@ -1236,7 +1240,7 @@ class Token_Store {
     }
 
     /** Token endpoint authentication methods this server supports, as its metadata advertises. */
-    const AUTH_METHODS = [ 'none', 'client_secret_post' ];
+    const AUTH_METHODS = [ 'none', 'client_secret_post', 'client_secret_basic' ];
 
     /** Most redirect URIs one client may register. */
     const MAX_REDIRECT_URIS = 20;
@@ -1400,6 +1404,11 @@ class Token_Store {
             ARRAY_A
         );
 
+        // The database may compare text loosely (case, look-alike or invisible characters): only the exact id counts.
+        if ( $row && ! hash_equals( (string) $row['client_id'], (string) $client_id ) ) {
+            $row = null;
+        }
+
         if ( $row ) {
             $row['redirect_uris'] = json_decode( $row['redirect_uris'], true ) ?: [];
             return $row;
@@ -1545,6 +1554,30 @@ class Token_Store {
             && 0 === strncasecmp( $client_id, 'https://', 8 );
     }
 
+    /** Key in royal_mcp_settings: whether clients may identify themselves by a web address. On when not stored. */
+    const CIMD_SETTING = 'client_documents_enabled';
+
+    /** The site owner's choice on the Connections page, before the filter. */
+    public static function cimd_setting() {
+        $settings = get_option( 'royal_mcp_settings', [] );
+        return ! is_array( $settings ) || ! array_key_exists( self::CIMD_SETTING, $settings ) || ! empty( $settings[ self::CIMD_SETTING ] );
+    }
+
+    /**
+     * Whether clients may identify themselves by the address of a client metadata document.
+     * Off: such client_ids are refused, no document is fetched and discovery does not offer it.
+     *
+     * @return bool
+     */
+    public static function cimd_enabled() {
+        /**
+         * Filter whether client metadata documents are accepted. The returned value decides.
+         *
+         * @param bool $enabled The site owner's setting (on by default).
+         */
+        return (bool) apply_filters( 'royal_mcp_cimd_enabled', self::cimd_setting() );
+    }
+
     /**
      * Resolve a URL-shaped client_id against its metadata document.
      *
@@ -1563,7 +1596,7 @@ class Token_Store {
             return null;
         }
 
-        if ( ! apply_filters( 'royal_mcp_cimd_enabled', true ) ) {
+        if ( ! self::cimd_enabled() ) {
             self::$cimd_failure = 'disabled';
             return null;
         }
@@ -1640,7 +1673,7 @@ class Token_Store {
             return null;
         }
 
-        // This runs before sign-in: cap how many documents one address can make the site fetch.
+        // Cap how many documents one address can make the site fetch.
         // Same address resolution as every other limiter, so a trusted proxy does not merge all callers into one count.
         // Counted atomically, so parallel requests cannot all pass on the same reading.
         $ip    = \Royal_MCP\MCP\Support\Client_IP::resolve();

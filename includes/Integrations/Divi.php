@@ -1723,14 +1723,19 @@ class Divi {
 			}
 		}
 
-		$content_before    = (string) $post->post_content;
+		// The parts the reads hide are held apart: they are not searched, counted or changed.
+		$parts             = self::hold_content( $post, $format, $pairs );
+		$content_before    = $parts[1];
+		$parts             = $parts[0];
 		$content           = $content_before;
 		$per_pair          = [];
 		$total             = 0;
 		self::$scan_budget = 8 * strlen( $content_before ) + 200000;
 
+		$size              = new \Royal_MCP\MCP\Support\Result_Size( 'divi_replace_text', sprintf( 'the content of post %d', $post_id ), \Royal_MCP\MCP\Support\Field_Size::argument_limit( 'content', 'divi_replace_text' ), strlen( $parts->show( $content_before ) ) );
+
 		foreach ( $pairs as $pair ) {
-			$counter = [ 'count' => 0 ];
+			$counter = [ 'count' => 0, 'size' => $size ];
 			if ( in_array( $format, [ 'divi_4_shortcodes', 'mixed' ], true ) ) {
 				$content = self::d4_walk_text( $content, $pair['find'], $pair['replace'], ! $case_sensitive, $counter );
 			}
@@ -1792,7 +1797,7 @@ class Divi {
 
 		// Post-walk D4 validation — belt-and-suspenders per every-write policy.
 		if ( in_array( $format, [ 'divi_4_shortcodes', 'mixed' ], true ) ) {
-			$val = self::validate_shortcode_structure( $content );
+			$val = self::validate_shortcode_structure( $parts->release( $content ) );
 			if ( ! $val['valid'] ) {
 				return Envelope::error(
 					'post_write_would_corrupt',
@@ -1806,7 +1811,9 @@ class Divi {
 		}
 
 		$snapshot = self::snapshot_post_content( $post_id );
-		$stripped = self::save_would_strip( $content );
+		$shown    = [ strlen( $parts->show( $content_before ) ), strlen( $parts->show( $content ) ) ];
+		$content  = $parts->release( $content );
+		$stripped = self::save_would_strip( $content, $parts );
 		if ( null !== $stripped ) {
 			return $stripped;
 		}
@@ -1848,8 +1855,8 @@ class Divi {
 			'replacements_applied'   => $total,
 			'per_replacement_counts' => $per_pair,
 			'telemetry'              => [
-				'content_length_before' => strlen( $content_before ),
-				'content_length_after'  => strlen( self::stored_content( $post_id ) ),
+				'content_length_before' => $shown[0],
+				'content_length_after'  => $shown[1] + strlen( self::stored_content( $post_id ) ) - strlen( $content ),
 				'content_stored_intact' => self::stored_content( $post_id ) === $content,
 				'divi_format'           => $format,
 			],
@@ -2304,6 +2311,9 @@ class Divi {
 		if ( '' === $find || '' === $subject ) {
 			return $subject;
 		}
+		if ( isset( $counter['size'] ) ) {
+			$counter['size']->replacing( $subject, $find, $replace, $case_insensitive );
+		}
 		$count = 0;
 		if ( $case_insensitive ) {
 			$result = preg_replace(
@@ -2467,6 +2477,25 @@ class Divi {
 		return (string) get_post_field( 'post_content', (int) $post_id, 'raw' );
 	}
 
+	/**
+	 * A page's content with its hidden parts held, so a replace neither finds nor changes them.
+	 *
+	 * @param \WP_Post $post   Page.
+	 * @param string   $format See detect_format().
+	 * @param array    $texts  The texts of the call.
+	 * @return array{0:\Royal_MCP\MCP\Support\Hidden_Parts,1:string}
+	 * @throws \Royal_MCP\MCP\Support\Tool_Refusal When the page cannot be read with its hidden parts held.
+	 */
+	private static function hold_content( \WP_Post $post, $format, array $texts ) {
+		$raw   = (string) $post->post_content;
+		$parts = new \Royal_MCP\MCP\Support\Hidden_Parts( $raw, $texts );
+		$held  = \Royal_MCP\MCP\Server::hold_post_field( $parts, $post );
+		if ( $parts->is_all( $held ) || ( $parts->any() && 'divi_4_shortcodes' !== $format && ! $parts->same_form( parse_blocks( $held ), parse_blocks( $raw ) ) ) ) {
+			throw \Royal_MCP\MCP\Support\Hidden_Parts::not_searchable( sprintf( 'post %d', $post->ID ) );
+		}
+		return [ $parts, $held ];
+	}
+
 	public static function handle_replace_image( array $args ) {
 		if ( ! current_user_can( 'edit_posts' ) ) {
 			return Envelope::error( 'insufficient_caps', 'edit_posts capability required.' );
@@ -2500,9 +2529,12 @@ class Divi {
 			return Envelope::error( 'post_not_divi', 'Post does not appear to be a Divi-built page.' );
 		}
 
+		// An address the reads hide is not compared with find_url.
+		list( $parts, $content ) = self::hold_content( $post, $format, [ $find, $repl ] );
+
 		$snapshot = self::snapshot_post_content( $post_id );
-		$content  = (string) $post->post_content;
-		$counter  = [ 'count' => 0 ];
+		$shown    = [ strlen( $parts->show( $content ) ), 0 ];
+		$counter  = [ 'count' => 0, 'size' => new \Royal_MCP\MCP\Support\Result_Size( 'divi_replace_image', sprintf( 'the content of post %d', $post_id ), \Royal_MCP\MCP\Support\Field_Size::argument_limit( 'content', 'divi_replace_image' ), strlen( $parts->show( $content ) ) ) ];
 
 		if ( $format === 'divi_4_shortcodes' || $format === 'mixed' ) {
 			$content = self::d4_walk_image( $content, $find, $repl, $counter );
@@ -2512,6 +2544,9 @@ class Divi {
 			$blocks  = self::d5_walk_image( $blocks, $find, $repl, $counter );
 			$content = serialize_blocks( $blocks );
 		}
+		$shown[1] = strlen( $parts->show( $content ) );
+		$held     = $content;
+		$content  = $parts->release( $held );
 
 		if ( $format === 'divi_4_shortcodes' || $format === 'mixed' ) {
 			$val = self::validate_shortcode_structure( $content );
@@ -2533,7 +2568,7 @@ class Divi {
 			);
 		}
 
-		$stripped = self::save_would_strip( $content );
+		$stripped = self::save_would_strip( $content, $parts, $held );
 		if ( null !== $stripped ) {
 			return $stripped;
 		}
@@ -2555,8 +2590,8 @@ class Divi {
 				'format_detected' => $format,
 				'replacements'    => $counter['count'],
 				'telemetry'       => [
-					'content_length_before' => strlen( (string) ( $snapshot['post_content'] ?? '' ) ),
-					'content_length_after'  => strlen( self::stored_content( $post_id ) ),
+					'content_length_before' => $shown[0],
+					'content_length_after'  => $shown[1] + strlen( self::stored_content( $post_id ) ) - strlen( $content ),
 					'content_stored_intact' => self::stored_content( $post_id ) === $content,
 					'divi_format'           => (string) $format,
 				],
@@ -2570,9 +2605,12 @@ class Divi {
 	 * user without the unfiltered_html capability saves it, so markup an administrator put there
 	 * would be removed along with the change. Null when the content survives.
 	 */
-	private static function save_would_strip( $content ) {
+	private static function save_would_strip( $content, ?\Royal_MCP\MCP\Support\Hidden_Parts $parts = null, $held = '' ) {
 		if ( current_user_can( 'unfiltered_html' ) ) {
 			return null;
+		}
+		if ( $parts && ! $parts->survives_save( (string) $held ) ) {
+			throw \Royal_MCP\MCP\Support\Hidden_Parts::would_change( 'this page' );
 		}
 		// Only lost elements or attributes count: the filter also re-spells markup it keeps.
 		$shape = static function ( $s ) {
@@ -2738,6 +2776,9 @@ class Divi {
 			$attr = $m[1];
 			$val  = trim( $m[2], "\"'" );
 			if ( $val === $old_url ) {
+				if ( isset( $counter['size'] ) ) {
+					$counter['size']->times( 1, $old_url, $new_url );
+				}
 				$counter['count']++;
 				$quote = $m[2][0] === '"' ? '"' : '\'';
 				return $attr . '=' . $quote . $new_url . $quote;
@@ -2757,10 +2798,16 @@ class Divi {
 			if ( isset( $block['attrs'] ) && is_array( $block['attrs'] ) ) {
 				foreach ( $url_keys as $k ) {
 					if ( isset( $block['attrs'][ $k ] ) && is_string( $block['attrs'][ $k ] ) && $block['attrs'][ $k ] === $old_url ) {
+						if ( isset( $counter['size'] ) ) {
+							$counter['size']->times( 1, $old_url, $new_url );
+						}
 						$block['attrs'][ $k ] = $new_url;
 						$counter['count']++;
 					}
 					if ( isset( $block['attrs'][ $k ] ) && is_array( $block['attrs'][ $k ] ) && ( $block['attrs'][ $k ]['url'] ?? null ) === $old_url ) {
+						if ( isset( $counter['size'] ) ) {
+							$counter['size']->times( 1, $old_url, $new_url );
+						}
 						$block['attrs'][ $k ]['url'] = $new_url;
 						$counter['count']++;
 					}

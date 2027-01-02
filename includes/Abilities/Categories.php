@@ -248,6 +248,10 @@ class Categories {
 				'label'       => __( 'Royal MCP: MetForm', 'royal-mcp' ),
 				'description' => __( 'MetForm forms and their entries with personal details masked.', 'royal-mcp' ),
 			),
+			'bebuilder' => array(
+				'label'       => __( 'Royal MCP: BeBuilder', 'royal-mcp' ),
+				'description' => __( 'Pages built with BeBuilder (BeTheme): outline, text, images and copies.', 'royal-mcp' ),
+			),
 			'formidable' => array(
 				'label'       => __( 'Royal MCP: Formidable Forms', 'royal-mcp' ),
 				'description' => __( 'Formidable forms and their entries with personal details masked.', 'royal-mcp' ),
