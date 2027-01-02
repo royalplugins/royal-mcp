@@ -18,7 +18,7 @@ Connect Claude, ChatGPT or any AI app to WordPress. Drafts only mode, access lev
 
 [Royal MCP](https://royalplugins.com/royal-mcp/) is a free WordPress MCP plugin. It turns your site into an MCP server, so the AI app you already use can write and edit posts, update products, fill in SEO fields and edit Elementor or Divi pages when you ask it to. You choose how far each app can go, you can see what it changed, and tracked changes can be undone for 72 hours.
 
-Royal MCP has 530+ MCP tools: 148 for WordPress and 412 across 81 plugins, including WooCommerce, Advanced Custom Fields, Yoast SEO, Rank Math, Wordfence and WPForms. Your AI only sees the tools for plugins you run, the full list is further down this page.
+Royal MCP has 530+ MCP tools: 148 for WordPress and 417 across 81 plugins, including WooCommerce, Advanced Custom Fields, Yoast SEO, Rank Math, Wordfence and WPForms. Your AI only sees the tools for plugins you run, the full list is further down this page.
 
 = You stay in control =
 
@@ -107,7 +107,7 @@ Royal MCP runs next to the MCP tools other plugins ship and never switches them 
 
 The free [Royal AI Firewall](https://wordpress.org/plugins/royal-ai-firewall/) companion shows every AI agent hitting your site at the HTTP layer (training crawlers, retrieval bots, AI search engines), not just the ones connected through Royal MCP.
 
-= 148 Core Tools + 412 Integration Tools =
+= 148 Core Tools + 417 Integration Tools =
 
 **WordPress Core (148 tools):**
 
@@ -150,6 +150,7 @@ When one of these plugins is active, its tools register automatically. Every too
 * **WooCommerce** - products, variations, attributes, coupons, orders, customers and store stats
 * **Elementor** - page outlines, text and image swaps, widgets, cloning and templates, with undo
 * **Divi** - outlines, layout checks, find and replace, cloning, image swaps and library layouts, with undo
+* **BeBuilder (BeTheme)** - page outlines, text and image swaps and page copies as drafts, with undo
 * **Spectra** - read the global styles
 * **The Events Calendar** - find events, venues and organizers; create events as drafts and change them, with undo
 * **Advanced Custom Fields** - field groups and fields, reads and writes that respect each field type, with undo
@@ -239,7 +240,7 @@ Security. Many MCP servers have no authentication at all. Royal MCP requires sig
 
 = Does Royal MCP duplicate what WordPress core now does? =
 
-No. WordPress 6.9 added the Abilities API (a primitive for registering AI-callable functions), and the `wordpress/mcp-adapter` package bridges abilities to the MCP protocol. Royal MCP is a full MCP server with the security layer, connector flows, and plugin integrations the bare primitive does not include: enforced API key auth, OAuth 2.1 for Claude Desktop, per-IP rate limiting, audit logging, sensitive-data redaction, 148 ready-to-use WordPress core tools, and 412 integration tools for WooCommerce, GuardPress, Royal AI Firewall, SiteVault, ForgeCache, Royal Ledger, Royal Links, Elementor, Divi, ACF, Yoast SEO, UpdraftPlus, WPForms, Ninja Forms, Fluent Forms, Redirection, Solid Security, Wordfence, Contact Form 7, MailPoet, Mailchimp for WP, FluentSMTP, JetEngine, Relevanssi, MonsterInsights, W3 Total Cache, LiteSpeed Cache, WP Rocket, WP Fastest Cache, SiteGround Speed Optimizer, Autoptimize, Redis Object Cache, Breeze, Duplicator, BuddyPress, TablePress, Code Snippets, WPCode, Complianz, CookieYes, Cookie Notice, Custom Post Type UI, SiteGround Security, Sucuri Security, SiteGuard, Contact Form 7 Database Addon, MetForm, SureForms, Simple History, WP Activity Log, Disable Comments, WP Statistics, Easy WP SMTP, GoSMTP, and Post SMTP.
+No. WordPress 6.9 added the Abilities API (a primitive for registering AI-callable functions), and the `wordpress/mcp-adapter` package bridges abilities to the MCP protocol. Royal MCP is a full MCP server with the security layer, connector flows, and plugin integrations the bare primitive does not include: enforced API key auth, OAuth 2.1 for Claude Desktop, per-IP rate limiting, audit logging, sensitive-data redaction, 148 ready-to-use WordPress core tools, and 417 integration tools for WooCommerce, GuardPress, Royal AI Firewall, SiteVault, ForgeCache, Royal Ledger, Royal Links, Elementor, Divi, ACF, Yoast SEO, UpdraftPlus, WPForms, Ninja Forms, Fluent Forms, Redirection, Solid Security, Wordfence, Contact Form 7, MailPoet, Mailchimp for WP, FluentSMTP, JetEngine, Relevanssi, MonsterInsights, W3 Total Cache, LiteSpeed Cache, WP Rocket, WP Fastest Cache, SiteGround Speed Optimizer, Autoptimize, Redis Object Cache, Breeze, Duplicator, BuddyPress, TablePress, Code Snippets, WPCode, Complianz, CookieYes, Cookie Notice, Custom Post Type UI, SiteGround Security, Sucuri Security, SiteGuard, Contact Form 7 Database Addon, MetForm, SureForms, Simple History, WP Activity Log, Disable Comments, WP Statistics, Easy WP SMTP, GoSMTP, and Post SMTP.
 
 = Does Royal MCP work with WooCommerce? =
 

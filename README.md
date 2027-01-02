@@ -57,7 +57,7 @@ Royal MCP answers on its own endpoint and never switches off another plugin's to
 
 ## Capabilities
 
-560 tools: 148 core tools that are always available, plus 412 integration tools across 81 plugins that load only when the matching plugin is active. Your AI only sees the tools for plugins you actually run.
+565 tools: 148 core tools that are always available, plus 417 integration tools across 81 plugins that load only when the matching plugin is active. Your AI only sees the tools for plugins you actually run.
 
 ### WordPress core (148 tools)
 
@@ -78,7 +78,7 @@ Royal MCP answers on its own endpoint and never switches off another plugin's to
 - **Plugins and themes** - Every installed plugin, including must-use plugins and drop-ins, with versions, active status and last-modified dates; installed themes
 - **Diagnostics** - Site status (WordPress, PHP, MySQL, plugins, themes and cron in one call), PHP error-log tail, a record of PHP fatal errors kept by Royal MCP (credentials hidden), cron schedule, and `royal_mcp_connection_health`
 
-### Plugin integrations (412 tools)
+### Plugin integrations (417 tools)
 
 | Plugin | Tools | What's covered |
 |---|---|---|
@@ -92,6 +92,7 @@ Royal MCP answers on its own endpoint and never switches off another plugin's to
 | All-In-One Security | 10 | Security status, locked and blocked IPs, failed logins, audit log, file changes, firewall settings; unlock, block or unblock an IP |
 | JetEngine | 10 | Post types, meta boxes and custom content types; read and update post fields and content-type items; relations and related items |
 | Divi | 8 | Format detection (Divi 4 or Divi 5), page outline, library list and read, find and replace, clone, image swap, apply a library item |
+| BeBuilder (BeTheme) | 5 | Page outline, element details, replace text, swap an image, copy a page as a draft, with undo |
 | Royal AI Firewall | 8 | Dashboard stats, recent bot hits, per-bot policies (allow, block, log-only, rate-limit, paywall), several bots at once with a preview and one undo, daily rollups |
 | Wordfence | 8 | Security status, firewall mode and scan findings, blocked IPs, block or unblock an IP, failed logins, blocked requests, start a scan |
 | Complianz | 7 | Consent setup status, cookies, services, banner texts and legal documents; change banner texts and cookie descriptions, with undo |
